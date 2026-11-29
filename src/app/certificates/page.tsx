@@ -57,7 +57,7 @@ export default async function CertificatesPage() {
               Certificates
             </h1>
             <p className="mt-4 max-w-2xl text-base leading-7 text-white/60">
-              Complete a course or pass an assessment to earn a certificate.
+              Complete a course and its final test, or pass an assessment, to earn a certificate.
               Each one has a unique number and a public link that anyone can
               use to check it is genuine.
             </p>
@@ -177,7 +177,9 @@ export default async function CertificatesPage() {
                     href={program.href}
                     className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/12 px-5 py-2.5 text-sm font-semibold text-white/85 transition-colors hover:border-white/30 hover:text-white"
                   >
-                    {program.kind === "course"
+                    {program.finalTestDue
+                      ? "Take final test"
+                      : program.kind === "course"
                       ? program.done
                         ? "Continue course"
                         : "Start course"
