@@ -189,9 +189,11 @@ function AssessmentResultContent() {
                 <Award size={22} />
               </span>
               <div>
-                <p className="font-serif text-xl font-semibold">You&apos;ve earned a certificate</p>
+                <p className="font-serif text-xl font-semibold">{assessment.finalForCourse ? "Final test passed" : <>You&apos;ve earned a certificate</>}</p>
                 <p className="mt-0.5 text-sm text-ink-soft">
-                  Claim your Certificate of Achievement for {paperTitle} — verifiable, downloadable and ready for LinkedIn.
+                  {assessment.finalForCourse
+                    ? "Once every lesson is complete, you can claim your course certificate."
+                    : `Claim your Certificate of Achievement for ${paperTitle} — verifiable, downloadable and ready for LinkedIn.`}
                 </p>
               </div>
             </div>
@@ -199,7 +201,7 @@ function AssessmentResultContent() {
               href="/certificates"
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-exam-blue px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-exam-blue/90"
             >
-              Claim certificate
+              {assessment.finalForCourse ? "View certificates" : "Claim certificate"}
               <ArrowRight size={15} />
             </Link>
           </div>
