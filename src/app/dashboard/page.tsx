@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { getAgeStatus, ageBlocks } from "@/lib/age-gate";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 import { CourseRoadmap } from "@/components/dashboard/CourseRoadmap";
@@ -55,6 +56,10 @@ export default async function DashboardPage() {
 
   if (!user) {
     redirect("/login");
+  }
+
+  if (ageBlocks(await getAgeStatus(user.id))) {
+    redirect("/age-check");
   }
 
   const learningPreferences =
