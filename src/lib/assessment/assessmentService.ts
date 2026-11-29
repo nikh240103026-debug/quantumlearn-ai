@@ -2,7 +2,7 @@ import { assessments } from "@/data/assessments";
 import { Assessment } from "@/types/assessment";
 
 export function getAllAssessments(): Assessment[] {
-  return assessments;
+  return assessments.filter((assessment) => !assessment.unlisted);
 }
 
 export function getAssessmentById(
@@ -10,6 +10,14 @@ export function getAssessmentById(
 ): Assessment | undefined {
   return assessments.find(
     (assessment) => assessment.id === id
+  );
+}
+
+export function getFinalTestForCourse(
+  courseSlug: string
+): Assessment | undefined {
+  return assessments.find(
+    (assessment) => assessment.finalForCourse === courseSlug
   );
 }
 
@@ -22,18 +30,18 @@ export function getAssessmentsByDifficulty(
 }
 
 export function getTotalAssessmentCount(): number {
-  return assessments.length;
+  return getAllAssessments().length;
 }
 
 export function getTotalQuestions(): number {
-  return assessments.reduce(
+  return getAllAssessments().reduce(
     (total, assessment) => total + assessment.questions,
     0
   );
 }
 
 export function getTotalDuration(): number {
-  return assessments.reduce(
+  return getAllAssessments().reduce(
     (total, assessment) => total + assessment.duration,
     0
   );
