@@ -27,7 +27,7 @@ export default async function AgeCheckPage() {
       ) : (
         <p className={`${card} text-sm leading-6`}>
           {AGE_MESSAGE} You can <Link href="/settings" className="text-blue-300">download your data or delete your account</Link>.
-          If your age is wrong, <Link href="/contact" className="text-blue-300">contact support</Link>.
+          If your age is wrong, <Link href="/support" className="text-blue-300">contact support</Link>.
         </p>
       )}
     </PlainPage>
