@@ -16,6 +16,7 @@ import {
   CalendarDays,
   ArrowUpRight,
 } from "lucide-react";
+import { ageProblem } from "@/lib/age";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 /*
@@ -100,13 +101,9 @@ export default function SignupPage() {
 
     const numericAge = Number(age);
 
-    if (
-      !age ||
-      !Number.isInteger(numericAge) ||
-      numericAge < 13 ||
-      numericAge > 100
-    ) {
-      setError("Please enter a valid age between 13 and 100.");
+    const ageError = ageProblem(numericAge);
+    if (ageError) {
+      setError(ageError);
       return;
     }
 
@@ -398,8 +395,8 @@ export default function SignupPage() {
                           icon={<CalendarDays />}
                           id="age"
                           type="number"
-                          min="13"
-                          max="100"
+                          min="1"
+                          max="120"
                           value={age}
                           onChange={setAge}
                           placeholder="Age"
@@ -645,14 +642,14 @@ export default function SignupPage() {
                   />
 
                   <span className="text-[11px] leading-5 text-white/45">
-                    I agree to the{" "}
-                    <span className="font-medium text-white/70">
+                    I am 18 or older. I agree to the{" "}
+                    <Link href="/terms" target="_blank" className="font-medium text-blue-300">
                       Terms of Service
-                    </span>{" "}
-                    and{" "}
-                    <span className="font-medium text-white/70">
+                    </Link>{" "}
+                    and the{" "}
+                    <Link href="/privacy" target="_blank" className="font-medium text-blue-300">
                       Privacy Policy
-                    </span>
+                    </Link>
                     .
                   </span>
                 </label>
