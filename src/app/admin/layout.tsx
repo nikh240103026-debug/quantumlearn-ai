@@ -96,6 +96,7 @@ export const ADMIN_NAV_GROUPS = [
         "/admin/user-questions",
         "CircleHelp",
       ],
+      ["Support", "/admin/support", "CircleHelp"],
       ["Feedback", "/admin/feedback", "MessageSquare"],
       ["Reports", "/admin/reports", "Flag"],
       [
