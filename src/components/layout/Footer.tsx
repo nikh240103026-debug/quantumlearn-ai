@@ -16,6 +16,8 @@ const COLUMNS = [
   {
     title: "Learn",
     links: [
+      { label: "Free lessons", href: "/lessons" },
+      { label: "Glossary", href: "/glossary" },
       { label: "Learning Roadmap", href: "/roadmap" },
       { label: "SDK Tutorials", href: "/coding/tutorials" },
       { label: "Resources", href: "/resources" },
