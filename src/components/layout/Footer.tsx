@@ -32,6 +32,7 @@ const COLUMNS = [
     links: [
       { label: "About", href: "/about" },
       { label: "Contact", href: "/contact" },
+      { label: "Support requests", href: "/support" },
       { label: "Help Center", href: "/help" },
       { label: "Feedback", href: "/feedback" },
     ],
