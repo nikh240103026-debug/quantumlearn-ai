@@ -993,7 +993,7 @@ export default async function DashboardPage() {
 
                 <p className="mt-5 max-w-2xl text-base leading-7 text-black/55">
                   {allLessonsCompleted
-                    ? "You have completed every lesson in this course. Claim your certificate, review the material or continue with practice."
+                    ? "You have completed every lesson in this course. Pass the final test to earn your certificate, review the material or continue with practice."
                     : nextLesson
                       ? `Continue with Lesson ${nextLessonNumber} of ${totalLessons}.`
                       : course?.description ??
