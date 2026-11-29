@@ -34,6 +34,8 @@ export interface CertificateProgram {
   /** Best percentage so far / pass mark (assessment). */
   bestScore: number | null;
   passMark: number | null;
+  /** Course only: the final test, once every lesson is done. */
+  finalTestDue: boolean;
   eligible: boolean;
   href: string;
   certificate: CertificateRecord | null;
