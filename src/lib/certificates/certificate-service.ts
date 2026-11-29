@@ -8,6 +8,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import {
   getAllAssessments,
   getAssessmentById,
+  getFinalTestForCourse,
 } from "@/lib/assessment/assessmentService";
 import type { AssessmentGrade } from "@/lib/assessment/gradingService";
 import type {
@@ -20,7 +21,8 @@ import type {
 /*
  * Certificates are issued ONLY here, with the service-role client, after
  * eligibility has been recomputed from data the learner cannot forge:
- *   - course:     every published lesson of the course is completed;
+ *   - course:     every published lesson of the course is completed, and its
+ *                 final test (if it has one) has been passed;
  *   - assessment: a passed attempt recorded by /api/assessment/.../submit.
  * See supabase/migrations/20261124000000_certificates.sql.
  */
@@ -122,7 +124,7 @@ export async function getCertificateOverview(
     await Promise.all([
       supabase
         .from("courses")
-        .select("id, title, description, level")
+        .select("id, slug, title, description, level")
         .eq("is_published", true),
       supabase.from("lessons").select("id, course_id").eq("is_published", true),
       supabase
@@ -164,6 +166,15 @@ export async function getCertificateOverview(
     if (lessonIds.length === 0) continue;
 
     const done = lessonIds.filter((id) => completed.has(id)).length;
+    const lessonsDone = done === lessonIds.length;
+
+    const finalTest = getFinalTestForCourse(String(course.slug));
+    const finalAttempts = finalTest
+      ? (attempts.data ?? []).filter((a) => a.assessment_id === finalTest.id)
+      : [];
+    const finalPassed =
+      !finalTest || finalAttempts.some((attempt) => attempt.passed === true);
+    const finalTestDue = lessonsDone && !finalPassed;
 
     programs.push({
       kind: "course",
@@ -171,13 +182,21 @@ export async function getCertificateOverview(
       title: String(course.title ?? "Course"),
       level: typeof course.level === "string" ? course.level : null,
       description: String(course.description ?? ""),
-      requirement: `Complete all ${lessonIds.length} lessons`,
+      requirement: finalTest
+        ? finalPassed
+          ? `Complete all ${lessonIds.length} lessons (final test passed)`
+          : `Complete all ${lessonIds.length} lessons and score ${finalTest.passingMarks}% on the final test`
+        : `Complete all ${lessonIds.length} lessons`,
       done,
       total: lessonIds.length,
       bestScore: null,
       passMark: null,
-      eligible: done === lessonIds.length,
-      href: "/dashboard",
+      finalTestDue,
+      eligible: lessonsDone && finalPassed,
+      href:
+        finalTestDue && finalTest
+          ? `/practice/assessment/${finalTest.id}`
+          : "/dashboard",
       certificate:
         earned.find((c) => c.kind === "course" && c.courseId === courseId) ??
         null,
@@ -185,6 +204,9 @@ export async function getCertificateOverview(
   }
 
   for (const assessment of getAllAssessments()) {
+    // Final tests count toward the course certificate, not one of their own.
+    if (assessment.finalForCourse) continue;
+
     const mine = (attempts.data ?? []).filter(
       (attempt) => attempt.assessment_id === assessment.id,
     );
@@ -203,6 +225,7 @@ export async function getCertificateOverview(
       total: null,
       bestScore: best,
       passMark: assessment.passingMarks,
+      finalTestDue: false,
       eligible: mine.some((attempt) => attempt.passed === true),
       href: `/practice/assessment/${assessment.id}`,
       certificate:
@@ -268,7 +291,7 @@ export async function issueCertificate({
   if (!program.eligible) {
     throw new CertificateError(
       kind === "course"
-        ? "Complete every lesson in this course to earn the certificate."
+        ? `${program.requirement} to earn the certificate.`
         : "Pass this assessment to earn the certificate.",
       403,
     );
@@ -422,24 +445,27 @@ export async function recordAssessmentAttempt(
         ? Math.round((grade.score / grade.totalMarks) * 10000) / 100
         : 0;
 
-    const { data, error } = await createSupabaseAdminClient()
-      .from("assessment_attempts")
-      .insert({
-        user_id: userId,
-        assessment_id: assessmentId,
-        score: grade.score,
-        total_marks: grade.totalMarks,
-        percentage,
-        passed: grade.passed,
-        correct_answers: grade.correctAnswers,
-        wrong_answers: grade.wrongAnswers,
-        skipped_answers: grade.skippedAnswers,
-        duration_seconds: durationSeconds,
-      })
-      .select("id")
-      .single();
+    const row = {
+      user_id: userId,
+      assessment_id: assessmentId,
+      score: grade.score,
+      total_marks: grade.totalMarks,
+      percentage,
+      passed: grade.passed,
+      correct_answers: grade.correctAnswers,
+      wrong_answers: grade.wrongAnswers,
+      skipped_answers: grade.skippedAnswers,
+      duration_seconds: durationSeconds,
+    };
+    const insert = (values: object) =>
+      createSupabaseAdminClient().from("assessment_attempts").insert(values).select("id").single();
 
-    if (error) throw error;
+    let { data, error } = await insert({ ...row, topic_results: grade.topicResults });
+
+    // PGRST204: topic_results doesn't exist yet. The attempt matters more.
+    if (error?.code === "PGRST204") ({ data, error } = await insert(row));
+
+    if (error || !data) throw error;
     return String(data.id);
   } catch (error) {
     console.error("[CERTIFICATES] record attempt:", error);
