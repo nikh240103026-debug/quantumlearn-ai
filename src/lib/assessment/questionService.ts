@@ -1,8 +1,36 @@
 // Contains correct answers: must never be bundled into client code.
 import "server-only";
 
-import { assessmentQuestions } from "@/data/assessmentQuestion";
+import { assessmentQuestions as bank } from "@/data/assessmentQuestion";
+import { ALGORITHMS_FINAL, FUNDAMENTALS_EXTRA, type TopicItem } from "@/data/finalTestExtra";
+import { finalTestQuestions } from "@/data/finalTestQuestions";
+import { shuffledOptions } from "@/lib/seeded";
 import { AssessmentQuestion } from "@/types/assessmentQuestion";
+
+function fromTopicItems(assessmentId: string, prefix: string, items: readonly TopicItem[]): AssessmentQuestion[] {
+  return items.map(([topic, question, options, answer, explanation], index) => {
+    const id = `${prefix}-${index + 1}`;
+    const shuffled = shuffledOptions(id, options, answer);
+    return {
+      id,
+      assessmentId,
+      question,
+      options: shuffled.options,
+      correctAnswer: shuffled.correct,
+      explanation,
+      marks: 5,
+      difficulty: "Medium",
+      topic,
+    };
+  });
+}
+
+const assessmentQuestions: AssessmentQuestion[] = [
+  ...bank,
+  ...finalTestQuestions,
+  ...fromTopicItems("quantum-fundamentals-final", "qx", FUNDAMENTALS_EXTRA),
+  ...fromTopicItems("quantum-algorithms-final", "qalg", ALGORITHMS_FINAL),
+];
 
 export function getQuestionsByAssessmentId(
   assessmentId: string
