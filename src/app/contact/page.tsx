@@ -27,6 +27,13 @@ const CHANNELS = [
     href: "/help",
   },
   {
+    icon: LifeBuoy,
+    title: "Support request",
+    body: "Signed in? Ask here and follow the answer in your account.",
+    cta: "Open a request",
+    href: "/support",
+  },
+  {
     icon: Mail,
     title: "Email support",
     body: "For account problems or anything the Help Center doesn't cover.",
