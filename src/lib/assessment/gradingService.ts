@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getQuestionsByAssessmentId } from "./questionService";
+import type { AssessmentQuestion } from "@/types/assessmentQuestion";
 
 export interface AssessmentGrade {
   score: number;
@@ -10,19 +10,20 @@ export interface AssessmentGrade {
   skippedAnswers: number;
   accuracy: number;
   passed: boolean;
+  /** { topic: [correct, total] } */
+  topicResults: Record<string, [number, number]>;
 }
 
 export function gradeAssessment(
-  assessmentId: string,
+  questions: AssessmentQuestion[],
   answers: Record<string, string>,
   passingMarks: number = 50
 ): AssessmentGrade {
-  const questions = getQuestionsByAssessmentId(assessmentId);
-
   let score = 0;
   let correctAnswers = 0;
   let wrongAnswers = 0;
   let skippedAnswers = 0;
+  const topicResults: Record<string, [number, number]> = {};
 
   const totalMarks = questions.reduce(
     (sum, question) => sum + question.marks,
@@ -31,6 +32,8 @@ export function gradeAssessment(
 
   questions.forEach((question) => {
     const answer = answers[question.id];
+    const topic = (topicResults[question.topic] ??= [0, 0]);
+    topic[1]++;
 
     if (!answer) {
       skippedAnswers++;
@@ -39,6 +42,7 @@ export function gradeAssessment(
 
     if (answer === question.correctAnswer) {
       correctAnswers++;
+      topic[0]++;
       score += question.marks;
     } else {
       wrongAnswers++;
@@ -63,5 +67,6 @@ export function gradeAssessment(
     skippedAnswers,
     accuracy,
     passed: percentage >= passingMarks,
+    topicResults,
   };
 }
