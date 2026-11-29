@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getAssessmentById } from "@/lib/assessment/assessmentService";
+import { finalTestLimitMessage } from "@/lib/assessment/attemptLimit";
+import { currentPaper } from "@/lib/assessment/draw";
 import { gradeAssessment } from "@/lib/assessment/gradingService";
 import { recordAssessmentAttempt } from "@/lib/certificates/certificate-service";
 
@@ -48,6 +50,16 @@ export async function POST(
     );
   }
 
+  const limitMessage = await finalTestLimitMessage(user.id, assessmentId);
+
+  if (limitMessage) {
+    // Both keys: the website reads `message`, the mobile app may read `error`.
+    return NextResponse.json(
+      { success: false, message: limitMessage, error: limitMessage },
+      { status: 429 },
+    );
+  }
+
   let body: unknown;
 
   try {
@@ -81,8 +93,20 @@ export async function POST(
     }
   }
 
+  const paper = await currentPaper(user.id, assessmentId);
+  const answered = Object.keys(answers);
+
+  // Answers to a different paper: it was already submitted in another tab.
+  if (
+    assessment.drawPerTopic &&
+    answered.some((id) => !paper.some((question) => question.id === id))
+  ) {
+    const error = "This test was already submitted or is out of date. Please start it again.";
+    return NextResponse.json({ success: false, message: error, error }, { status: 409 });
+  }
+
   const result = gradeAssessment(
-    assessmentId,
+    paper,
     answers,
     assessment.passingMarks,
   );
