@@ -86,6 +86,12 @@ const navGroups: NavGroup[] = [
         icon: GraduationCap,
       },
       {
+        name: "Your Topics",
+        href: "/progress",
+        description: "See what to study next",
+        icon: BookOpen,
+      },
+      {
         name: "Flashcards",
         href: "/flashcards",
         description: "Revise what you learned",
