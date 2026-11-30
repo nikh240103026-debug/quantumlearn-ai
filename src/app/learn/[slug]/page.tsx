@@ -1,5 +1,7 @@
 import { LessonCompleteButton } from "@/components/learning/LessonCompleteButton";
 import { LessonExperience } from "@/components/learning/LessonExperience";
+import { SuggestFlashcards } from "@/components/learning/SuggestFlashcards";
+import { LessonNotes } from "@/components/learning/LessonNotes";
 import Link from "next/link";
 import { MessageCircle } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -63,6 +65,14 @@ export default async function LessonPage({
   const { data: progress } = await supabase
     .from("user_progress")
     .select("completed")
+    .eq("user_id", user.id)
+    .eq("lesson_id", lesson.id)
+    .maybeSingle();
+
+  // Hidden if notes can't be read, so an empty box can't overwrite a saved note.
+  const { data: note, error: noteError } = await supabase
+    .from("lesson_notes")
+    .select("body")
     .eq("user_id", user.id)
     .eq("lesson_id", lesson.id)
     .maybeSingle();
@@ -385,6 +395,17 @@ export default async function LessonPage({
               </div>
             </div>
           </LessonExperience>
+
+          <SuggestFlashcards key={`f-${lesson.id}`} slug={lesson.slug} />
+
+          {!noteError && (
+            <LessonNotes
+              key={lesson.id}
+              userId={user.id}
+              lessonId={lesson.id}
+              initialBody={note?.body ?? ""}
+            />
+          )}
 
           {/* ==================================================
               LESSON AI TUTOR
