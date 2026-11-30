@@ -45,6 +45,8 @@ type Command = {
 
 const COMMANDS: Command[] = [
   { group: "Learn", label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, keywords: "home progress overview" },
+  { group: "Learn", label: "Flashcards", href: "/flashcards", icon: BookOpen, keywords: "revision cards memory" },
+  { group: "Learn", label: "My Notes", href: "/notes", icon: BookOpen, keywords: "lesson notes" },
   { group: "Learn", label: "Learning Roadmap", href: "/roadmap", icon: Map, keywords: "curriculum chapters path" },
   { group: "Learn", label: "AI Tutor", href: "/ai-tutor", icon: Bot, keywords: "chat ask explain gemini" },
   { group: "Learn", label: "Resources", href: "/resources", icon: Library, keywords: "papers books links" },
