@@ -2,6 +2,9 @@ import { LessonCompleteButton } from "@/components/learning/LessonCompleteButton
 import { LessonExperience } from "@/components/learning/LessonExperience";
 import { SuggestFlashcards } from "@/components/learning/SuggestFlashcards";
 import { LessonNotes } from "@/components/learning/LessonNotes";
+import { LessonQuiz } from "@/components/learning/LessonQuiz";
+import { LessonTranslation } from "@/components/learning/LessonTranslation";
+import { getLessonQuiz } from "@/lib/lesson-quiz";
 import Link from "next/link";
 import { MessageCircle } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -68,6 +71,8 @@ export default async function LessonPage({
     .eq("user_id", user.id)
     .eq("lesson_id", lesson.id)
     .maybeSingle();
+
+  const quiz = getLessonQuiz(lesson.slug).map(({ id, question, options }) => ({ id, question, options }));
 
   // Hidden if notes can't be read, so an empty box can't overwrite a saved note.
   const { data: note, error: noteError } = await supabase
@@ -168,6 +173,8 @@ export default async function LessonPage({
 
       <section className="relative bg-[#f5f5f3]">
         <div className="mx-auto max-w-[1600px] px-6 pb-14 sm:px-10 lg:px-14">
+          <LessonTranslation key={`t-${lesson.id}`} slug={lesson.slug} lessonId={lesson.id} />
+
           <LessonExperience
             lessonId={lesson.id}
             lessonTitle={lesson.title}
@@ -395,6 +402,8 @@ export default async function LessonPage({
               </div>
             </div>
           </LessonExperience>
+
+          {quiz.length > 0 && <LessonQuiz key={`q-${lesson.id}`} slug={lesson.slug} questions={quiz} />}
 
           <SuggestFlashcards key={`f-${lesson.id}`} slug={lesson.slug} />
 
