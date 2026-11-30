@@ -80,9 +80,9 @@ const navGroups: NavGroup[] = [
         icon: Map,
       },
       {
-        name: "Curriculum",
-        href: "/roadmap",
-        description: "Explore the complete quantum curriculum",
+        name: "Courses",
+        href: "/courses",
+        description: "Browse courses and enroll",
         icon: GraduationCap,
       },
       {
