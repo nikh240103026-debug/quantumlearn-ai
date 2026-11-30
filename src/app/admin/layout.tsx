@@ -70,6 +70,7 @@ export const ADMIN_NAV_GROUPS = [
     label: "Learning",
     items: [
       ["Courses", "/admin/courses", "GraduationCap"],
+      ["Enrollments", "/admin/enrollments", "Users"],
       ["Lessons", "/admin/lessons", "BookOpen"],
       ["Chapters", "/admin/chapters", "Network"],
       ["Resources", "/admin/resources", "BookOpen"],
@@ -98,6 +99,7 @@ export const ADMIN_NAV_GROUPS = [
       ],
       ["Support", "/admin/support", "CircleHelp"],
       ["Feedback", "/admin/feedback", "MessageSquare"],
+      ["Reviews", "/admin/reviews", "MessageSquare"],
       ["Reports", "/admin/reports", "Flag"],
       [
         "Community Reports",
