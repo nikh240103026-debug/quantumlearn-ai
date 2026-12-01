@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { needsOnboarding } from "@/lib/onboarding";
 import { getAgeStatus, ageBlocks } from "@/lib/age-gate";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
@@ -60,6 +61,10 @@ export default async function DashboardPage() {
 
   if (ageBlocks(await getAgeStatus(user.id))) {
     redirect("/age-check");
+  }
+
+  if (needsOnboarding(user)) {
+    redirect("/welcome");
   }
 
   const learningPreferences =
