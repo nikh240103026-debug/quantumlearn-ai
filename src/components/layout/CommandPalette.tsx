@@ -47,6 +47,7 @@ const COMMANDS: Command[] = [
   { group: "Learn", label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, keywords: "home progress overview" },
   { group: "Learn", label: "Courses", href: "/courses", icon: BookOpen, keywords: "enroll lessons curriculum" },
   { group: "Learn", label: "Your Topics", href: "/progress", icon: BookOpen, keywords: "weak strong report progress" },
+  { group: "Learn", label: "Classes", href: "/classes", icon: BookOpen, keywords: "teacher class code assignments" },
   { group: "Learn", label: "Flashcards", href: "/flashcards", icon: BookOpen, keywords: "revision cards memory" },
   { group: "Learn", label: "My Notes", href: "/notes", icon: BookOpen, keywords: "lesson notes" },
   { group: "Learn", label: "Learning Roadmap", href: "/roadmap", icon: Map, keywords: "curriculum chapters path" },
