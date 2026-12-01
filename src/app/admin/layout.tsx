@@ -72,6 +72,7 @@ export const ADMIN_NAV_GROUPS = [
       ["Courses", "/admin/courses", "GraduationCap"],
       ["Enrollments", "/admin/enrollments", "Users"],
       ["Lessons", "/admin/lessons", "BookOpen"],
+      ["Lesson Sources", "/admin/content-trust", "ClipboardList"],
       ["Chapters", "/admin/chapters", "Network"],
       ["Resources", "/admin/resources", "BookOpen"],
       [
