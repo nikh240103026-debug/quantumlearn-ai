@@ -750,6 +750,7 @@ export default function SettingsClient({
             )}
 
             {tab === "security" && (
+              <>
               <SecuritySection
                 email={user.email}
                 currentPassword={currentPassword}
@@ -768,6 +769,12 @@ export default function SettingsClient({
                 events={events}
                 saving={saving}
               />
+              <section className="mt-5 rounded-xl bg-white/[.04] p-5">
+                <h3 className="text-sm font-semibold">Download your data</h3>
+                <p className="mt-1 text-xs leading-5 text-white/60">A JSON file with your profile, progress, posts, notes and AI conversations.</p>
+                <a href="/api/account/export" download className="mt-4 inline-flex rounded-lg bg-white/[.07] px-4 py-2.5 text-sm text-white/80 transition hover:bg-white/[.14]">Download</a>
+              </section>
+              </>
             )}
 
             {tab === "notifications" && <NotificationsSection values={notifications} onChange={setNotifications} />}
