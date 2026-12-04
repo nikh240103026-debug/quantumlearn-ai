@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { AdminPage } from "@/components/admin/AdminUI";
 import { card, Empty, input, primary, Problem, secondary } from "@/components/ui/Plain";
 import { useApi } from "@/components/ui/useApi";
+import { site } from "@/lib/site";
 
 type Data = {
   organizations: { id: string; name: string; join_code: string; seats: number; license_until: string | null; members: number }[];
@@ -12,6 +13,15 @@ type Data = {
 };
 
 const URL = "/api/admin/organizations";
+const LTI_FIELDS = [
+  ["name", "Name, such as Moodle"],
+  ["issuer", "Issuer (platform ID)"],
+  ["clientId", "Client ID"],
+  ["deploymentId", "Deployment ID"],
+  ["authUrl", "Login (authentication request) URL"],
+  ["tokenUrl", "Access token URL"],
+  ["jwksUrl", "Public keyset URL"],
+] as const;
 
 export default function AdminOrganizationsPage() {
   const { data, problem, busy, change } = useApi<Data>(URL);
@@ -55,6 +65,30 @@ export default function AdminOrganizationsPage() {
               <input name="managerEmail" aria-label={`Manager email for ${group.name}`} type="email" className={input} placeholder="Manager's account email" required />
               <button className={secondary} disabled={busy}>Make manager</button>
             </form>
+            <ul className="mt-3 space-y-2">
+              {data.platforms.filter((p) => p.organization_id === group.id).map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/[.04] px-4 py-3 text-sm">
+                  <span className="break-all">{p.name} · {p.issuer} · {p.client_id}</span>
+                  <button type="button" className={secondary} disabled={busy} onClick={() => window.confirm(`Disconnect ${p.name}?`) && void change(`/api/admin/lti?id=${p.id}`, "DELETE")}>Disconnect</button>
+                </li>
+              ))}
+            </ul>
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer text-white/75">Connect an LMS (LTI 1.3)</summary>
+              <dl className="mt-3 space-y-1 break-all text-white/75">
+                {[
+                  ["Login URL", `${site.url}/api/lti/login`],
+                  ["Redirect URL", `${site.url}/api/lti/launch`],
+                  ["Keyset URL", `${site.url}/api/lti/jwks`],
+                  ["Tool URL", `${site.url}/learn/LESSON or ${site.url}/practice/assessment/ASSESSMENT`],
+                ].map(([name, value]) => <div key={name}><dt className="inline text-white/65">{name}: </dt><dd className="inline">{value}</dd></div>)}
+              </dl>
+              <p className="mt-2 text-white/70">Set it to open in a new window. It doesn&apos;t work inside a frame.</p>
+              <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(e) => void submit(e, "/api/admin/lti", "POST", { organizationId: group.id })}>
+                {LTI_FIELDS.map(([name, text]) => <input key={name} name={name} aria-label={text} className={input} placeholder={text} required />)}
+                <button className={primary} disabled={busy}>Connect</button>
+              </form>
+            </details>
           </section>
         ))}
       </div>
