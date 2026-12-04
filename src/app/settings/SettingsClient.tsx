@@ -2,6 +2,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { TwoFactorPanel } from "@/components/auth/TwoFactorPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -769,6 +770,7 @@ export default function SettingsClient({
                 events={events}
                 saving={saving}
               />
+              <TwoFactorPanel />
               <section className="mt-5 rounded-xl bg-white/[.04] p-5">
                 <h3 className="text-sm font-semibold">Download your data</h3>
                 <p className="mt-1 text-xs leading-5 text-white/60">A JSON file with your profile, progress, posts, notes and AI conversations.</p>
