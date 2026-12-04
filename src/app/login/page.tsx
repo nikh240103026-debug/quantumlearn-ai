@@ -122,7 +122,13 @@ export default function LoginPage() {
       console.warn("[LOGIN] Security event logging failed:", securityError);
     }
 
-    window.location.href = "/dashboard";
+    const { data: assurance } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+
+    window.location.href =
+      assurance?.nextLevel === "aal2" && assurance.currentLevel !== "aal2"
+        ? "/two-factor"
+        : "/dashboard";
   }
 
   return (
