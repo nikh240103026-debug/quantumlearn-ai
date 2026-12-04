@@ -99,6 +99,7 @@ export const ADMIN_NAV_GROUPS = [
         "CircleHelp",
       ],
       ["Support", "/admin/support", "CircleHelp"],
+      ["Colleges", "/admin/organizations", "Network"],
       ["Feedback", "/admin/feedback", "MessageSquare"],
       ["Reviews", "/admin/reviews", "MessageSquare"],
       ["Reports", "/admin/reports", "Flag"],
