@@ -1316,9 +1316,12 @@ Typical configuration includes:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 GEMINI_API_KEY=your_gemini_api_key
 ```
+
+`SUPABASE_SERVICE_ROLE_KEY` is used only on the server and must never be exposed to the browser. Optional: `QUANTUM_API_URL` and `QUANTUM_API_KEY` for the Python simulators (`quantum-api/`), `GEMINI_TUTOR_MODEL` to choose the AI model.
 
 If additional services are enabled, their credentials should also be configured through environment variables.
 
@@ -1379,7 +1382,8 @@ Add the required credentials:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 GEMINI_API_KEY=your_gemini_api_key
 ```
 
@@ -1397,6 +1401,17 @@ Open the application at:
 
 ```text
 http://localhost:3000
+```
+
+---
+
+# Tests
+
+Unit tests use Vitest and live in `tests/`:
+
+```bash
+npm test
+npx vitest run tests/core.test.ts   # one file
 ```
 
 ---
