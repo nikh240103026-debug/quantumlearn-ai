@@ -11,8 +11,14 @@ export interface YTPlayer {
   getCurrentTime(): number;
   getDuration(): number;
   getPlayerState(): number;
+  getVolume(): number;
+  getPlaybackRate(): number;
+  setPlaybackRate(rate: number): void;
+  getAvailablePlaybackRates(): number[];
   /** Undocumented but long-standing; absent calls are tolerated. */
+  loadModule?(name: string): void;
   unloadModule?(name: string): void;
+  getOptions?(): string[];
   getVideoLoadedFraction(): number;
 }
 
