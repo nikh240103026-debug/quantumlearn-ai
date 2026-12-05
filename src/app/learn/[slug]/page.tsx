@@ -7,7 +7,8 @@ import { LessonQuiz } from "@/components/learning/LessonQuiz";
 import { LessonTranslation } from "@/components/learning/LessonTranslation";
 import { getLessonQuiz } from "@/lib/lesson-quiz";
 import Link from "next/link";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, PlayCircle } from "lucide-react";
+import { LESSON_VIDEOS } from "@/data/lessonVideos";
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import ReactMarkdown from "react-markdown";
@@ -80,6 +81,8 @@ export default async function LessonPage({
     .select("author, reviewer, reviewer_title, reviewed_on, sources, youtube_id")
     .eq("lesson_id", lesson.id)
     .maybeSingle();
+
+  const hasVideos = Boolean(editorial?.youtube_id || LESSON_VIDEOS[lesson.slug]);
 
   // Hidden if notes can't be read, so an empty box can't overwrite a saved note.
   const { data: note, error: noteError } = await supabase
@@ -181,6 +184,12 @@ export default async function LessonPage({
       <section className="relative bg-[#f5f5f3]">
         <div className="mx-auto max-w-[1600px] px-6 pb-14 sm:px-10 lg:px-14">
           <LessonTranslation key={`t-${lesson.id}`} slug={lesson.slug} lessonId={lesson.id} />
+
+          {hasVideos && (
+            <Link href={`/videos/${encodeURIComponent(lesson.slug)}`} className="mb-8 inline-flex items-center gap-2 rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500">
+              <PlayCircle size={18} /> Video lectures
+            </Link>
+          )}
 
           <LessonExperience
             lessonId={lesson.id}
