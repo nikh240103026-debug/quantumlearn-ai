@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChapterVideos } from "@/components/learning/ChapterVideos";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import {
@@ -889,6 +890,8 @@ export default async function RoadmapPage() {
           )}
         </div>
       </section>
+
+      <ChapterVideos lessons={lessons} />
 
       {/* ========================================================
           RECOMMENDED NEXT TOPIC
