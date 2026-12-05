@@ -1,0 +1,400 @@
+/*
+ * Videos for each course lesson, checked with YouTube on 26 November 2026; draft-course videos on 27 November 2026.
+ * They stay on YouTube and belong to their channels; only the official player
+ * is embedded. Remove a video as soon as its owner asks.
+ * The mobile app has a copy: quantumlearn-mobile/src/data/lesson-videos.ts.
+ */
+export type LessonVideo = { id: string; title: string; channel: string; topic: string };
+
+export const LESSON_VIDEOS: Record<string, LessonVideo[]> = {
+  /* ---------------- Quantum Computing Fundamentals ---------------- */
+  "what-is-quantum-computing": [
+    { id: "RQWpF2Gb-gU", title: "But what is quantum computing? (Grover's Algorithm)", channel: "3Blue1Brown", topic: "Qubits, state vectors and what a quantum computer does" },
+    { id: "OWJCfOvochA", title: "Quantum Computing Expert Explains One Concept in 5 Levels of Difficulty", channel: "WIRED", topic: "One idea at five levels" },
+    { id: "-UlxHPIEVqA", title: "The Map of Quantum Computing - Quantum Computing Explained", channel: "Domain of Science", topic: "The whole field on one map" },
+    { id: "7WSe4QA8Gts", title: "Lecture 1 : Why Quantum Computing?", channel: "NPTEL course, IIT Bombay (Prof. Dipan Ghosh)", topic: "Why quantum computing" },
+    { id: "78tSf2R1huk", title: "10^500 Parallel Universes", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "University lecture: first ideas" },
+  ],
+  "classical-bits-vs-qubits": [
+    { id: "X2q1PuI2RFI", title: "The qubit", channel: "Michael Nielsen", topic: "What a qubit is" },
+    { id: "3-c4xJa7Flk", title: "Single Systems, Lesson 01", channel: "Qiskit", topic: "Classical and quantum information" },
+    { id: "F_Riqjdh2oM", title: "Quantum Computing for Computer Scientists", channel: "Microsoft Research", topic: "From bits to qubits, for programmers" },
+    { id: "6oHnkzjrGUc", title: "Lecture 4 : Qubit- The smallest unit", channel: "NPTEL course, IIT Bombay (Prof. Dipan Ghosh)", topic: "The qubit, step by step" },
+    { id: "zNzzGgr2mhk", title: "How To Make a Quantum Bit", channel: "Veritasium", topic: "How a real qubit is made" },
+  ],
+  "quantum-states-and-superposition": [
+    { id: "lZ3bPUKo5zc", title: "Lecture 1: Introduction to Superposition", channel: "MIT OpenCourseWare", topic: "What superposition means" },
+    { id: "Jo-RZ27o3Uw", title: "Tips for working with qubits", channel: "Michael Nielsen", topic: "Working with qubit notation" },
+    { id: "NZD9APb7ZtY", title: "1. Qubits and Quantum States, Quantum Circuits, Measurements - Part 1", channel: "Qiskit", topic: "Quantum states and Dirac notation" },
+    { id: "7T5y0EYIHjc", title: "Lecture 2 : Postulates of Quantum Mechanics I", channel: "NPTEL course, IIT Bombay (Prof. Dipan Ghosh)", topic: "The rules behind quantum states" },
+    { id: "0USje5vTIKs", title: "Mach-Zehnder interferometers and beam splitters", channel: "MIT OpenCourseWare", topic: "Superposition and interference with light" },
+  ],
+  "measurement-and-probability": [
+    { id: "rAMaRs8zCkI", title: "Understanding and Measuring One Qubit", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "Measuring one qubit" },
+    { id: "SlZoTjkPy7o", title: "2. Qubits and Quantum States, Quantum Circuits, Measurements - Part 2", channel: "Qiskit", topic: "States, circuits and measurement" },
+    { id: "gT0xj5lSFkY", title: "Distinguishing quantum states", channel: "Michael Nielsen", topic: "Telling states apart" },
+    { id: "MzRCDLre1b4", title: "Some light quantum mechanics (with minutephysics)", channel: "3Blue1Brown", topic: "Probability in quantum mechanics" },
+    { id: "C-3AZlrjI-k", title: "Lecture 14 : Measurement Postulates-I", channel: "NPTEL course, IIT Bombay (Prof. Dipan Ghosh)", topic: "The measurement rules" },
+  ],
+  "the-bloch-sphere": [
+    { id: "AbKcdMQZBfY", title: "Lecture 5 : Qubit- Bloch sphere representation", channel: "NPTEL course, IIT Bombay (Prof. Dipan Ghosh)", topic: "Building the Bloch sphere" },
+    { id: "2ntBEd-bxKs", title: "Multiplying By A Global Phase Doesn't Make A Difference", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "Global phase" },
+    { id: "CeK9ry8G8HQ", title: "Density Matrices, Lesson 09", channel: "Qiskit", topic: "Density matrices and the Bloch sphere" },
+    { id: "4zxM81TEwds", title: "Lecture 13 : Bloch Sphere and Density Matrix", channel: "NPTEL course, IIT Bombay (Prof. Dipan Ghosh)", topic: "Pure and mixed states" },
+  ],
+  "quantum-gates": [
+    { id: "JDDSjsQLv80", title: "Our first quantum gate: the quantum NOT gate", channel: "Michael Nielsen", topic: "The first gate: quantum NOT" },
+    { id: "8jW5ArmHLOI", title: "Unitary Transformations and the Elitzur--Vaidman Bomb", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "Unitary transformations" },
+    { id: "XxUqTB_pwak", title: "Rotate, Compute, Rotate", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "Rotations and interference" },
+    { id: "m4llFGkoXeE", title: "Lecture 7 : Quantum Gates", channel: "NPTEL course, IIT Bombay (Prof. Dipan Ghosh)", topic: "Gate matrices" },
+  ],
+  "single-qubit-gates": [
+    { id: "pYfVRyBHnCA", title: "Examples of single-qubit quantum gates", channel: "Michael Nielsen", topic: "Single-qubit gate examples" },
+    { id: "EnbnnRcSzO4", title: "Quantum 101 - Lesson 2: Single Qubit Gates, Bloch Sphere & Measurement", channel: "Quantum Rings, Inc.", topic: "Gates on the Bloch sphere" },
+    { id: "lB_5pC1MkGg", title: "Qubits and Gates - Quantum Computer Programming w/ Qiskit p.2", channel: "sentdex", topic: "Gates in Qiskit code" },
+  ],
+  "multi-qubit-systems": [
+    { id: "DfZZS8Spe7U", title: "Multiple Systems, Lesson 02", channel: "Qiskit", topic: "Several qubits and tensor products" },
+    { id: "PjenZ60JdVM", title: "Multi-Qubit Systems", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "Multi-qubit systems" },
+    { id: "rLF-oHaXLtE", title: "The controlled-NOT gate", channel: "Michael Nielsen", topic: "The controlled-NOT gate" },
+    { id: "sCvLwKysdYk", title: "Lecture 6 : Multiple Qubit States and Quantum Gates", channel: "NPTEL course, IIT Bombay (Prof. Dipan Ghosh)", topic: "Multi-qubit states and gates" },
+    { id: "rlqXZy0Uonw", title: "Partial Measurements and Spooky Action at a Distance", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "Partial measurement" },
+  ],
+  "entanglement": [
+    { id: "ZuvK-od647c", title: "Quantum Entanglement & Spooky Action at a Distance", channel: "Veritasium", topic: "Entanglement in plain language" },
+    { id: "GSsElSQgMbU", title: "Entanglement in Action, Lesson 04", channel: "Qiskit", topic: "Teleportation, superdense coding and CHSH" },
+    { id: "zcqZHYo7ONs", title: "Bell's Theorem: The Quantum Venn Diagram Paradox", channel: "minutephysics", topic: "Bell inequalities" },
+    { id: "G3HSP3qMgKI", title: "Entanglement", channel: "MIT OpenCourseWare", topic: "The mathematics of entanglement" },
+    { id: "awpnsGl08bc", title: "Lecture 24: Entanglement: QComputing, EPR, and Bell's Theorem", channel: "MIT OpenCourseWare", topic: "EPR and Bell" },
+    { id: "1nh-pjxnM4I", title: "The CHSH Game", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "The CHSH game" },
+    { id: "3wZ35c3oYUE", title: "Quantum teleportation", channel: "Michael Nielsen", topic: "Quantum teleportation" },
+    { id: "uC7J5JbiJaE", title: "Superdense coding redux: putting it all together", channel: "Michael Nielsen", topic: "Superdense coding" },
+  ],
+  "quantum-circuits": [
+    { id: "30U2DTfIrOU", title: "Quantum Circuits, Lesson 03", channel: "Qiskit", topic: "The circuit model" },
+    { id: "PJ_865S3e2o", title: "Lecture 8 : Quantum Circuits", channel: "NPTEL course, IIT Bombay (Prof. Dipan Ghosh)", topic: "Reading and building circuits" },
+    { id: "uCm027_jvZ0", title: "My first quantum circuit in PennyLane", channel: "PennyLane", topic: "A first circuit in code" },
+    { id: "YM0-pgqxG6o", title: "No Cloning Theorem, and Quantum Teleportation", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "No cloning and teleportation" },
+    { id: "eB0pnPkW8Ks", title: "Basics of Quantum Computing", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "Circuits as algorithms" },
+  ],
+
+  /* ---------------- Mathematics for Quantum Computing (draft course) ---------------- */
+  "complex-numbers-for-quantum": [
+    { id: "T647CGsuOVU", title: "Imaginary Numbers Are Real [Part 1: Introduction]", channel: "Welch Labs", topic: "Why imaginary numbers are needed" },
+    { id: "v0YEaeIClKY", title: "e^(iπ) in 3.14 minutes, using dynamics | DE5", channel: "3Blue1Brown", topic: "Euler's formula as rotation" },
+    { id: "f079K1f2WQk", title: "Necessity of complex numbers", channel: "MIT OpenCourseWare", topic: "Why quantum mechanics needs complex numbers" },
+    { id: "sn3orkHWqUQ", title: "Complex Numbers and Euler's Formula | MIT 18.03SC Differential Equations, Fall 2011", channel: "MIT OpenCourseWare", topic: "Polar form and Euler's formula, worked" },
+    { id: "qtIsYbYdzCI", title: "Complex Numbers in Quantum Mechanics", channel: "Richard Behiel", topic: "Phases and amplitudes in quantum states" },
+  ],
+  "vectors-and-dirac-notation": [
+    { id: "fNk_zzaMoSs", title: "Vectors | Chapter 1, Essence of linear algebra", channel: "3Blue1Brown", topic: "What a vector is, visually" },
+    { id: "3N2vN76E-QA", title: "Ch 4: What is an inner product? | Maths of Quantum Mechanics", channel: "Quantum Sense", topic: "Inner products for complex vectors" },
+    { id: "lRR-qgjaKlg", title: "Ch 6: What are bras and bra-ket notation? | Maths of Quantum Mechanics", channel: "Quantum Sense", topic: "Bras, kets and Dirac notation" },
+    { id: "ZNz7DN1K0Y0", title: "Introduction to Linear Algebra, Prerequisite Mathematics, and Circuit Composition - Part 1", channel: "Qiskit", topic: "Linear algebra used for qubits" },
+    { id: "r2NMWEsNcTs", title: "9. Dirac's Bra and Ket Notation", channel: "MIT OpenCourseWare", topic: "University lecture on bra-ket notation" },
+  ],
+  "matrices-and-unitary-operators": [
+    { id: "XkY2DOUCWMU", title: "Matrix multiplication as composition | Chapter 4, Essence of linear algebra", channel: "3Blue1Brown", topic: "Why matrix order matters" },
+    { id: "PFDu9oVAE-g", title: "Eigenvectors and eigenvalues | Chapter 14, Essence of linear algebra", channel: "3Blue1Brown", topic: "Eigenvectors and eigenvalues, visually" },
+    { id: "dD-oYfhSKhg", title: "Ch 11: What are unitary operators? | Maths of Quantum Mechanics", channel: "Quantum Sense", topic: "What makes an operator unitary" },
+    { id: "baIT6HaaYuQ", title: "Unitary operators in quantum mechanics", channel: "Professor M does Science", topic: "Unitary operators and their properties" },
+    { id: "cdZnhQjJu4I", title: "21. Eigenvalues and Eigenvectors", channel: "MIT OpenCourseWare (Gilbert Strang, 18.06)", topic: "Finding eigenvalues: full lecture" },
+  ],
+  "tensor-products": [
+    { id: "ETkBuBdl3wc", title: "2-Qubit Computational Basis States, Tensor Products, Orthonormality, 4D Hilbert Space", channel: "Elucyda", topic: "Two-qubit basis states step by step" },
+    { id: "e1UJXvu8VZk", title: "The Kronecker Product of two matrices - an introduction", channel: "Ben Lambert", topic: "Computing the Kronecker product" },
+    { id: "kz3206S2B6Q", title: "Tensor product state spaces", channel: "Professor M does Science", topic: "Tensor product spaces for quantum systems" },
+    { id: "EsYUcoAckUo", title: "#70/100: Tensor product || Quantum Computer Programming in 100 Easy Lessons", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "Tensor products for qubit programming" },
+    { id: "xieyFMfX-Ao", title: "18. Two State Systems (continued), Multiparticle States and Tensor Products", channel: "MIT OpenCourseWare", topic: "University lecture on multiparticle states" },
+  ],
+  "probability-for-quantum": [
+    { id: "KLs_7b7SKi4", title: "Expected Values, Main Ideas!!!", channel: "StatQuest with Josh Starmer", topic: "What an expected value is" },
+    { id: "kk4gd4TIokw", title: "The Born Rule", channel: "QuTech Academy", topic: "Amplitudes to probabilities" },
+    { id: "PZUZgOUOOIU", title: "Ch 8: Why is probability equal to amplitude squared? | Maths of Quantum Mechanics", channel: "Quantum Sense", topic: "Why probability is amplitude squared" },
+    { id: "rEm-Ejg5xek", title: "Expectation values in quantum mechanics", channel: "Professor M does Science", topic: "Expectation values of observables" },
+    { id: "XQKV-hpsurs", title: "Expectation values of operators", channel: "MIT OpenCourseWare", topic: "Lecture on operator expectation values" },
+  ],
+  "discrete-fourier-transform": [
+    { id: "spUNpyF58BY", title: "But what is the Fourier Transform? A visual introduction.", channel: "3Blue1Brown", topic: "Fourier transform intuition" },
+    { id: "nl9TZanwbBk", title: "The Discrete Fourier Transform (DFT)", channel: "Steve Brunton", topic: "The DFT and its matrix" },
+    { id: "W5iXRA4ro1g", title: "Matrix Interpretation of the DFT", channel: "Barry Van Veen", topic: "The DFT as a matrix" },
+    { id: "yYEMxqreA10", title: "The Discrete Fourier Transform: Most Important Algorithm Ever?", channel: "Reducible", topic: "Roots of unity and the DFT" },
+    { id: "g8RkArhtCc4", title: "What is a Discrete Fourier Transform? | Week 14 | MIT 18.S191 Fall 2020 | Grant Sanderson", channel: "The Julia Programming Language (MIT 18.S191, Grant Sanderson)", topic: "MIT lecture on the DFT" },
+  ],
+
+  /* ---------------- Quantum Mechanics Foundations (draft course) ---------------- */
+  "wave-particle-duality": [
+    { id: "A9tKncAdlHQ", title: "Why reality changes when you look at it | The Double Slit Experiment | with Jim Al-Khalili", channel: "The Royal Institution", topic: "The double slit and which-path information" },
+    { id: "Iuv6hY6zsd0", title: "The Original Double Slit Experiment", channel: "Veritasium", topic: "Young's experiment with real light" },
+    { id: "GzbKb59my3U", title: "Single Photon Interference", channel: "Veritasium", topic: "Fringes built up one photon at a time" },
+    { id: "dnuZx9fZHsU", title: "de Broglie’s proposal", channel: "MIT OpenCourseWare", topic: "Matter waves and λ = h/p" },
+    { id: "_U6YamvF7BE", title: "3. Wave-Particle Duality of Light", channel: "MIT OpenCourseWare", topic: "University lecture: photons and the photoelectric effect" },
+  ],
+  "schrodinger-equation": [
+    { id: "O6g-7rUgrdg", title: "Quantum Mechanics and the Schrödinger Equation", channel: "Professor Dave Explains", topic: "A gentle first look at the equation" },
+    { id: "uVKMY-WTrVo", title: "What is the i really doing in Schrödinger's equation?", channel: "Welch Labs", topic: "Why the equation is complex" },
+    { id: "Qg7pQ_CYaIQ", title: "4. Wave-Particle Duality of Matter; Schrödinger Equation", channel: "MIT OpenCourseWare", topic: "From matter waves to the equation" },
+    { id: "S-_PFdnImLM", title: "5. Quantum Mechanics: Free Particle and Particle in 1D Box", channel: "MIT OpenCourseWare", topic: "Solving the particle in a box" },
+    { id: "TWpyhsPAK14", title: "Lecture 6: Time Evolution and the Schrödinger Equation", channel: "MIT OpenCourseWare (Prof. Allan Adams)", topic: "Stationary states and time evolution in depth" },
+  ],
+  "postulates-of-quantum-mechanics": [
+    { id: "Zf_CyFwKbPQ", title: "The postulates of quantum mechanics I: states and state space", channel: "Michael Nielsen", topic: "States as unit vectors" },
+    { id: "NZqRUH1uSlE", title: "The postulates of quantum mechanics II: dynamics", channel: "Michael Nielsen", topic: "Unitary evolution of closed systems" },
+    { id: "Amk46VKgaeg", title: "The postulates of quantum mechanics III: measurement", channel: "Michael Nielsen", topic: "The measurement postulate and Born rule" },
+    { id: "jANZxzetPaQ", title: "Quantum mechanics as a framework. Defining linearity", channel: "MIT OpenCourseWare", topic: "Quantum mechanics as a general framework" },
+  ],
+  "spin-and-stern-gerlach": [
+    { id: "v1_-LsQLwkA", title: "What is Quantum Mechanical Spin?", channel: "2veritasium", topic: "What spin is, in plain words" },
+    { id: "pWlk1gLkF2Y", title: "Electrons DO NOT Spin", channel: "PBS Space Time", topic: "Why spin is not rotation" },
+    { id: "pcGIBacW-q0", title: "Quantum Spin Isn’t What You Think - See Why with Stern-Gerlach", channel: "Qiskit", topic: "Sequential Stern–Gerlach and qubits" },
+    { id: "AcTqcyv-V1I", title: "The Stern-Gerlach Experiment (ESI College Physics Film Program 1967)", channel: "MIT Physics Instructional Resources Lab", topic: "The real experiment, filmed" },
+    { id: "AX9769eQV24", title: "3. Wave Mechanics (continued) and Stern-Gerlach Experiment", channel: "MIT OpenCourseWare (Prof. Barton Zwiebach)", topic: "University lecture on Stern–Gerlach and spin" },
+  ],
+  "angular-momentum-and-pauli-matrices": [
+    { id: "2MsVD9ufguk", title: "The Pauli matrices", channel: "Professor M does Science", topic: "Pauli matrices and their properties" },
+    { id: "xoCHe0mtxu0", title: "Angular momentum operators and their algebra", channel: "MIT OpenCourseWare", topic: "Angular momentum commutation relations" },
+    { id: "Mh8vUEStCQ8", title: "Commuting observables for angular momentum", channel: "MIT OpenCourseWare", topic: "Why J² and J_z label states" },
+    { id: "BWM0RXg-uvI", title: "4. Spin One-half, Bras, Kets, and Operators", channel: "MIT OpenCourseWare (Prof. Barton Zwiebach)", topic: "Spin-½ operators as matrices" },
+    { id: "gfwbf8n41CY", title: "Spinors for Beginners 8: Are the Pauli Matrices also Vectors? (Intro to Spinor Spaces)", channel: "eigenchris", topic: "Deeper: Pauli matrices and spinors" },
+  ],
+  "two-level-systems": [
+    { id: "_MfABBLtBd0", title: "Single qubit gates | QuTech Academy", channel: "QuTech Academy", topic: "How pulses rotate a real qubit" },
+    { id: "fBnKec6uI0U", title: "Operations on spin qubits | QuTech Academy", channel: "QuTech Academy", topic: "Driving spin qubits with resonant fields" },
+    { id: "lkVtvdJ3GbQ", title: "2-state quantum systems: energy eigenstates", channel: "Professor M does Science", topic: "Energy eigenstates of a two-level system" },
+    { id: "TUenwZezzdk", title: "16. Quantum Dynamics (continued) and Two State Systems", channel: "MIT OpenCourseWare (Prof. Barton Zwiebach)", topic: "Two-state systems as spin in a field" },
+    { id: "t3r9j7YUFrs", title: "17. Two State Systems (continued)", channel: "MIT OpenCourseWare (Prof. Barton Zwiebach)", topic: "Precession, ammonia and NMR" },
+  ],
+
+  /* ---------------- Quantum Algorithms (draft course) ---------------- */
+  "oracles-and-phase-kickback": [
+    { id: "iLcQ-X6QzvU", title: "Phase kickback | QuTech Academy", channel: "QuTech Academy", topic: "Phase kickback in a few minutes" },
+    { id: "x_umQRMcwtA", title: "IQIS Lecture 6.5 — Quantum function evaluation", channel: "Artur Ekert, University of Oxford", topic: "Turning a function into a reversible gate" },
+    { id: "iSCYkhkWVjw", title: "IQIS Lecture 6.4 — Phase kick-back", channel: "Artur Ekert, University of Oxford", topic: "How f(x) becomes a phase" },
+    { id: "455pmYaZXKw", title: "Phase Kickback with Qiskit", channel: "Qiskit", topic: "Seeing phase kickback in a real circuit" },
+    { id: "2wticzHE1vs", title: "Quantum Query Algorithms | Understanding Quantum Information & Computation | Lesson 05", channel: "Qiskit (John Watrous)", topic: "Oracles and the query model, in depth" },
+  ],
+  "deutsch-jozsa-algorithm": [
+    { id: "QcK0GK7DUh8", title: "Quantum vs Classical: Deutsch & Deutsch-Jozsa Algorithms Explained", channel: "Qiskit", topic: "Constant or balanced, step by step" },
+    { id: "DyINHZoOcLQ", title: "IQIS Lecture 6.6 — Deutsch’s algorithm", channel: "Artur Ekert, University of Oxford", topic: "The one-bit case first" },
+    { id: "_LPRrmXWoeI", title: "Deutsch–Jozsa Algorithm by MSc student Annick Teepe", channel: "QuTech Academy", topic: "The n-bit circuit explained" },
+    { id: "AScU4WQSUOA", title: "6: Simple quantum algorithms in the back-box model", channel: "Richard Cleve, University of Waterloo (IQC)", topic: "Black-box algorithms and their cost" },
+    { id: "x3DDKrM4ZGs", title: "mod03lec15 - Quantum Algorithms: Deutsch Jozsa Algorithm", channel: "NPTEL-NOC IIT Madras", topic: "Full derivation of the amplitudes" },
+  ],
+  "bernstein-vazirani-algorithm": [
+    { id: "a-w1NiXd3ps", title: "Quantum Computing Course: 3.5 Bernstein-Vazarani Algorithm", channel: "Quantum Soar", topic: "Short overview of the hidden string" },
+    { id: "60OHCftlqbA", title: "IQIS Lecture 6.7 — The Bernstein-Vazirani algorithm", channel: "Artur Ekert, University of Oxford", topic: "Finding s with one query" },
+    { id: "D0mZaKftobM", title: "mod03lec16 - Quantum Algorithms: Bernstein Vazirani Algorithm", channel: "NPTEL-NOC IIT Madras", topic: "The algorithm worked through" },
+    { id: "3txciZ9gf38", title: "Lecture 28: Bernstein-Vazirani Algorithm and Simon's algorithm - Part 1", channel: "IIT Kanpur, NPTEL", topic: "University lecture on the hidden string" },
+    { id: "6TslH7ToFb8", title: "Revealing XOR-patterns I: Lecture 11 of Quantum Computation at CMU", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "Hadamard transforms and XOR patterns" },
+  ],
+  "grovers-search-algorithm": [
+    { id: "Dlsa9EBKDGI", title: "Where my explanation of Grover’s algorithm failed", channel: "3Blue1Brown", topic: "The geometric picture, cleared up" },
+    { id: "RDGUpC7bc7s", title: "12: Grover's search algorithm", channel: "Richard Cleve, University of Waterloo (IQC)", topic: "Oracle, diffusion and the rotation" },
+    { id: "hnpjC8WQVrQ", title: "Grover's Algorithm | Understanding Quantum Information & Computation | Lesson 08", channel: "Qiskit (John Watrous)", topic: "Full lesson with iteration count" },
+    { id: "0RPFWZj7Jm0", title: "Grovers Algorithm — Programming on Quantum Computers — Coding with Qiskit S2E3", channel: "Qiskit", topic: "Building Grover's circuit in code" },
+    { id: "F1p-_Y0xA5I", title: "Grover's Algorithm: Lecture 18 of Quantum Computation at CMU", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "University lecture on quantum search" },
+  ],
+  "quantum-fourier-transform": [
+    { id: "ha5Fs6l-vGk", title: "The Quantum Fourier Transform Explained with Music", channel: "Qiskit", topic: "Intuition for frequencies and phase" },
+    { id: "qF9Wpgaqqww", title: "IQIS Lecture 6.3 — Hadamard and quantum Fourier transforms", channel: "Artur Ekert, University of Oxford", topic: "From Hadamard to the QFT" },
+    { id: "0tmdEEl_Z2k", title: "9: Quantum Fourier transform", channel: "Richard Cleve, University of Waterloo (IQC)", topic: "Definition and the efficient circuit" },
+    { id: "mAHC1dWKNYE", title: "7. Shor's Algorithm I: Understanding Quantum Fourier Transform, Quantum Phase Estimation - Part 1", channel: "Qiskit", topic: "The QFT derived on the whiteboard" },
+    { id: "iXs6LNdQRjg", title: "The Fourier Transform over Z_n: Lecture 14 of Quantum Computation at CMU", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "Fourier transform and periods, in depth" },
+  ],
+  "quantum-phase-estimation": [
+    { id: "v1AUILJz3RU", title: "Quantum phase estimation and the quantum Fourier transform", channel: "QuTech Academy", topic: "How phase estimation works, briefly" },
+    { id: "2Zn7AcR6wHA", title: "10: The phase estimation problem", channel: "Richard Cleve, University of Waterloo (IQC)", topic: "Kickback plus inverse QFT" },
+    { id: "pq2jkfJlLmY", title: "8.Shor's Algorithm I: Understanding Quantum Fourier Transform, Quantum Phase Estimation - Part 2", channel: "Qiskit", topic: "Phase estimation circuit and precision" },
+    { id: "4nT0BTUxhJY", title: "Phase Estimation and Factoring | Understanding Quantum Information & Computation | Lesson 07", channel: "Qiskit (John Watrous)", topic: "Phase estimation, full lesson" },
+    { id: "74ndEt6xxCM", title: "Lecture 34: Phase estimation and Shor- Part 1", channel: "IIT Kanpur, NPTEL", topic: "University lecture on eigenvalue estimation" },
+  ],
+  "shors-algorithm": [
+    { id: "lvTqbM5Dq4Q", title: "How Quantum Computers Break Encryption | Shor's Algorithm Explained", channel: "minutephysics", topic: "The big idea of Shor's algorithm" },
+    { id: "k_kyepATqB8", title: "Shor's Algorithm for Quantum Computing - Computerphile", channel: "Computerphile", topic: "From factoring to period finding" },
+    { id: "TioipZX7d5U", title: "IQIS Lecture 6.9 — Shor's algorithm", channel: "Artur Ekert, University of Oxford", topic: "Order finding and the number theory" },
+    { id: "YpcT8u2a2jc", title: "10. Shor's algorithm II: From Factoring to Period-Finding, Writing the Quantum Program - Part 1", channel: "Qiskit", topic: "Reducing factoring to order finding" },
+    { id: "P1gW_SPxjlU", title: "Shor's Factoring Algorithm: Lecture 16 of Quantum Computation at CMU", channel: "Ryan O'Donnell, Carnegie Mellon", topic: "University lecture on Shor's algorithm" },
+  ],
+  "variational-algorithms": [
+    { id: "DUq-0r-Prw0", title: "What Is the Variational Quantum Eigensolver? | VQE Explained", channel: "Qiskit", topic: "What VQE does and why" },
+    { id: "YtepXvx5zdI", title: "Variational Quantum Algorithms", channel: "Xanadu", topic: "The quantum-classical training loop" },
+    { id: "RqGpnRh7rCM", title: "The Quantum Approximate Optimization Algorithm", channel: "Google Quantum AI", topic: "QAOA cost and mixer layers" },
+    { id: "YpLzSQPrgSc", title: "Lecture 5.2 - Introduction to the Quantum Approximate Optimization Algorithm and Applications", channel: "Qiskit", topic: "QAOA for MaxCut, in depth" },
+    { id: "OPXyPvpzgG0", title: "mod04lec20 - Variational Quantum Algorithms", channel: "NPTEL-NOC IIT Madras", topic: "University lecture on variational methods" },
+  ],
+
+  /* ---------------- Quantum Information & Communication (draft course) ---------------- */
+  "density-matrices-and-mixed-states": [
+    { id: "xC5PvbbU-TI", title: "The Density Matrix - An Introduction", channel: "QuTech Academy", topic: "A short first look at density matrices" },
+    { id: "OMIN_H-n-Ac", title: "IQIS Lecture 4.2 — Statistical mixtures of states", channel: "Artur Ekert (Oxford / CQT Singapore)", topic: "Why we need mixtures of states" },
+    { id: "pyTxPQLy6SE", title: "IQIS Lecture 4.3 — Density operators", channel: "Artur Ekert (Oxford / CQT Singapore)", topic: "Density operators and their properties" },
+    { id: "bg0SMY40q8Q", title: "Density operator for mixed quantum states", channel: "Professor M does Science", topic: "Building ρ for a mixed state" },
+    { id: "L5HXMlpWAE8", title: "IQIS Lecture 4.4 — Partial trace", channel: "Artur Ekert (Oxford / CQT Singapore)", topic: "The state of one part of a pair" },
+  ],
+  "quantum-entropy": [
+    { id: "vgYQglmYU-8", title: "How Quantum Entanglement Creates Entropy", channel: "PBS Space Time", topic: "Intuition for entanglement entropy" },
+    { id: "ScX2aBFyrVU", title: "Information Theory, Lecture 1: Defining Entropy and Information - Oxford Mathematics 3rd Yr Lecture", channel: "Oxford Mathematics", topic: "Shannon entropy from the ground up" },
+    { id: "1CLBYG7iSZY", title: "34.Quantum information and v. Neumann entropy", channel: "Jochen Rau", topic: "Von Neumann entropy and its meaning" },
+    { id: "Z_KrcBOovjQ", title: "Introduction to Von-Neumann Entropy", channel: "NPTEL-NOC IITM (IIT Madras)", topic: "Computing von Neumann entropy, step by step" },
+    { id: "C4yJIcwE-QM", title: "33.Quantum systems as carriers of classical information (2/2): Holevo bound", channel: "Jochen Rau", topic: "How many bits a qubit can carry" },
+  ],
+  "no-cloning-theorem": [
+    { id: "owPC60Ue0BE", title: "The No Cloning Theorem", channel: "minutephysics", topic: "Why quantum states cannot be copied" },
+    { id: "uGHo8ZjIpEs", title: "No Cloning Theorem in 5 mins -- By Prof. Berge Englert", channel: "QuTalent by NQCH", topic: "A five-minute proof" },
+    { id: "sy3I932usMQ", title: "IQIS Lecture 3.5 — Quantum cloning", channel: "Artur Ekert (Oxford / CQT Singapore)", topic: "The theorem and its proof" },
+    { id: "M9mAEQp0xhM", title: "Lecture 15-1, Ch19-1 No-Cloning Theorem", channel: "Quantum Computing, TCAD, Semicond by Hiu-Yung Wong", topic: "University lecture on no-cloning" },
+    { id: "Tt8wE9dZDZ8", title: "8-3 No-cloning theorem and FTL communication", channel: "Q-Leap Edu Quantum Communications", topic: "How no-cloning blocks faster-than-light signals" },
+  ],
+  "teleportation-and-superdense-coding": [
+    { id: "jxqnzltpDdE", title: "How Quantum Teleportation Really Works", channel: "Qiskit", topic: "The teleportation protocol explained" },
+    { id: "lbrO_0EImZ4", title: "IQIS Lecture 3.7 — Quantum teleportation", channel: "Artur Ekert (Oxford / CQT Singapore)", topic: "The algebra of teleportation" },
+    { id: "KsvNsY4cVvE", title: "Quantum Teleportation Demystified with a Quantum Computer | Paradoxes Ep. 08", channel: "Qiskit", topic: "Teleportation run on real hardware" },
+    { id: "UrAZHBwIAFQ", title: "Superdense Coding", channel: "QuTech Academy", topic: "Two bits with one qubit" },
+    { id: "wn4MOUJ7HDI", title: "Quantum protocols: Dense coding and Teleportation", channel: "NPTEL-NOC IITM (IIT Madras)", topic: "Both protocols side by side" },
+  ],
+  "quantum-key-distribution": [
+    { id: "UiJiXNEm-Go", title: "Quantum Cryptography Explained", channel: "Physics Girl", topic: "Why quantum keys reveal eavesdroppers" },
+    { id: "R0SOqLwLOR0", title: "Outsmarting Hackers: Quantum Key Distribution Explained", channel: "Qiskit", topic: "QKD and the BB84 idea" },
+    { id: "STqCrSPBNRU", title: "9-3 BB84 Protocol", channel: "Q-Leap Edu Quantum Communications", topic: "BB84 step by step" },
+    { id: "u_K9jPBrOwA", title: "28.Quantum key distribution I: BB84 protocol", channel: "Jochen Rau", topic: "BB84 and its security, in a lecture" },
+    { id: "2ExG7UJgfmQ", title: "IQIS Lecture 5.7 — Quantum key distribution", channel: "Artur Ekert (Oxford / CQT Singapore)", topic: "QKD from the inventor of E91" },
+  ],
+  "quantum-channels-and-networks": [
+    { id: "9_0-vpzs4vk", title: "What is a Quantum Internet? | QuTech Academy", channel: "QuTech Academy", topic: "What a quantum network is for" },
+    { id: "hxDYq09mWTo", title: "Entanglement Swapping", channel: "QuTech Academy", topic: "Linking two pairs into one" },
+    { id: "1zVvoADzXs4", title: "12-3 Reaching for distance: Entanglement swapping", channel: "Q-Leap Edu Quantum Communications", topic: "Swapping and repeaters for long distances" },
+    { id: "cMl-xIDSmXI", title: "Quantum Channels | Understanding Quantum Information & Computation | Lesson 10", channel: "Qiskit", topic: "Full lesson on quantum channels" },
+    { id: "3Tzd8QzNvl4", title: "IQIS Lecture 7.5 — Kraus representations", channel: "Artur Ekert (Oxford / CQT Singapore)", topic: "Writing channels with Kraus operators" },
+  ],
+
+  /* ---------------- Quantum Hardware & Physical Systems (draft course) ---------------- */
+  "what-makes-a-good-qubit": [
+    { id: "ie3GJyB9YyU", title: "Quantum computers: David DiVincenzo at TEDxEutropolis", channel: "TEDx Talks", topic: "What building a quantum computer takes" },
+    { id: "qcjhuvLce-8", title: "Qubit coherence and fidelity", channel: "QuTech Academy", topic: "Coherence and fidelity as quality measures" },
+    { id: "RRvzE_430DY", title: "Measuring decoherence", channel: "QuTech Academy", topic: "How T1 and T2 are measured" },
+    { id: "H4VnP1uL-eU", title: "The Physical Realization of Qubits | Distinguished Speaker David DiVincenzo", channel: "Qiskit", topic: "The DiVincenzo criteria from their author" },
+    { id: "xt2lXC01hwk", title: "Quantum Computation and Quantum Information: Lecture 28 (Physical Realizations of Qubits)", channel: "Prabha Mandayam, IIT Madras", topic: "University lecture on physical qubit requirements" },
+  ],
+  "superconducting-qubits": [
+    { id: "xsdleM-f0i8", title: "How to Turn Superconductors Into A Quantum Computer | Superconducting Qubits 1", channel: "Lukas's Lab", topic: "Intuition for circuit qubits" },
+    { id: "cb_f9KpYipk", title: "The transmon qubit | QuTech Academy", channel: "QuTech Academy", topic: "How the transmon works" },
+    { id: "KDANvtOkEc4", title: "Measurements on transmon qubits | QuTech Academy", channel: "QuTech Academy", topic: "Dispersive readout with a resonator" },
+    { id: "eZJjQGu85Ps", title: "16. Superconducting Qubits I: Quantizing a Harmonic Oscillator, Josephson Junctions - Part 1", channel: "Qiskit", topic: "Quantizing circuits and the Josephson junction" },
+    { id: "t5nxusm_Umk", title: "Alexandre Blais - Quantum Computing with Superconducting Qubits (Part 1) - CSSQI 2012", channel: "Institute for Quantum Computing", topic: "Graduate lecture on superconducting qubits" },
+  ],
+  "trapped-ion-qubits": [
+    { id: "wiaLnAVNFwo", title: "High-level overview of quantum computing with trapped-ion qubits", channel: "Georgia Tech Research Institute", topic: "Short overview of ion-trap computing" },
+    { id: "lJOuPmI--5c", title: "21. Ion trapping and quantum gates", channel: "MIT OpenCourseWare", topic: "Ion traps and gates through motion" },
+    { id: "6AJbx_6M1EY", title: "Integrating the Trapped Ion Quantum Processor | Qiskit Seminar Series with Daniel Slichter", channel: "Qiskit", topic: "Building trapped-ion processors on chips" },
+    { id: "LEqPlDrMXjs", title: "Quantum Simulation and Computation with Trapped Ions | Chris Monroe", channel: "Quantum Center ETH Zurich", topic: "Research talk on ion-trap computing" },
+    { id: "9Bzd-qEIO94", title: "Thomas Monz: Trapped Ion Quantum Computers - 1 of 4", channel: "ICTP-SAIFR", topic: "School lecture on trapped-ion hardware" },
+  ],
+  "photonic-quantum-computing": [
+    { id: "IT3gb2FUYnI", title: "13-3 Hong Ou Mandel effect", channel: "Q-Leap Edu Quantum Communications", topic: "Two-photon interference at a beam splitter" },
+    { id: "t25UzI61NCA", title: "Quantum Fundamentals LIVE: Photon-Based Quantum Computing | Prof. C M Chandrasekhar (IISc)", channel: "Qkrishi", topic: "Photonic quantum computing from the basics" },
+    { id: "tlgYp-I5dvs", title: "Introduction to boson-sampling", channel: "Peter Rohde", topic: "What boson sampling is and why it is hard" },
+    { id: "zBjAoOW3xHk", title: "MBQC Intro Part 1", channel: "Robert Raussendorf", topic: "Computing by measuring cluster states" },
+    { id: "DswQ0FTYa18", title: "Philip Walther - Photonic quantum computing – a bright future for many applications", channel: "Erwin Schrödinger International Institute for Mathematics and Physics (ESI)", topic: "Research talk on photonic platforms" },
+  ],
+  "neutral-atom-and-spin-qubits": [
+    { id: "JmnZVhQc-H8", title: "Neutral Atom Quantum Computers - Concept of Operation | QuEra", channel: "QuEra Computing", topic: "Tweezers and Rydberg gates in pictures" },
+    { id: "lfoxGYzdI0s", title: "Neutral Atom Computers: The Physics of Rydberg Quantum Gates | Mark Saffman", channel: "632nm", topic: "Rydberg blockade physics in depth" },
+    { id: "y9dt5uTvsEM", title: "Spin qubits | QuTech Academy", channel: "QuTech Academy", topic: "Electron spins as qubits" },
+    { id: "vQnA05VnGis", title: "Quantum Dot Qubits", channel: "QuTech Academy", topic: "How quantum dots trap electrons" },
+    { id: "T2KQCOq1hRA", title: "NV center qubits | QuTech Academy", channel: "QuTech Academy", topic: "Spin qubits in diamond" },
+  ],
+  "topological-qubits-and-the-road-ahead": [
+    { id: "GJHhnr9R_ZM", title: "What in the world is topological quantum matter? - Fan Zhang", channel: "TED-Ed", topic: "Intuition for topology in physics" },
+    { id: "DayjOFSePjc", title: "What are anyons? | QuTech Academy", channel: "QuTech Academy", topic: "Anyons and exchange statistics" },
+    { id: "b5LP5z9tw0A", title: "Quantum Computation on anyons | QuTech Academy", channel: "QuTech Academy", topic: "Gates by braiding anyons" },
+    { id: "5mH1IRd7LIo", title: "Majorana zero modes and topological quantum computation What, why, how, when|Prof. Sankar Das Sarma", channel: "APCTP", topic: "Majorana qubits from a leading theorist" },
+    { id: "aeaqXh2XXMk", title: "Fault Tolerant Quantum Computation | Understanding Quantum Information & Computation | Lesson 16", channel: "Qiskit", topic: "Logical qubits and fault tolerance" },
+  ],
+
+  /* ---------------- Quantum Noise & Error Correction (draft course) ---------------- */
+  "noise-and-decoherence": [
+    { id: "AUAkoEiutOE", title: "Noise in quantum computing (ep4)", channel: "Q-CTRL", topic: "A short picture of qubit noise" },
+    { id: "kV0RsKXSqRg", title: "Lecture 3.1 - Noise in Quantum Computers - part 1", channel: "Qiskit", topic: "Where noise in real devices comes from" },
+    { id: "w--HZ4QXugA", title: "Understanding Noise in Near-Term Quantum Computers with Haimeng Zhang: Qiskit Summer School 2024", channel: "Qiskit", topic: "Noise in today's quantum devices" },
+    { id: "mKpURUtQgZ4", title: "Theory of quantum noise and decoherence, Lecture 1", channel: "Tobias Osborne, Leibniz Universität Hannover", topic: "University lecture on noise theory" },
+  ],
+  "bit-flip-and-phase-flip-codes": [
+    { id: "9mr9c35xJ2g", title: "IQIS Lecture 8.3 — Three-qubit repetition code for bit-flip errors", channel: "Artur Ekert", topic: "The three-qubit bit-flip code" },
+    { id: "az_JPhNpWFo", title: "IQIS Lecture 8.4 — Three-qubit repetition code for phase-flip errors", channel: "Artur Ekert", topic: "The three-qubit phase-flip code" },
+    { id: "OoQSdcKAIZc", title: "Correcting Quantum Errors | Understanding Quantum Information & Computation | Lesson 13", channel: "Qiskit (John Watrous)", topic: "Repetition codes and syndrome measurement" },
+    { id: "8N0hrg_AMgc", title: "Lecture 31 : Quantum Error Correction-II Three Qubit Code", channel: "NPTEL course, IIT Bombay (Prof. Dipan Ghosh)", topic: "The three-qubit code, step by step" },
+    { id: "uD69GCYF9Zg", title: "Steve Girvin - Introduction to Quantum Error Correction", channel: "Yale University", topic: "Why and how quantum errors are corrected" },
+  ],
+  "shor-and-steane-codes": [
+    { id: "fX8J_n2pwS0", title: "IQIS Lecture 8.5 — Nine-qubit code", channel: "Artur Ekert", topic: "The nine-qubit Shor code" },
+    { id: "fFOEOukIcUU", title: "Basics of Quantum Error Correction I: Correcting Errors with the Shor code: John Watrous | QGSS 2025", channel: "Qiskit", topic: "Shor code and digitized errors" },
+    { id: "AWsFwtwUbW0", title: "Lecture 32 : Quantum Error Correction-III Shor's 9 Qubit Code-I", channel: "NPTEL course, IIT Bombay (Prof. Dipan Ghosh)", topic: "Shor code, worked through on the board" },
+    { id: "vZ5p_fJbTMc", title: "IQIS Lecture 8.14 — Seven-qubit code and transversal constructions", channel: "Artur Ekert", topic: "The Steane code and transversal gates" },
+    { id: "izM4WEQndhQ", title: "19: Calderbank-Shor-Steane codes", channel: "Richard Cleve, University of Waterloo", topic: "CSS codes from classical codes" },
+  ],
+  "stabilizer-formalism": [
+    { id: "HsizVGW2sk0", title: "IQIS Lecture 8.11 — Stabilizers", channel: "Artur Ekert", topic: "What a stabilizer is" },
+    { id: "jI8S-2oB7fg", title: "IQIS Lecture 8.13 — Stabilizer codes", channel: "Artur Ekert", topic: "Codes defined by stabilizers" },
+    { id: "3ib2JP_LeIU", title: "The Stabilizer Formalism | Understanding Quantum Information & Computation | Lesson 14", channel: "Qiskit (John Watrous)", topic: "Pauli groups, generators and syndromes" },
+    { id: "BnPc_IEL6qE", title: "Basics of Quantum Error Correction II: Stabilizers and CSS codes: John Watrous | QGSS 2025", channel: "Qiskit", topic: "Stabilizer and CSS codes" },
+    { id: "jJNFJ6bB7zc", title: "QEC and Quantum Information Theory: Lecture 13 The Stabilizer Formalism", channel: "Prabha Mandayam, IIT Madras", topic: "University lecture on stabilizer codes" },
+  ],
+  "surface-codes": [
+    { id: "_ugJLuJ1_gM", title: "Demonstrating Quantum Error Correction", channel: "Google Quantum AI", topic: "A surface code running on real hardware" },
+    { id: "M25fBmF9XR0", title: "Keynote: Introduction to surface codes", channel: "Google Quantum AI", topic: "Layout, checks and decoding of surface codes" },
+    { id: "Jjm2C6RVzKQ", title: "Parameters of a surface code", channel: "QuTech Academy", topic: "Distance, qubit count and logical operators" },
+    { id: "9TCIOm8gcVQ", title: "Quantum Error Correction | Understanding Quantum Information & Computation | Lesson 15", channel: "Qiskit (John Watrous)", topic: "Toric and surface codes" },
+    { id: "dVkLNwSTBU0", title: "Suppressing quantum errors by scaling a surface code logical qubit", channel: "Google Quantum AI", topic: "Lower logical errors at larger distance" },
+  ],
+  "fault-tolerance-and-thresholds": [
+    { id: "vja_KmolxAU", title: "How Quantum Computers Become Fault Tolerant", channel: "Qiskit", topic: "What fault tolerance means" },
+    { id: "TPUElc_4amo", title: "IQIS Lecture 8.15 — Fault-tolerant computation and threshold theorems", channel: "Artur Ekert", topic: "Fault tolerance and the threshold theorem" },
+    { id: "Gml5vkrHrcw", title: "Towards Fault-Tolerant Quantum Computing :Patrick Rall | QGSS 2025", channel: "Qiskit", topic: "From codes to fault-tolerant computers" },
+    { id: "ltJ1jXQeDl8", title: "Daniel Gottesman - Quantum Error Correction and Fault Tolerance (Part 1) - CSSQI 2012", channel: "Institute for Quantum Computing", topic: "Lecture on fault-tolerant protocols" },
+    { id: "oOPw5Ev1eR8", title: "Dan Browne: 40mins or so of Magic State Distillation", channel: "OxfordQuantumVideo", topic: "How magic state distillation works" },
+  ],
+
+  /* ---------------- Quantum Programming & Advanced Computing (draft course) ---------------- */
+  "programming-with-qiskit": [
+    { id: "Jx7IuJMYtJM", title: "How to program a quantum computer using Qiskit", channel: "IBM Technology", topic: "A first look at writing Qiskit code" },
+    { id: "93-zLTppFZw", title: "Hello World | Coding with Qiskit 1.x | Programming on Quantum Computers", channel: "Qiskit", topic: "Building and running a Bell circuit" },
+    { id: "35ykEg3fG4c", title: "Primitives | Coding with Qiskit 1.x | Programming on Quantum Computers", channel: "Qiskit", topic: "Sampler and Estimator primitives in depth" },
+    { id: "OuYz02clnx4", title: "An Introduction to Qiskit Runtime Primitives Version 2 with Chris Wood: Qiskit Summer School 2024", channel: "Qiskit", topic: "PUBs, parameters and V2 primitives" },
+    { id: "Wy1paLXRTYI", title: "Start Writing Quantum Code with Abby Mitchell: Qiskit Summer School 2024", channel: "Qiskit", topic: "Full Qiskit workflow, step by step" },
+  ],
+  "programming-with-cirq": [
+    { id: "4OQrPHmjpVc", title: "Getting started with Cirq 1.0", channel: "Google Quantum AI", topic: "Installing Cirq and a first circuit" },
+    { id: "MHYZgWmPhbI", title: "How to build a quantum circuit with Cirq 1.0", channel: "Google Quantum AI", topic: "Qubits, gates and moments in Cirq" },
+    { id: "16ZfkPRVf2w", title: "Programming a quantum computer with Cirq (QuantumCasts)", channel: "TensorFlow", topic: "Cirq circuits and simulation overview" },
+    { id: "H-xYNjEThr0", title: "How to create custom gates in Cirq", channel: "Google Quantum AI", topic: "Defining your own gates in Cirq" },
+    { id: "pEdI7DSxhBA", title: "Learn to Code Google’s Quantum Computer with Cirq | Quantum Programming Tutorial", channel: "Anastasia Marchenkova", topic: "Hands-on Cirq coding tutorial" },
+  ],
+  "pennylane-and-differentiable-programming": [
+    { id: "42aa-Ve5WmI", title: "Optimizing a quantum circuit with PennyLane | PennyLane Tutorial", channel: "PennyLane", topic: "QNodes, gradients and an optimizer loop" },
+    { id: "McgBeSVIGus", title: "Automatic Differentiation of Quantum Circuits", channel: "Xanadu", topic: "How quantum circuits are differentiated" },
+    { id: "crgmwXBogx4", title: "Parameter--Shift Rule Derivation — Part 1", channel: "PennyLane", topic: "Deriving the parameter-shift rule" },
+    { id: "ygzf36vEqkU", title: "Differentiation on quantum hardware | PennyLane Tutorial", channel: "PennyLane", topic: "Gradients from shifted circuit runs" },
+    { id: "jTZKKrB47qM", title: "QHack 2021: Nathan Killoran—Training Quantum Computers: An Introduction to PennyLane", channel: "Xanadu", topic: "Why and how to train quantum circuits" },
+  ],
+  "compilation-and-transpilation": [
+    { id: "LtShnNFhjVg", title: "Compiler and programming languages", channel: "QuTech Academy", topic: "Where the compiler sits in the stack" },
+    { id: "MvX5OUK-tbE", title: "Transforming Quantum Circuits using Qiskit's Transpiler with Matthew Treinish: Qiskit Summer School", channel: "Qiskit", topic: "Qiskit transpiler stages and passes" },
+    { id: "L2P501Iy6J8", title: "\"Building a Compiler for Quantum Computers\" - Matthew Treinish (LCA 2020)", channel: "linux.conf.au", topic: "How a quantum compiler is built" },
+    { id: "2EWxJ1saWmo", title: "Lecture7a: Compilation: Mapping", channel: "Quantum Computing (Jonathan Baker, Quantum Computer Systems, UChicago)", topic: "University lecture on qubit mapping and routing" },
+    { id: "Z9R9a3hku9Y", title: "Compilation for Quantum Computing: Gap Analysis and Optimal Solution - Jason Cong", channel: "Qiskit", topic: "How far compilers are from optimal" },
+  ],
+  "simulating-quantum-circuits": [
+    { id: "aloFwlBUwsQ", title: "How to use Quirk - Toy Quantum Circuit Simulator", channel: "Craig Gidney", topic: "Watching a statevector simulator work" },
+    { id: "3Ka11boCm1M", title: "Introduction to Quantum Noise - Part 1 | Qiskit Global Summer School 2023", channel: "Qiskit", topic: "Noise channels for noisy simulation" },
+    { id: "C6Z-otrj7kE", title: "Richard Jozsa: \"Classical simulation of quantum circuits\"", channel: "OxfordQuantumVideo", topic: "Which circuits classical computers can simulate" },
+    { id: "fq3_7vBcj3g", title: "Tutorial on Tensor Networks and Quantum Computing with Miles Stoudenmire", channel: "Initiative for the Theoretical Sciences", topic: "Tensor networks and MPS simulation" },
+    { id: "T-a__rCfKTE", title: "Parallel GPU Quantum Circuit Simulations on Qiskit Aer", channel: "NERSC", topic: "Scaling Aer simulations on GPUs" },
+  ],
+  "benchmarking-quantum-computers": [
+    { id: "UpKseR066DQ", title: "Three Metrics for Quantum Computing Performance: Scale, Quality and Speed", channel: "IBM Research", topic: "Scale, quality and speed metrics" },
+    { id: "DD-JCi0lcLo", title: "Benchmarking near-term quantum computers*", channel: "IBM Research", topic: "Quantum volume and system benchmarks" },
+    { id: "ew9vJ6b5x5E", title: "Quantum Benchmarking: Andre He & Majo Lozano | QGSS 2025", channel: "Qiskit", topic: "Modern benchmarking methods in practice" },
+    { id: "hCPywmOb0n0", title: "Jonas Helsen - A General Framework for Randomized Benchmarking", channel: "Institute for Quantum Computing", topic: "Theory of randomized benchmarking" },
+    { id: "FklMpRiTeTA", title: "Quantum supremacy using a programmable superconducting processor - J. Martinis - 11/1/2019", channel: "caltech", topic: "Cross-entropy benchmarking on Sycamore" },
+  ],
+};
