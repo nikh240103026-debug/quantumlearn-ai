@@ -1,1 +1,55 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 @AGENTS.md
+
+QuantumLearn AI: a quantum-computing learning platform. Next.js 16 (App Router) + React 19 + Tailwind 4 + Supabase (auth, Postgres with RLS) + Gemini, plus a separate Python FastAPI service for server-side quantum simulation. The Expo mobile app lives in `../quantumlearn-mobile` (its own git repo) and calls this app's API routes.
+
+## Commands
+
+```bash
+npm run dev                 # dev server on :3000
+npm run build               # production build: the real check before shipping
+npx tsc --noEmit            # typecheck
+npm run lint                # eslint src
+npm test                    # vitest: tests/**/*.test.ts (no DB or network needed)
+npx vitest run tests/core.test.ts          # one file
+npx vitest run tests/core.test.ts -t "name" # one test by name
+```
+
+The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is deployed separately (Docker on Render).
+
+## Architecture
+
+**Supabase clients — pick the right one.**
+- `lib/supabase-server.ts` `createSupabaseServerClient()`: per-request user client (RLS applies). Reads session cookies, or `Authorization: Bearer <access token>` from the mobile app, verified via `auth.getUser()`.
+- `lib/supabase-browser.ts`: client components; many pages read/write user-owned rows (notes, flashcards) directly under RLS.
+- `lib/supabase-admin.ts`: service role, bypasses RLS, `server-only`. Use for cross-user reads and anything RLS deliberately hides; never import into client code.
+
+**API routes** (`src/app/api/**/route.ts`) should go through `lib/api-route.ts`:
+- `withUser(label, handler)` — 401 if signed out, 403 if the 18+ age gate blocks (`lib/age-gate.ts`; pass `{ allowAnyAge: true }` to skip), loads `role`, gives `{ user, role, supabase, admin }`, and turns thrown `ApiFailure(message, status)` into JSON. Other errors are logged under `label` and return a generic 500.
+- `withAdmin` / `requireAdminApi` (`lib/admin.ts`) — admin role plus aal2 if the admin enrolled 2FA. Admin pages call `requireAdmin()`; write audit entries with `writeAdminAuditLog`.
+- Validation helpers: `readBody`, `textField`, `idField`, `wholeNumber`, `httpsField`, `unwrap`; rate limits via the `consume_account_rate_limit` RPC (`limitRate`).
+- Every AI endpoint calls `enforceAiRateLimit` (`lib/ai-guards.ts`: age check, burst + daily limits, Plus allowance) before calling Gemini through `lib/gemini.ts` `askGemini` (model from `GEMINI_TUTOR_MODEL`). Treat lesson/user text in prompts as untrusted data (`untrustedDataBlock`).
+
+**Where content lives.**
+- Database: courses, lessons (Markdown + LaTeX rendered with react-markdown/remark-math/rehype-katex), curriculum modules/topics, practice questions, user data.
+- Code (`src/data/`): assessments and final tests (`assessments.ts`, `finalTest*.ts`; `finalForCourse` links a course to its final test), lesson quizzes, lesson videos, glossary, resources. Answer keys stay server-side; grading happens in API routes (`lib/assessment/*`), never in the client.
+- Certificates: `lib/certificates/*`; a course certificate needs all lessons plus the course's final test if it has one.
+
+**Quantum Lab.** `lib/quantum/` is a plain-TS simulator/engine (also copied into the mobile app — keep it framework-free). Convention: **qubit 0 is the leftmost / most significant bit**. The lab UI (`components/quantum-lab/`) runs this simulator in the browser; server backends (Qiskit Aer, PennyLane, Cirq, ...) go through `/api/quantum-lab/execute` → `lib/quantum/backends/python-runner.ts` → `QUANTUM_API_URL` (header `QUANTUM_API_KEY`).
+
+**Database migrations** are `supabase/migrations/<timestamp>_name.sql` (timestamps are sequence numbers and may be future-dated). There is no Supabase CLI setup: the owner runs them by hand in the SQL editor, so a feature whose migration hasn't been run must not ship. Write them idempotent (`create … if not exists`, `drop policy if exists` then `create policy`), enable RLS, `revoke` from anon/authenticated then grant only what's needed. Paid content and suspended accounts are enforced with restrictive RLS policies.
+
+**Feature flags by env.** Missing config turns a feature off rather than erroring: e.g. LTI score sending needs `LTI_PRIVATE_KEY` (without it `/api/lti/jwks` lists no keys, but launches still work). Core env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `QUANTUM_API_URL`, `NEXT_PUBLIC_SITE_URL`.
+
+**Errors and monitoring.** `instrumentation*.ts` + `lib/monitoring/*` record client and server errors (redacted) through the `record_app_error` RPC into `app_errors`, shown in `/admin/errors`.
+
+## Conventions
+
+- New UI uses fill and spacing, not border lines: see `components/ui/Plain.tsx` (`card`, `primary`, `PlainPage`, `Problem`, `Empty`). Older admin components in `components/admin/AdminUI.tsx` still use borders.
+- User-facing text is plain, short English. API error messages are shown to users as-is, so write them for learners.
+- Site-wide contact/operator details live in `src/lib/site.ts` and must match `../quantumlearn-mobile/src/lib/site.ts`.
+- When an API route changes shape, check the mobile app's callers (`../quantumlearn-mobile/src/lib/*-api.ts`).
+- Commits use conventional messages (`feat(scope): …`), typically one file per commit, pushed to `main` (Vercel deploys from `main`).
