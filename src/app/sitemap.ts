@@ -1,0 +1,56 @@
+import type { MetadataRoute } from "next";
+
+import { GLOSSARY } from "@/data/glossary";
+import { getPublicCourses } from "@/lib/public-lessons";
+import { site } from "@/lib/site";
+
+// Not built in advance: a paused database must not fail a deploy.
+export const dynamic = "force-dynamic";
+
+// Pages that work without signing in. Full lessons need an account, so the
+// public previews under /lessons are listed instead.
+const PUBLIC_PATHS = [
+  "",
+  "/about",
+  "/quantum-lab",
+  "/coding",
+  "/coding/tutorials",
+  "/coding/challenges",
+  "/practice",
+  "/resources",
+  "/signup",
+  "/login",
+  "/help",
+  "/contact",
+  "/verify",
+  "/privacy",
+  "/terms",
+  "/security",
+  "/accessibility",
+  "/corrections",
+  "/status",
+  "/lessons",
+  "/glossary",
+];
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  let lessons: MetadataRoute.Sitemap = [];
+  try {
+    lessons = (await getPublicCourses())
+      .flatMap((course) => course.lessons)
+      .map((lesson) => ({
+        url: `${site.url}/lessons/${encodeURIComponent(lesson.slug)}`,
+        ...(lesson.updated_at && { lastModified: lesson.updated_at }),
+      }));
+  } catch (error) {
+    // The database is down: the other pages can still be listed.
+    console.error("[SITEMAP]", error);
+  }
+
+  return [
+    ...[...PUBLIC_PATHS, ...GLOSSARY.map((term) => `/glossary/${term.slug}`)].map((path) => ({
+      url: `${site.url}${path}`,
+    })),
+    ...lessons,
+  ];
+}
