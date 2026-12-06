@@ -6,7 +6,9 @@ import { PageLoadingBar } from "@/components/layout/PageLoadingBar";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { CookieNotice } from "@/components/layout/CookieNotice";
 import { InviteClaim } from "@/components/layout/InviteClaim";
+import { SiteAnalytics } from "@/components/layout/SiteAnalytics";
 import FloatingAITutor from "@/components/ai/FloatingAITutor";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { site } from "@/lib/site";
 
 const geistSans = Geist({
@@ -88,6 +90,17 @@ export default function RootLayout({
           Skip to content
         </a>
 
+        {/* Tells search engines the YouTube channel belongs to this site. */}
+        <JsonLd
+          data={{
+            "@type": "Organization",
+            name: site.name,
+            url: site.url,
+            logo: `${site.url}/images/quantumlearn-logo.png`,
+            sameAs: [site.youtubeChannel],
+          }}
+        />
+
         <PageLoadingBar />
 
         <Navbar />
@@ -98,6 +111,7 @@ export default function RootLayout({
         <CookieNotice />
         <FloatingAITutor />
         <InviteClaim />
+        <SiteAnalytics />
       </body>
     </html>
   );
