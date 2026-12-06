@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { isMeetingHost, sessionCalendar, sessionPhase } from "@/lib/live-classes";
 import { lineItemOf, scoresUrl, targetOf, verifyIdToken, type LtiClaims } from "@/lib/lti";
 import { toCsv } from "@/lib/safe-csv";
+import { emailDomain } from "@/lib/sso";
 
 const CLAIM = "https://purl.imsglobal.org/spec/lti/claim/";
 
@@ -91,3 +92,6 @@ it("makes CSV cells safe for spreadsheets", () => {
   expect(toCsv([["=1+1", 'a"b', "x,y", null, 5]])).toBe("\uFEFF'=1+1,\"a\"\"b\",\"x,y\",,5");
 });
 
+it("reads the domain of a college email", () => {
+  expect([emailDomain(" A@Uni.ac.in "), emailDomain("a@b"), emailDomain("x")]).toEqual(["uni.ac.in", "", ""]);
+});
