@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { getTerm, GLOSSARY } from "@/data/glossary";
 import { EXPO_TOKEN } from "@/lib/push";
+import { unsubscribePath, validUnsubscribe } from "@/lib/reminders";
 import { assessments } from "@/data/assessments";
 import { gradeAssessment } from "@/lib/assessment/gradingService";
 import { getFinalTestForCourse } from "@/lib/assessment/assessmentService";
@@ -139,6 +140,13 @@ it("has a consistent glossary", () => {
     for (const slug of term.related) expect([term.slug, slug, Boolean(getTerm(slug))]).toEqual([term.slug, slug, true]);
     expect(term.related).not.toContain(term.slug);
   }
+});
+
+it("only accepts its own unsubscribe links", () => {
+  const query = new URL(unsubscribePath("user-1"), "https://x.test").searchParams;
+  expect(validUnsubscribe("user-1", query.get("s")!)).toBe(true);
+  expect(validUnsubscribe("user-2", query.get("s")!)).toBe(false);
+  expect(validUnsubscribe("user-1", "")).toBe(false);
 });
 
 it("accepts Expo push tokens only", () => {
