@@ -44,6 +44,8 @@ The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is depl
 
 **Feature flags by env.** Missing config turns a feature off rather than erroring: e.g. LTI score sending needs `LTI_PRIVATE_KEY` (without it `/api/lti/jwks` lists no keys, but launches still work). Core env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `QUANTUM_API_URL`, `NEXT_PUBLIC_SITE_URL`.
 
+**Security headers/CSP** are set in `next.config.ts`. A new external origin (scripts, frames, fetch targets) must be added there or it will be blocked in production.
+
 **Errors and monitoring.** `instrumentation*.ts` + `lib/monitoring/*` record client and server errors (redacted) through the `record_app_error` RPC into `app_errors`, shown in `/admin/errors`.
 
 ## Conventions
