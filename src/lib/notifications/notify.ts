@@ -1,5 +1,6 @@
 import "server-only";
 
+import { sendPush } from "@/lib/push";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { fetchAllPages } from "@/lib/supabase-batch";
 
@@ -33,6 +34,15 @@ export async function notify(
 
     if ("error" in result && result.error) {
       console.error("[NOTIFY]", input.type, result.error);
+    }
+
+    // Same message on the learner's phone, if they allowed notifications.
+    if (result.created) {
+      await sendPush(input.userId, {
+        title: input.title,
+        body: input.message,
+        url: input.href,
+      });
     }
   } catch (error) {
     console.error("[NOTIFY]", input.type, error);
