@@ -13,6 +13,7 @@ export const site = {
   description:
     "An AI-powered platform for learning quantum computing through structured lessons, a live circuit simulator, multi-SDK coding and an AI tutor.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://quantumlearnai.vercel.app",
+  youtubeChannel: "https://www.youtube.com/@QuantumLearn_ai",
 
   // Contact mailboxes
   supportEmail: "support@quantumlearn.ai",
@@ -21,5 +22,5 @@ export const site = {
 
   // Legal
   legalName: "QuantumLearn AI",
-  policiesUpdated: "November 22, 2026",
+  policiesUpdated: "December 7, 2026",
 } as const;
