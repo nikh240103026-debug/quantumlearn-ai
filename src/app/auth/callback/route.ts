@@ -53,6 +53,22 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/reset-password?${reason}`);
   }
 
+  // Google or college sign-in: cancelled, refused, or the account is suspended.
+  const flow = searchParams.get("flow");
+  const provider = flow === "google" || flow === "sso" ? flow : null;
+
+  if (provider && !code) {
+    const suspended =
+      linkErrorCode === "user_banned" ||
+      /banned/i.test(searchParams.get("error_description") ?? "");
+
+    console.error(`[AUTH CALLBACK] ${provider}:`, linkErrorCode, searchParams.get("error_description"));
+
+    return NextResponse.redirect(
+      `${origin}/login?error=${suspended ? "suspended" : `${provider}_failed`}`,
+    );
+  }
+
   const supabase = await createSupabaseServerClient();
 
   let error: unknown = null;
@@ -77,7 +93,7 @@ export async function GET(request: NextRequest) {
     console.error("[AUTH CALLBACK]", error);
 
     return NextResponse.redirect(
-      `${origin}/login?error=confirmation_failed`,
+      `${origin}/login?error=${provider ? `${provider}_failed` : "confirmation_failed"}`,
     );
   }
 
