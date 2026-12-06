@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { getTerm, GLOSSARY } from "@/data/glossary";
+import { EXPO_TOKEN } from "@/lib/push";
 import { assessments } from "@/data/assessments";
 import { gradeAssessment } from "@/lib/assessment/gradingService";
 import { getFinalTestForCourse } from "@/lib/assessment/assessmentService";
@@ -138,6 +139,11 @@ it("has a consistent glossary", () => {
     for (const slug of term.related) expect([term.slug, slug, Boolean(getTerm(slug))]).toEqual([term.slug, slug, true]);
     expect(term.related).not.toContain(term.slug);
   }
+});
+
+it("accepts Expo push tokens only", () => {
+  expect(EXPO_TOKEN.test("ExponentPushToken[abcDEF123_-xyz]")).toBe(true);
+  expect(EXPO_TOKEN.test("https://evil.example")).toBe(false);
 });
 
 it("has valid videos, each used once, for every lesson listed", () => {
