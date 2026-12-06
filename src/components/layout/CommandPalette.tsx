@@ -50,6 +50,8 @@ const COMMANDS: Command[] = [
   { group: "Learn", label: "Classes", href: "/classes", icon: BookOpen, keywords: "teacher class code assignments" },
   { group: "Learn", label: "Projects", href: "/projects", icon: BookOpen, keywords: "submit project review" },
   { group: "Learn", label: "Your college", href: "/organization", icon: GraduationCap, keywords: "organization company join manager dashboard" },
+  { group: "Learn", label: "Leaderboard", href: "/leaderboard", icon: BookOpen, keywords: "points week ranking" },
+  { group: "Learn", label: "Invite friends", href: "/invite", icon: BookOpen, keywords: "referral share link" },
   { group: "Learn", label: "Flashcards", href: "/flashcards", icon: BookOpen, keywords: "revision cards memory" },
   { group: "Learn", label: "My Notes", href: "/notes", icon: BookOpen, keywords: "lesson notes" },
   { group: "Learn", label: "Learning Roadmap", href: "/roadmap", icon: Map, keywords: "curriculum chapters path" },
