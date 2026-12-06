@@ -5,6 +5,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { PageLoadingBar } from "@/components/layout/PageLoadingBar";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { CookieNotice } from "@/components/layout/CookieNotice";
+import { InviteClaim } from "@/components/layout/InviteClaim";
 import FloatingAITutor from "@/components/ai/FloatingAITutor";
 import { site } from "@/lib/site";
 
@@ -96,6 +97,7 @@ export default function RootLayout({
         <CommandPalette />
         <CookieNotice />
         <FloatingAITutor />
+        <InviteClaim />
       </body>
     </html>
   );
