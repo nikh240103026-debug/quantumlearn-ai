@@ -95,7 +95,7 @@ export default function PrivacyPage() {
       <p>We share data only with providers that help us run the platform, under their own privacy and security terms:</p>
       <ul>
         <li><strong>Supabase</strong> — authentication and database hosting.</li>
-        <li><strong>Vercel</strong> — website hosting and delivery.</li>
+        <li><strong>Vercel</strong> — website hosting and delivery, and cookie-free page-view counts (only the page address, never your name, email or account).</li>
         <li><strong>Render</strong> — hosting for our quantum code-execution service.</li>
         <li><strong>YouTube (Google)</strong> — hosts the introduction video on our home page, embedded in privacy-enhanced mode. Your browser connects to YouTube when that page loads.</li>
         <li><strong>Google (Gemini API)</strong> — AI tutor and AI analysis features.</li>
