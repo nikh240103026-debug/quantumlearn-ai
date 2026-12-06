@@ -16,6 +16,7 @@ import {
   CalendarDays,
   ArrowUpRight,
 } from "lucide-react";
+import { GoogleSignIn } from "@/components/auth/GoogleSignIn";
 import { ageProblem } from "@/lib/age";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -366,6 +367,8 @@ export default function SignupPage() {
                 scrollbarColor: "rgba(255,255,255,0.25) transparent",
               }}
             >
+              <GoogleSignIn className="px-6 pt-6 sm:px-8" />
+
               <form
                 onSubmit={handleSignup}
                 className="space-y-7 px-6 py-6 sm:px-8"
