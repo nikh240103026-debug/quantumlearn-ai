@@ -86,6 +86,8 @@ const SECTION_FOR_KEY = {
 const defaultNotifications = {
   question_replies: true,
   learning_reminders: true,
+  // Off until the learner asks for them.
+  study_reminders: false,
   achievements: true,
   course_completion: true,
   practice_results: true,
@@ -1470,7 +1472,7 @@ const NOTIFICATION_GROUPS: Array<{ title: string; items: Array<[string, string, 
       ["achievements", "Achievements", "When you unlock an achievement or milestone."],
       ["course_completion", "Course completion", "When you finish a course or major milestone."],
       ["new_challenges", "New challenges", "When a new quantum challenge is published."],
-      ["learning_reminders", "Learning reminders", "Nudges to keep your streak going."],
+      ["study_reminders", "Study reminders", "A reminder if you've been away for a few days, at most once a week."],
     ],
   },
   {
@@ -1493,7 +1495,7 @@ const NOTIFICATION_GROUPS: Array<{ title: string; items: Array<[string, string, 
 
 // Features that don't exist yet: shown disabled instead of a toggle
 // that does nothing.
-const NOTIFICATIONS_COMING_SOON = ["learning_reminders", "email_updates", "ai_tutor_updates"];
+const NOTIFICATIONS_COMING_SOON = ["email_updates", "ai_tutor_updates"];
 
 function NotificationsSection({ values, onChange }: any) {
   const available = NOTIFICATION_GROUPS.flatMap((group) => group.items.map(([key]) => key)).filter(
