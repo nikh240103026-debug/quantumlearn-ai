@@ -99,6 +99,7 @@ export default function PrivacyPage() {
         <li><strong>Render</strong> — hosting for our quantum code-execution service.</li>
         <li><strong>YouTube (Google)</strong> — hosts the introduction video on our home page, embedded in privacy-enhanced mode. Your browser connects to YouTube when that page loads.</li>
         <li><strong>Google (Gemini API)</strong> — AI tutor and AI analysis features.</li>
+        <li><strong>Google sign-in or your college&apos;s sign-in</strong> — only if you choose to sign in with them; they give us your name and email.</li>
         <li><strong>Expo, Google and Apple</strong> — deliver phone notifications from our mobile app, if you allow them.</li>
         <li><strong>Brevo</strong> — sends email, such as study reminders you turn on in Settings.</li>
         <li><strong>qBraid</strong> — only when you choose the qBraid simulator backend; your circuit is sent for execution.</li>
