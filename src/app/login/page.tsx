@@ -10,6 +10,8 @@ import {
   Mail,
   ArrowRight,
 } from "lucide-react";
+import { SSO_ENABLED } from "@/lib/sso";
+import { GoogleSignIn } from "@/components/auth/GoogleSignIn";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 export default function LoginPage() {
@@ -40,6 +42,15 @@ export default function LoginPage() {
       setError(
         "That email link is invalid or has expired. Try signing in, or request a new link.",
       );
+      window.history.replaceState({}, "", "/login");
+    } else if (params.get("error") === "google_failed") {
+      setError("Google sign-in didn't complete. Please try again.");
+      window.history.replaceState({}, "", "/login");
+    } else if (params.get("error") === "sso_failed") {
+      setError("College sign-in didn't complete. Please try again.");
+      window.history.replaceState({}, "", "/login");
+    } else if (params.get("error") === "suspended") {
+      setError("This account has been suspended. Contact support if you think this is a mistake.");
       window.history.replaceState({}, "", "/login");
     } else if (params.get("reset") === "success") {
       setMessage("Your password has been updated. Please sign in with your new password.");
@@ -101,6 +112,10 @@ export default function LoginPage() {
       ) {
         setError(
           "Your email is not verified yet. Please check your inbox and verify your email before logging in.",
+        );
+      } else if (loginError.code === "user_banned") {
+        setError(
+          "This account has been suspended. Contact support if you think this is a mistake.",
         );
       } else {
         setError("Invalid email or password.");
@@ -223,7 +238,7 @@ export default function LoginPage() {
             {/* ==========================================================
                 GLASS LOGIN PANEL
             ========================================================== */}
-            <div className="relative h-[60vh] overflow-hidden border border-white/20 bg-slate-950/45 p-6 shadow-2xl shadow-black/30 backdrop-blur-sm sm:p-8">
+            <div className="relative min-h-[60vh] overflow-hidden border border-white/20 bg-slate-950/45 p-6 shadow-2xl shadow-black/30 backdrop-blur-sm sm:p-8">
               {/* Top animated line */}
               <div className="absolute left-0 right-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-400/80 to-transparent" />
 
@@ -375,6 +390,13 @@ export default function LoginPage() {
 
                 <div className="h-px flex-1 bg-white/10" />
               </div>
+
+              <GoogleSignIn className="mb-6" />
+              {SSO_ENABLED && (
+                <Link href="/sso" className="mb-6 block rounded-lg bg-white/[.07] px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-white/[.14]">
+                  Sign in with your college
+                </Link>
+              )}
 
               {/* Signup */}
               <p className="text-center text-sm text-white/50">
