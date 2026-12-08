@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { afterSignInPath } from "@/lib/return-to";
 
 /*
  * GET /auth/callback
@@ -102,5 +103,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/reset-password?recovery=1`);
   }
 
-  return NextResponse.redirect(`${origin}${next}`);
+  // Through /auth/continue (age check, welcome) back to their page.
+  return NextResponse.redirect(`${origin}${afterSignInPath(next)}`);
 }
