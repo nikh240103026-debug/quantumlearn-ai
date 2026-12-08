@@ -24,6 +24,7 @@ import {
   Trophy,
   Zap,
 } from "lucide-react";
+import { signInPath } from "@/lib/return-to";
 
 // Same threshold the curriculum recommendation service uses.
 const TOPIC_COMPLETE_PERCENT = 80;
@@ -327,7 +328,7 @@ export default async function RoadmapPage() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/login");
+    redirect(signInPath("/roadmap"));
   }
 
   const displayName = getDisplayName(user);
