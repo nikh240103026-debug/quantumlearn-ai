@@ -1,74 +1,46 @@
 "use client";
 
-import {
-  Atom,
-  CircleDot,
-  GitBranch,
-  Hash,
-  Layers,
-  Zap,
-} from "lucide-react";
+import { Atom, BarChart3, CircleDot, GitBranch, Hash, Layers, Sigma, Waypoints, Zap } from "lucide-react";
 
 export interface CodeExample {
   id: string;
   title: string;
   description: string;
-  category: "Basics" | "Gates" | "Circuits";
-  icon: "atom" | "zap" | "circle" | "branch" | "layers" | "hash";
+  category: "Basics" | "Gates" | "Circuits" | "Simulate";
+  icon: keyof typeof iconMap;
   code: string;
-  output: string;
 }
 
-const examples: CodeExample[] = [
+const iconMap = {
+  atom: Atom,
+  zap: Zap,
+  circle: CircleDot,
+  branch: GitBranch,
+  layers: Layers,
+  hash: Hash,
+  chart: BarChart3,
+  sigma: Sigma,
+  ghz: Waypoints,
+};
+
+export const codeExamples: CodeExample[] = [
   {
     id: "hello-qubit",
-    title: "Hello Qubit",
-    description: "Create a single qubit",
+    title: "Hello qubit",
+    description: "A circuit with a single qubit",
     category: "Basics",
     icon: "atom",
     code: `from qiskit import QuantumCircuit
 
 qc = QuantumCircuit(1)
 
-print(qc)`,
-    output: "     ┌───┐\nq: ──┤   ├──\n     └───┘\n\nCircuit created successfully.",
-  },
-  {
-    id: "hadamard",
-    title: "Hadamard Gate",
-    description: "Create a superposition",
-    category: "Gates",
-    icon: "zap",
-    code: `from qiskit import QuantumCircuit
-
-qc = QuantumCircuit(1)
-
-qc.h(0)
-
-print(qc)`,
-    output:
-      "     ┌───┐\nq: ──┤ H ├──\n     └───┘\n\nHadamard gate applied to qubit 0.",
-  },
-  {
-    id: "pauli-x",
-    title: "Pauli-X Gate",
-    description: "Flip a qubit state",
-    category: "Gates",
-    icon: "circle",
-    code: `from qiskit import QuantumCircuit
-
-qc = QuantumCircuit(1)
-
-qc.x(0)
-
-print(qc)`,
-    output:
-      "     ┌───┐\nq: ──┤ X ├──\n     └───┘\n\nPauli-X gate applied to qubit 0.",
+print(qc)
+`,
   },
   {
     id: "measurement",
     title: "Measurement",
-    description: "Measure a qubit",
+    description: "Read a qubit into a classical bit",
     category: "Basics",
     icon: "hash",
     code: `from qiskit import QuantumCircuit
@@ -78,31 +50,62 @@ qc = QuantumCircuit(1, 1)
 qc.h(0)
 qc.measure(0, 0)
 
-print(qc)`,
-    output:
-      "     ┌───┐┌─┐\nq: ──┤ H ├┤M├\n     └───┘└╥┘\nc: ═════════╩═\n\nMeasurement circuit created.",
+print(qc)
+`,
+  },
+  {
+    id: "hadamard",
+    title: "Hadamard",
+    description: "Put a qubit in superposition",
+    category: "Gates",
+    icon: "zap",
+    code: `from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+
+qc.h(0)
+
+print(qc)
+`,
+  },
+  {
+    id: "pauli-x",
+    title: "Pauli-X",
+    description: "Flip |0⟩ to |1⟩",
+    category: "Gates",
+    icon: "circle",
+    code: `from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+
+qc.x(0)
+
+print(qc)
+`,
   },
   {
     id: "bell-state",
-    title: "Bell State",
-    description: "Create entanglement",
+    title: "Bell state",
+    description: "Entangle two qubits",
     category: "Circuits",
     icon: "branch",
     code: `from qiskit import QuantumCircuit
 
+# Create a quantum circuit with 2 qubits
 qc = QuantumCircuit(2)
 
+# Create a Bell state
 qc.h(0)
 qc.cx(0, 1)
 
-print(qc)`,
-    output:
-      "     ┌───┐\nq_0: ┤ H ├──■──\n     └───┘┌─┴─┐\nq_1: ─────┤ X ├\n          └───┘\n\nBell state circuit created.",
+# Display the circuit
+print(qc)
+`,
   },
   {
     id: "three-qubit",
-    title: "Three Qubits",
-    description: "Build a 3-qubit circuit",
+    title: "Three qubits",
+    description: "Gates on a 3-qubit register",
     category: "Circuits",
     icon: "layers",
     code: `from qiskit import QuantumCircuit
@@ -113,105 +116,140 @@ qc.h(0)
 qc.h(1)
 qc.x(2)
 
-print(qc)`,
-    output:
-      "Three-qubit circuit created.\n\nH applied to q0\nH applied to q1\nX applied to q2",
+print(qc)
+`,
+  },
+  {
+    id: "ghz",
+    title: "GHZ state",
+    description: "Three qubits, all entangled",
+    category: "Circuits",
+    icon: "ghz",
+    code: `from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(3)
+
+qc.h(0)
+qc.cx(0, 1)
+qc.cx(1, 2)
+
+print(qc)
+`,
+  },
+  {
+    id: "bell-counts",
+    title: "Count outcomes",
+    description: "Run 1024 shots on Aer",
+    category: "Simulate",
+    icon: "chart",
+    code: `from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+qc = QuantumCircuit(2, 2)
+qc.h(0)
+qc.cx(0, 1)
+qc.measure([0, 1], [0, 1])
+
+simulator = AerSimulator()
+result = simulator.run(transpile(qc, simulator), shots=1024).result()
+
+# Expect roughly half '00' and half '11'
+print(result.get_counts())
+`,
+  },
+  {
+    id: "statevector",
+    title: "Statevector",
+    description: "Exact probabilities, no sampling",
+    category: "Simulate",
+    icon: "sigma",
+    code: `from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector
+
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+state = Statevector.from_instruction(qc)
+
+print(state.probabilities_dict())
+`,
   },
 ];
 
-const iconMap = {
-  atom: Atom,
-  zap: Zap,
-  circle: CircleDot,
-  branch: GitBranch,
-  layers: Layers,
-  hash: Hash,
-};
+export const DEFAULT_EXAMPLE = codeExamples.find((example) => example.id === "bell-state")!;
 
-interface CodeExamplesProps {
-  selectedExample: string;
-  onSelect: (example: CodeExample) => void;
-}
+const categories = ["Basics", "Gates", "Circuits", "Simulate"] as const;
 
-function ExampleItem({
-  example,
-  selected,
-  onSelect,
-}: {
-  example: CodeExample;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const Icon = iconMap[example.icon];
-
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className={`group flex w-full items-start gap-3 border-l-2 px-3 py-3 text-left transition ${
-        selected
-          ? "border-blue-500 bg-blue-500/10"
-          : "border-transparent hover:bg-slate-900"
-      }`}
-    >
-      <Icon
-        size={16}
-        className={`mt-0.5 shrink-0 ${
-          selected
-            ? "text-blue-400"
-            : "text-slate-400 group-hover:text-slate-400"
-        }`}
-      />
-
-      <span className="min-w-0">
-        <span
-          className={`block text-xs font-semibold ${
-            selected ? "text-blue-300" : "text-slate-300"
-          }`}
-        >
-          {example.title}
-        </span>
-
-        <span className="mt-0.5 block text-[11px] leading-4 text-slate-400">
-          {example.description}
-        </span>
-      </span>
-    </button>
-  );
-}
-
+/** Grouped list on wide screens, a scrolling row of chips on phones. */
 export default function CodeExamples({
   selectedExample,
   onSelect,
-}: CodeExamplesProps) {
-  const categories = ["Basics", "Gates", "Circuits"] as const;
+  layout = "list",
+}: {
+  selectedExample: string | null;
+  onSelect: (example: CodeExample) => void;
+  layout?: "list" | "chips";
+}) {
+  if (layout === "chips") {
+    return (
+      <div className="flex gap-1.5 overflow-x-auto px-3 py-2">
+        {codeExamples.map((example) => {
+          const Icon = iconMap[example.icon];
+          const active = selectedExample === example.id;
+          return (
+            <button
+              key={example.id}
+              type="button"
+              onClick={() => onSelect(example)}
+              className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                active ? "bg-indigo-400/15 text-indigo-200" : "bg-white/[.05] text-slate-300 hover:bg-white/[.09]"
+              }`}
+            >
+              <Icon size={13} />
+              {example.title}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      {categories.map((category) => {
-        const categoryExamples = examples.filter(
-          (example) => example.category === category
-        );
-
-        return (
-          <div key={category} className="border-b border-slate-900 py-2">
-            <div className="px-4 py-2 text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
-              {category}
-            </div>
-
-            {categoryExamples.map((example) => (
-              <ExampleItem
-                key={example.id}
-                example={example}
-                selected={selectedExample === example.id}
-                onSelect={() => onSelect(example)}
-              />
-            ))}
-          </div>
-        );
-      })}
+    <div className="space-y-5">
+      {categories.map((category) => (
+        <div key={category}>
+          <p className="px-3 pb-1.5 text-[11px] font-medium text-slate-500">{category}</p>
+          {codeExamples
+            .filter((example) => example.category === category)
+            .map((example) => {
+              const Icon = iconMap[example.icon];
+              const active = selectedExample === example.id;
+              return (
+                <button
+                  key={example.id}
+                  type="button"
+                  onClick={() => onSelect(example)}
+                  aria-pressed={active}
+                  className={`group flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left transition ${
+                    active ? "bg-indigo-400/[.12]" : "hover:bg-white/[.04]"
+                  }`}
+                >
+                  <Icon
+                    size={15}
+                    className={`mt-0.5 shrink-0 ${active ? "text-indigo-300" : "text-slate-500 group-hover:text-slate-300"}`}
+                  />
+                  <span className="min-w-0">
+                    <span className={`block text-[13px] font-medium ${active ? "text-white" : "text-slate-300"}`}>
+                      {example.title}
+                    </span>
+                    <span className="mt-0.5 block text-[11.5px] leading-4 text-slate-500">{example.description}</span>
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+      ))}
     </div>
   );
 }
-
-CodeExamples.examples = examples;
