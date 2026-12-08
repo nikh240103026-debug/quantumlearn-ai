@@ -1,8 +1,14 @@
+import type { Metadata } from "next";
 import CodingChallenges from "@/components/coding/CodingChallenges";
+
+export const metadata: Metadata = {
+  title: "Coding challenges",
+  description: "Short quantum programming challenges, checked automatically on the simulator.",
+};
 
 export default function CodingChallengesPage() {
   return (
-    <main className="min-h-screen bg-[#050b14]">
+    <main className="bg-[#05070d]">
       <CodingChallenges />
     </main>
   );
