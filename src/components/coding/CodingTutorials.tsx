@@ -1,44 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { StartingNotice } from "@/components/ui/StartingNotice";
-import {
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  Bot,
-  Check,
-  Circle,
-  Code2,
-  Play,
-  RotateCcw,
-  Terminal,
-  Trophy,
-} from "lucide-react";
-import {
-  codingTutorials,
-  tutorialFrameworks,
-  type TutorialFramework,
-} from "@/lib/coding-tutorials";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, Clock3, Flag, Play, RotateCcw, Square } from "lucide-react";
+import { codingTutorials, tutorialFrameworks, type TutorialFramework } from "@/lib/coding-tutorials";
+import { getFinishedTutorials, markTutorialFinished } from "@/lib/coding-storage";
+import { runPython, type RunResult } from "@/lib/coding-run";
+import CodeEditor from "./CodeEditor";
+import { OutputConsole } from "./OutputConsole";
+import { CodingShell, Kbd, useCodingAccount, useModKey } from "./CodingShell";
 
-const frameworkMeta: Record<
-  TutorialFramework,
-  {
-    label: string;
-    description: string;
-  }
-> = {
-  Qiskit: {
-    label: "Qiskit",
-    description: "IBM quantum programming framework",
-  },
-  Cirq: {
-    label: "Cirq",
-    description: "Quantum circuit framework from Google",
-  },
+const frameworkMeta: Record<TutorialFramework, { description: string; path: string; dot: string }> = {
+  Qiskit: { description: "IBM's SDK. Circuits, transpiling and the Aer simulator.", path: "/coding/tutorials", dot: "bg-sky-400" },
+  Cirq: { description: "Google's library for building and simulating circuits.", path: "/coding/tutorials/cirq", dot: "bg-amber-300" },
   PennyLane: {
-    label: "PennyLane",
-    description: "Quantum machine learning framework",
+    description: "Xanadu's framework for quantum machine learning.",
+    path: "/coding/tutorials/pennylane",
+    dot: "bg-emerald-400",
   },
 };
 
@@ -49,481 +26,366 @@ export default function CodingTutorials({
   // framework; they used to always open on Qiskit.
   initialFramework?: TutorialFramework;
 } = {}) {
-  const [framework, setFramework] =
-    useState<TutorialFramework>(initialFramework);
-
-  const initialTutorial =
-    codingTutorials.find((item) => item.framework === initialFramework) ??
-    codingTutorials[0];
-
-  const [selectedTutorial, setSelectedTutorial] = useState(
-    initialTutorial.id
+  return (
+    <CodingShell fill>
+      <TutorialWorkspace initialFramework={initialFramework} />
+    </CodingShell>
   );
+}
 
+function TutorialWorkspace({ initialFramework }: { initialFramework: TutorialFramework }) {
+  const account = useCodingAccount();
+  const mod = useModKey();
+
+  const [framework, setFramework] = useState<TutorialFramework>(initialFramework);
+  const initialTutorial = codingTutorials.find((item) => item.framework === initialFramework) ?? codingTutorials[0];
+  const [selectedTutorial, setSelectedTutorial] = useState(initialTutorial.id);
   const [stepIndex, setStepIndex] = useState(0);
   const [completed, setCompleted] = useState(false);
-  // Start with the first step's code (the editor used to start empty,
-  // so "Run" sent empty code until a tutorial was clicked).
-  const [code, setCode] = useState(initialTutorial.steps[0]?.code ?? "");
-  const [output, setOutput] = useState("");
+  const [finished, setFinished] = useState<string[]>([]);
+  // Edits are kept per step, so going back doesn't lose them.
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<RunResult | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const visibleTutorials = useMemo(
-    () =>
-      codingTutorials.filter(
-        (tutorial) => tutorial.framework === framework
-      ),
-    [framework]
+    () => codingTutorials.filter((tutorial) => tutorial.framework === framework),
+    [framework],
   );
 
-  const tutorial =
-    codingTutorials.find((item) => item.id === selectedTutorial) ??
-    visibleTutorials[0];
-
+  const tutorial = codingTutorials.find((item) => item.id === selectedTutorial) ?? visibleTutorials[0];
   const step = tutorial.steps[stepIndex];
+  const stepKey = `${tutorial.id}:${stepIndex}`;
+  const code = edits[stepKey] ?? step.code;
+  const isLastStep = stepIndex === tutorial.steps.length - 1;
+  const nextTutorial = visibleTutorials[visibleTutorials.indexOf(tutorial) + 1];
+
+  useEffect(() => {
+    if (account !== "loading") setFinished(getFinishedTutorials());
+  }, [account]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  // Leaving a step drops its run; the result of an old run is ignored.
+  function clearRun() {
+    const pending = abortRef.current;
+    abortRef.current = null;
+    pending?.abort();
+    setRunning(false);
+    setResult(null);
+  }
 
   function selectFramework(nextFramework: TutorialFramework) {
-    const firstTutorial = codingTutorials.find(
-      (item) => item.framework === nextFramework
-    );
-
+    const firstTutorial = codingTutorials.find((item) => item.framework === nextFramework);
     if (!firstTutorial) return;
 
     setFramework(nextFramework);
     setSelectedTutorial(firstTutorial.id);
     setStepIndex(0);
     setCompleted(false);
-    setCode(firstTutorial.steps[0].code);
-    setOutput("");
+    clearRun();
+    // Keep the address in step with the framework without reloading.
+    window.history.replaceState(null, "", frameworkMeta[nextFramework].path);
   }
 
   function selectTutorial(id: string) {
-    const nextTutorial = codingTutorials.find(
-      (item) => item.id === id
-    );
-
-    if (!nextTutorial) return;
-
+    if (!codingTutorials.some((item) => item.id === id)) return;
     setSelectedTutorial(id);
     setStepIndex(0);
     setCompleted(false);
-    setCode(nextTutorial.steps[0].code);
-    setOutput("");
+    clearRun();
+  }
+
+  function goToStep(index: number) {
+    if (index < 0 || index >= tutorial.steps.length) return;
+    setStepIndex(index);
+    setCompleted(false);
+    clearRun();
   }
 
   function goNext() {
-    if (stepIndex < tutorial.steps.length - 1) {
-      const nextIndex = stepIndex + 1;
-
-      setStepIndex(nextIndex);
-      setCode(tutorial.steps[nextIndex].code);
-      setOutput("");
-      setCompleted(false);
+    if (!isLastStep) {
+      goToStep(stepIndex + 1);
       return;
     }
-
     setCompleted(true);
+    setFinished(markTutorialFinished(tutorial.id));
   }
 
-  function goPrevious() {
-    if (stepIndex === 0) return;
-
-    const previousIndex = stepIndex - 1;
-
-    setStepIndex(previousIndex);
-    setCode(tutorial.steps[previousIndex].code);
-    setOutput("");
-    setCompleted(false);
+  function resetStep() {
+    setEdits((current) => {
+      const next = { ...current };
+      delete next[stepKey];
+      return next;
+    });
+    clearRun();
   }
 
-  function resetTutorial() {
-    setStepIndex(0);
-    setCode(tutorial.steps[0].code);
-    setOutput("");
-    setCompleted(false);
-  }
-
-  async function runCode() {
-    setOutput("Running...");
-
-    try {
-      const response = await fetch("/api/coding/execute", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          code,
-          language: "python",
-        }),
-      });
-
-      const data = await response.json().catch(() => ({}));
-
-      // The execute API returns HTTP 200 with success:false when the
-      // program raises; that used to be shown as a successful run.
-      if (!response.ok || data?.success === false) {
-        setOutput(
-          [data?.output, data?.error || data?.stderr || "Code execution failed."]
-            .filter(Boolean)
-            .join("\n\n")
-        );
-        return;
-      }
-
-      setOutput(
-        data?.stdout ||
-          data?.output ||
-          "Program executed successfully with no output."
-      );
-    } catch {
-      setOutput("Unable to connect to the execution engine.");
-    }
-  }
+  const run = useCallback(async () => {
+    if (running) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setRunning(true);
+    setResult(null);
+    const next = await runPython(code, controller.signal);
+    if (abortRef.current !== controller) return;
+    abortRef.current = null;
+    setRunning(false);
+    setResult(next);
+  }, [code, running]);
 
   return (
-    <div className="min-h-screen bg-[#050b14] text-slate-100">
-      <header className="border-b border-slate-800 bg-[#07101d]">
-        <div className="mx-auto flex min-h-16 max-w-[1500px] items-center justify-between px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center border border-blue-500/30 bg-blue-500/10 text-blue-400">
-              <BookOpen size={19} />
-            </div>
-
-            <div>
-              <h1 className="text-base font-bold text-white sm:text-lg">
-                Quantum Coding Tutorials
-              </h1>
-
-              <p className="hidden text-xs text-slate-400 sm:block">
-                Qiskit · Cirq · PennyLane
-              </p>
-            </div>
+    <div className="mx-auto flex w-full max-w-[1680px] min-h-0 flex-1 flex-col gap-3 p-3 sm:p-4 lg:flex-row">
+      {/* Lessons */}
+      <aside className="flex shrink-0 flex-col overflow-hidden rounded-2xl bg-[#0a0f1b] lg:w-[290px]">
+        <div className="p-3">
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/25 p-1" role="tablist" aria-label="Framework">
+            {tutorialFrameworks.map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={framework === item}
+                onClick={() => selectFramework(item)}
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-[12.5px] font-medium transition ${
+                  framework === item ? "bg-white/[.1] text-white" : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${frameworkMeta[item].dot}`} />
+                {item}
+              </button>
+            ))}
           </div>
-
-          <div className="flex items-center gap-2">
-            <a
-              href="/coding/assistant"
-              className="inline-flex items-center gap-2 border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-400 transition hover:bg-blue-500/15"
-            >
-              <Bot size={14} />
-              <span className="hidden sm:inline">
-                AI Assistant
-              </span>
-            </a>
-
-            <a
-              href="/coding/challenges"
-              className="inline-flex items-center gap-2 border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-600 hover:text-white"
-            >
-              <Trophy size={14} />
-              <span className="hidden sm:inline">
-                Challenges
-              </span>
-            </a>
-
-            <a
-              href="/coding"
-              className="inline-flex items-center gap-2 border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-600 hover:text-white"
-            >
-              <Code2 size={14} />
-              <span className="hidden sm:inline">
-                Playground
-              </span>
-            </a>
-          </div>
+          <p className="px-1 pt-3 text-[12.5px] leading-5 text-slate-400">{frameworkMeta[framework].description}</p>
         </div>
-      </header>
 
-      <div className="border-b border-slate-800 bg-[#080f1a]">
-        <div className="mx-auto max-w-[1500px] px-4 sm:px-6 lg:px-8">
-          <div className="flex overflow-x-auto">
-            {tutorialFrameworks.map((item) => {
-              const active = framework === item;
-
-              return (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => selectFramework(item)}
-                  className={`border-b-2 px-5 py-4 text-xs font-bold transition ${
-                    active
-                      ? "border-blue-500 text-blue-400"
-                      : "border-transparent text-slate-400 hover:text-slate-300"
+        <div className="min-h-0 flex-1 overflow-y-auto p-2 pt-0">
+          {visibleTutorials.map((item, index) => {
+            const active = item.id === tutorial.id;
+            const done = finished.includes(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => selectTutorial(item.id)}
+                aria-current={active ? "true" : undefined}
+                className={`mb-1 flex w-full items-start gap-3 rounded-xl p-3 text-left transition ${
+                  active ? "bg-indigo-400/[.12]" : "hover:bg-white/[.04]"
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-[11.5px] font-semibold ${
+                    done ? "bg-emerald-400/15 text-emerald-300" : active ? "qc-brand text-white" : "bg-white/[.05] text-slate-400"
                   }`}
                 >
-                  {frameworkMeta[item].label}
-                </button>
-              );
-            })}
-          </div>
+                  {done ? <Check size={14} strokeWidth={2.5} /> : index + 1}
+                </span>
+                <span className="min-w-0">
+                  <span className={`block text-[13.5px] font-medium ${active ? "text-white" : "text-slate-200"}`}>
+                    {item.title}
+                  </span>
+                  <span className="mt-0.5 block text-[11.5px] text-slate-500">
+                    {item.level} · {item.duration} · {item.steps.length} steps
+                  </span>
+                </span>
+              </button>
+            );
+          })}
         </div>
-      </div>
 
-      <div className="mx-auto grid max-w-[1500px] gap-px bg-slate-800 lg:grid-cols-[280px_minmax(0,1fr)]">
-        <aside className="min-h-[calc(100vh-7rem)] bg-[#080f1a]">
-          <div className="border-b border-slate-800 px-4 py-5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-              {framework}
-            </p>
+        <p className="hidden px-5 pb-4 text-[11.5px] text-slate-500 lg:block">
+          {visibleTutorials.filter((item) => finished.includes(item.id)).length} of {visibleTutorials.length} finished in{" "}
+          {framework}
+        </p>
+      </aside>
 
-            <p className="mt-2 text-xs leading-5 text-slate-400">
-              {frameworkMeta[framework].description}
-            </p>
+      {/* Lesson */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 lg:overflow-y-auto">
+        <section className="shrink-0 rounded-2xl bg-[#0a0f1b] p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-[12px] text-slate-500">
+                <span className={`h-1.5 w-1.5 rounded-full ${frameworkMeta[tutorial.framework].dot}`} />
+                {tutorial.framework} · {tutorial.level}
+                <Clock3 size={12} className="ml-1" />
+                {tutorial.duration}
+              </p>
+              <h1 className="mt-1.5 text-xl font-semibold tracking-tight text-white sm:text-2xl">{tutorial.title}</h1>
+              <p className="mt-1 max-w-3xl text-[14px] leading-6 text-slate-400">{tutorial.description}</p>
+            </div>
           </div>
 
-          <div className="p-2">
-            {visibleTutorials.map((item, index) => {
-              const active = item.id === selectedTutorial;
-
-              return (
+          {/* Step track */}
+          <ol className="mt-4 flex gap-1.5" aria-label="Steps">
+            {tutorial.steps.map((item, index) => (
+              <li key={item.title} className="min-w-0 flex-1">
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => selectTutorial(item.id)}
-                  className={`group flex w-full items-start gap-3 border-l-2 px-3 py-4 text-left transition ${
-                    active
-                      ? "border-blue-500 bg-blue-500/10"
-                      : "border-transparent hover:bg-slate-900"
-                  }`}
+                  onClick={() => goToStep(index)}
+                  aria-current={index === stepIndex ? "step" : undefined}
+                  title={item.title}
+                  className="group block w-full text-left"
                 >
                   <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center border text-[10px] font-bold ${
-                      active
-                        ? "border-blue-500/40 bg-blue-500/10 text-blue-400"
-                        : "border-slate-800 text-slate-400"
+                    className={`block h-1.5 rounded-full transition ${
+                      index < stepIndex || (completed && index === stepIndex)
+                        ? "bg-indigo-300/60"
+                        : index === stepIndex
+                          ? "qc-brand"
+                          : "bg-white/[.08] group-hover:bg-white/[.15]"
+                    }`}
+                  />
+                  <span
+                    className={`mt-2 hidden truncate text-[11.5px] sm:block ${
+                      index === stepIndex ? "text-slate-200" : "text-slate-500"
                     }`}
                   >
-                    {index + 1}
-                  </span>
-
-                  <span className="min-w-0">
-                    <span
-                      className={`block text-xs font-semibold ${
-                        active
-                          ? "text-blue-300"
-                          : "text-slate-300"
-                      }`}
-                    >
-                      {item.title}
-                    </span>
-
-                    <span className="mt-1 block text-[10px] text-slate-400">
-                      {item.level} · {item.duration}
-                    </span>
+                    {index + 1}. {item.title}
                   </span>
                 </button>
-              );
-            })}
-          </div>
-        </aside>
+              </li>
+            ))}
+          </ol>
+        </section>
 
-        <main className="min-w-0 bg-[#050b14]">
-          <div className="border-b border-slate-800 px-5 py-6 sm:px-8">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <div className="mb-3 flex items-center gap-2">
-                  <span className="border border-blue-500/20 bg-blue-500/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-blue-400">
-                    {tutorial.framework}
-                  </span>
+        <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+          {/* Guide */}
+          <section className="flex flex-col rounded-2xl bg-[#0a0f1b] p-5">
+            <p className="text-[12px] text-slate-500">
+              Step {stepIndex + 1} of {tutorial.steps.length}
+            </p>
+            <h2 className="mt-1 text-lg font-semibold text-white">{step.title}</h2>
+            <p className="mt-3 text-[14.5px] leading-7 text-slate-300">{step.explanation}</p>
 
-                  <span className="border border-slate-800 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                    {tutorial.level}
-                  </span>
-                </div>
-
-                <h2 className="text-xl font-bold text-white sm:text-2xl">
-                  {tutorial.title}
-                </h2>
-
-                <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-                  {tutorial.description}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={resetTutorial}
-                className="inline-flex items-center gap-2 border border-slate-800 px-3 py-2 text-xs font-semibold text-slate-400 transition hover:border-slate-700 hover:text-slate-300"
-              >
-                <RotateCcw size={13} />
-                Reset
-              </button>
+            <div className="mt-5 rounded-xl bg-indigo-400/[.07] p-4">
+              <p className="flex items-center gap-2 text-[12.5px] font-semibold text-indigo-200">
+                <Flag size={13} />
+                Checkpoint
+              </p>
+              <p className="mt-1.5 text-[13.5px] leading-6 text-slate-300">{step.checkpoint}</p>
             </div>
-          </div>
 
-          <div className="grid gap-px bg-slate-800 xl:grid-cols-2">
-            <section className="bg-[#07101d]">
-              <div className="border-b border-slate-800 px-5 py-4 sm:px-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                      Step {stepIndex + 1} / {tutorial.steps.length}
-                    </p>
+            <div className="mt-3 rounded-xl bg-black/25 p-4">
+              <p className="text-[12.5px] font-medium text-slate-400">Expected result</p>
+              <pre className="mt-1.5 whitespace-pre-wrap font-mono text-[12.5px] leading-6 text-slate-300">
+                {step.expectedOutput}
+              </pre>
+            </div>
 
-                    <h3 className="mt-1 text-sm font-bold text-slate-200">
-                      {step.title}
-                    </h3>
-                  </div>
-
-                  <div className="text-[10px] text-slate-400">
-                    {tutorial.duration}
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-5 sm:p-6">
-                <p className="text-sm leading-6 text-slate-400">
-                  {step.explanation}
+            {completed && (
+              <div className="qc-toast mt-5 rounded-xl bg-emerald-400/[.08] p-4">
+                <p className="flex items-center gap-2 text-[14px] font-semibold text-emerald-200">
+                  <Check size={16} />
+                  Lesson finished
                 </p>
-
-                <div className="mt-6 border border-slate-800 bg-[#050a11]">
-                  <div className="flex h-10 items-center justify-between border-b border-slate-800 px-4">
-                    <div className="flex items-center gap-2">
-                      <Code2 size={13} className="text-blue-400" />
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        lesson.py
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={runCode}
-                      className="inline-flex items-center gap-1.5 bg-blue-600 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white transition hover:bg-blue-500"
-                    >
-                      <Play size={11} fill="currentColor" />
-                      Run
-                    </button>
-                  </div>
-
-                  <textarea
-                    value={code}
-                    onChange={(event) =>
-                      setCode(event.target.value)
-                    }
-                    spellCheck={false}
-                    className="min-h-[360px] w-full resize-y bg-transparent p-5 font-mono text-xs leading-6 text-slate-300 outline-none"
-                  />
-                </div>
-
-                <div className="mt-4 border border-slate-800 bg-[#050a11]">
-                  <div className="flex h-9 items-center gap-2 border-b border-slate-800 px-4">
-                    <Terminal size={12} className="text-slate-400" />
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                      Output
-                    </span>
-                  </div>
-
-                  <StartingNotice running={output === "Running..."} />
-                  <pre className="min-h-[100px] whitespace-pre-wrap p-4 font-mono text-[11px] leading-5 text-slate-400">
-                    {output || step.expectedOutput}
-                  </pre>
-                </div>
-              </div>
-            </section>
-
-            <section className="bg-[#080f1a]">
-              <div className="border-b border-slate-800 px-5 py-4 sm:px-6">
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                  Learning checkpoint
+                <p className="mt-1 text-[13px] text-slate-300">
+                  {nextTutorial ? `Up next: ${nextTutorial.title}.` : `That's every ${framework} lesson for now.`}
                 </p>
+                {nextTutorial && (
+                  <button
+                    type="button"
+                    onClick={() => selectTutorial(nextTutorial.id)}
+                    className="qc-run mt-3 inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold text-white"
+                  >
+                    Start next lesson
+                    <ArrowRight size={14} />
+                  </button>
+                )}
               </div>
+            )}
 
-              <div className="p-5 sm:p-6">
-                <div className="border border-blue-500/20 bg-blue-500/5 p-5">
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center border border-blue-500/30 bg-blue-500/10 text-blue-400">
-                      <Check size={15} />
-                    </div>
-
-                    <div>
-                      <p className="text-xs font-bold text-blue-300">
-                        Checkpoint
-                      </p>
-
-                      <p className="mt-2 text-sm leading-6 text-slate-400">
-                        {step.checkpoint}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-6 border border-slate-800 bg-[#050a11]">
-                  <div className="border-b border-slate-800 px-4 py-3">
-                    <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                      Expected result
-                    </p>
-                  </div>
-
-                  <pre className="whitespace-pre-wrap p-5 font-mono text-xs leading-6 text-slate-400">
-                    {step.expectedOutput}
-                  </pre>
-                </div>
-
-                <div className="mt-6 grid gap-px bg-slate-800 sm:grid-cols-3">
-                  <div className="bg-[#07101d] p-4">
-                    <div className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                      <Circle size={9} />
-                      Level
-                    </div>
-                    <p className="mt-2 text-xs font-semibold text-slate-300">
-                      {tutorial.level}
-                    </p>
-                  </div>
-
-                  <div className="bg-[#07101d] p-4">
-                    <div className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                      <Terminal size={10} />
-                      Framework
-                    </div>
-                    <p className="mt-2 text-xs font-semibold text-slate-300">
-                      {tutorial.framework}
-                    </p>
-                  </div>
-
-                  <div className="bg-[#07101d] p-4">
-                    <div className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                      <Play size={10} />
-                      Duration
-                    </div>
-                    <p className="mt-2 text-xs font-semibold text-slate-300">
-                      {tutorial.duration}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          <div className="flex items-center justify-between border-t border-slate-800 bg-[#07101d] px-5 py-4 sm:px-8">
-            <button
-              type="button"
-              onClick={goPrevious}
-              disabled={stepIndex === 0}
-              className="inline-flex items-center gap-2 border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-400 transition hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-            >
-              <ArrowLeft size={14} />
-              Previous
-            </button>
-
-            {completed ? (
-              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
-                <Check size={16} />
-                Tutorial completed
-              </div>
-            ) : (
+            <div className="mt-auto flex items-center justify-between gap-2 pt-6">
               <button
                 type="button"
-                onClick={goNext}
-                className="inline-flex items-center gap-2 bg-blue-600 px-5 py-2 text-xs font-bold text-white transition hover:bg-blue-500"
+                onClick={() => goToStep(stepIndex - 1)}
+                disabled={stepIndex === 0}
+                className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-300 transition hover:bg-white/[.06] disabled:cursor-not-allowed disabled:opacity-30"
               >
-                {stepIndex === tutorial.steps.length - 1
-                  ? "Complete"
-                  : "Next Step"}
-                <ArrowRight size={14} />
+                <ArrowLeft size={14} />
+                Previous
               </button>
-            )}
-          </div>
-        </main>
+              {!completed && (
+                <button
+                  type="button"
+                  onClick={goNext}
+                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold text-white transition ${
+                    isLastStep ? "qc-run" : "bg-white/[.09] hover:bg-white/[.14]"
+                  }`}
+                >
+                  {isLastStep ? "Finish lesson" : "Next step"}
+                  <ArrowRight size={14} />
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* Try it */}
+          <section className="flex min-h-[520px] flex-col overflow-hidden rounded-2xl bg-[#060a13]">
+            <div className="flex shrink-0 items-center gap-2 bg-[#0a0f1b] px-3 py-2">
+              <span className="flex items-center gap-2 rounded-lg bg-[#060a13] px-3 py-1.5 text-[13px] text-slate-200">
+                <span className="font-mono text-[10.5px] font-semibold text-sky-300">PY</span>
+                lesson.py
+              </span>
+              {edits[stepKey] !== undefined && edits[stepKey] !== step.code && (
+                <span className="text-[11.5px] text-slate-500">edited</span>
+              )}
+              <div className="ml-auto flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={resetStep}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-slate-400 transition hover:bg-white/[.06] hover:text-white"
+                >
+                  <RotateCcw size={14} />
+                  <span className="hidden sm:inline">Reset</span>
+                </button>
+                {running ? (
+                  <button
+                    type="button"
+                    onClick={() => abortRef.current?.abort()}
+                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-white/[.1] px-4 text-[13px] font-semibold text-white transition hover:bg-white/[.16]"
+                  >
+                    <Square size={12} fill="currentColor" />
+                    Stop
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void run()}
+                    className="qc-run inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg pl-3.5 pr-2.5 text-[13px] font-semibold text-white"
+                  >
+                    <Play size={13} fill="currentColor" />
+                    Run
+                    <span className="hidden rounded bg-black/20 px-1.5 py-0.5 font-mono sm:inline text-[10.5px] text-white/85">{mod}↵</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="relative flex min-h-[260px] flex-1 flex-col">
+              <CodeEditor
+                key={stepKey}
+                value={code}
+                onChange={(value) => setEdits((current) => ({ ...current, [stepKey]: value }))}
+                onRun={() => void run()}
+                label={`Code for step ${stepIndex + 1}: ${step.title}`}
+              />
+            </div>
+
+            <OutputConsole
+              running={running}
+              result={result}
+              onClear={() => setResult(null)}
+              className="h-[220px] shrink-0"
+              empty={
+                <span>
+                  Change the code if you like, then press <Kbd>{mod}</Kbd> <Kbd>Enter</Kbd> and compare with the expected
+                  result.
+                </span>
+              }
+            />
+          </section>
+        </div>
       </div>
     </div>
   );
