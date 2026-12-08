@@ -6,6 +6,7 @@ import { PageLoadingBar } from "@/components/layout/PageLoadingBar";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { CookieNotice } from "@/components/layout/CookieNotice";
 import { InviteClaim } from "@/components/layout/InviteClaim";
+import { ReturnTracker } from "@/components/layout/ReturnTracker";
 import { SiteAnalytics } from "@/components/layout/SiteAnalytics";
 import FloatingAITutor from "@/components/ai/FloatingAITutor";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -111,6 +112,7 @@ export default function RootLayout({
         <CookieNotice />
         <FloatingAITutor />
         <InviteClaim />
+        <ReturnTracker />
         <SiteAnalytics />
       </body>
     </html>
