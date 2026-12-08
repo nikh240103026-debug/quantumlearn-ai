@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import SettingsClient from "./SettingsClient";
+import { signInPath } from "@/lib/return-to";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -9,7 +10,7 @@ export default async function SettingsPage() {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  if (!user) redirect("/login");
+  if (!user) redirect(signInPath("/settings"));
 
   const [{ data: profile }, { data: settings }, { data: events }] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
