@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { AFTER_SIGN_IN, takeNextFromUrl } from "@/lib/return-to";
 
 // Off until the Google provider is configured in Supabase; otherwise the
 // button would send people to an error page.
@@ -23,7 +24,9 @@ export function GoogleSignIn({ className = "" }: { className?: string }) {
       const { error } = await createSupabaseBrowserClient().auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?flow=google&next=/dashboard`,
+          redirectTo: `${window.location.origin}/auth/callback?flow=google&next=${encodeURIComponent(
+            takeNextFromUrl() ?? AFTER_SIGN_IN,
+          )}`,
           queryParams: { prompt: "select_account" },
         },
       });
