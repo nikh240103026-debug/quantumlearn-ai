@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { card, input, PlainPage, primary, Problem, secondary } from "@/components/ui/Plain";
 import { callApi } from "@/components/ui/useApi";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { afterSignInPath } from "@/lib/return-to";
 
 export default function TwoFactorPage() {
   const [code, setCode] = useState("");
@@ -49,7 +50,7 @@ export default function TwoFactorPage() {
 
     const next = new URLSearchParams(window.location.search).get("next");
     // A full load, so the server sees the upgraded session.
-    window.location.replace(next === "/admin" ? "/admin" : "/dashboard");
+    window.location.replace(next === "/admin" ? "/admin" : afterSignInPath(next));
   }
 
   return (
