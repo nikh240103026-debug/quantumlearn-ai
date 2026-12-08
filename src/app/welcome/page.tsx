@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { safeReturnPath } from "@/lib/return-to";
 
 import { WelcomeForm } from "./WelcomeForm";
 
@@ -12,7 +13,14 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default async function WelcomePage() {
+export default async function WelcomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
+  // The page they were going to before signing in, if any.
+  const next = safeReturnPath((await searchParams).next);
+
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -33,6 +41,7 @@ export default async function WelcomePage() {
         <WelcomeForm
           askAge={profile?.age == null}
           initialLevel={profile?.quantum_experience ?? ""}
+          next={next && next !== "/dashboard" && next !== "/" ? next : null}
         />
       </div>
     </main>
