@@ -7,6 +7,7 @@ import {
 } from "@/lib/supabase-server";
 
 import InstructorDashboard from "@/components/instructor/InstructorDashboard";
+import { signInPath } from "@/lib/return-to";
 
 export const dynamic =
   "force-dynamic";
@@ -25,7 +26,7 @@ export default async function InstructorPage() {
     await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/login");
+    redirect(signInPath("/instructor"));
   }
 
   const {
