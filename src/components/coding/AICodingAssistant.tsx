@@ -1,34 +1,25 @@
 "use client";
 
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
+import { ArrowUp, Check, Copy, CornerDownLeft, Play, RotateCcw, Sparkles, Square } from "lucide-react";
 import { ReportAiReply } from "@/components/ai/ReportAiReply";
-import { useState } from "react";
-import {
-  Bot,
-  Check,
-  ChevronRight,
-  Code2,
-  Copy,
-  Loader2,
-  MessageSquare,
-  Play,
-  RotateCcw,
-  Send,
-  Sparkles,
-  Terminal,
-  Trophy,
-} from "lucide-react";
+import { takeAssistantHandoff } from "@/lib/coding-storage";
+import { runPython, type RunResult } from "@/lib/coding-run";
+import CodeEditor, { CodeView } from "./CodeEditor";
+import { OutputConsole } from "./OutputConsole";
+import { CodingShell, IconButton, Kbd, SignInNotice, Toast, useCodingAccount, useModKey, useToast } from "./CodingShell";
 
 interface Message {
+  id: number;
   role: "user" | "assistant";
   content: string;
+  failed?: boolean;
+  signedOut?: boolean;
 }
-
-const suggestions = [
-  "Explain this quantum circuit",
-  "Find errors in my code",
-  "How does the Hadamard gate work?",
-  "Optimize this circuit",
-];
 
 const defaultCode = `from qiskit import QuantumCircuit
 
@@ -39,427 +30,488 @@ qc.cx(0, 1)
 
 print(qc)`;
 
+const suggestions = [
+  "Explain this code line by line",
+  "Find errors in my code",
+  "What will this print?",
+  "How can I improve this circuit?",
+  "How does the Hadamard gate work?",
+];
+
+let nextId = 1;
+
 export default function AICodingAssistant() {
+  return (
+    <CodingShell fill>
+      <AssistantWorkspace />
+    </CodingShell>
+  );
+}
+
+function AssistantWorkspace() {
+  const account = useCodingAccount();
+  const mod = useModKey();
+  const { toast, show, dismiss } = useToast();
+
   const [code, setCode] = useState(defaultCode);
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [output, setOutput] = useState(
-    "AI Coding Assistant is ready. Ask a question about your quantum code."
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<RunResult | null>(null);
+
+  const chatRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const askAbort = useRef<AbortController | null>(null);
+  const runAbort = useRef<AbortController | null>(null);
+  const handoffRead = useRef(false);
+
+  /* ----------------------------------------------------------------- ask */
+
+  const askAssistant = useCallback(
+    async (text: string, codeOverride?: string) => {
+      const prompt = text.trim();
+      if (!prompt || loading) return;
+
+      setQuestion("");
+      setLoading(true);
+      setMessages((current) => [...current, { id: nextId++, role: "user", content: prompt }]);
+
+      const controller = new AbortController();
+      askAbort.current = controller;
+
+      try {
+        // The Quantum Tutor endpoint takes a question plus the learner's code.
+        const response = await fetch("/api/quantum-tutor", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: prompt, code: codeOverride ?? code }),
+          signal: controller.signal,
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (response.status === 401) {
+          setMessages((current) => [
+            ...current,
+            { id: nextId++, role: "assistant", content: "", failed: true, signedOut: true },
+          ]);
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error(data?.error || "Unable to contact the AI assistant.");
+        }
+
+        const answer =
+          data?.answer || data?.response || data?.message || "The AI assistant returned an empty response.";
+
+        setMessages((current) => [...current, { id: nextId++, role: "assistant", content: answer }]);
+      } catch (error) {
+        if (controller.signal.aborted) {
+          setMessages((current) => [
+            ...current,
+            { id: nextId++, role: "assistant", content: "Stopped. Ask again whenever you're ready.", failed: true },
+          ]);
+          return;
+        }
+        const message =
+          error instanceof Error ? error.message : "Something went wrong while contacting the AI assistant.";
+        setMessages((current) => [...current, { id: nextId++, role: "assistant", content: message, failed: true }]);
+      } finally {
+        if (askAbort.current === controller) askAbort.current = null;
+        setLoading(false);
+        requestAnimationFrame(() => inputRef.current?.focus());
+      }
+    },
+    [code, loading],
   );
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: "assistant",
-      content:
-        "I’m ready to help with your quantum code. You can ask me to explain, debug, improve, or teach concepts from your program.",
+  // Code (and maybe a question) sent here from another coding page.
+  useEffect(() => {
+    if (account === "loading" || handoffRead.current) return;
+    handoffRead.current = true;
+    const handoff = takeAssistantHandoff();
+    if (!handoff) return;
+    setCode(handoff.code);
+    if (handoff.question) void askAssistant(handoff.question, handoff.code);
+    else show("Your code is loaded. Ask anything about it.");
+  }, [account, askAssistant, show]);
+
+  useEffect(() => {
+    const box = chatRef.current;
+    if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+  }, [messages, loading]);
+
+  useEffect(
+    () => () => {
+      askAbort.current?.abort();
+      runAbort.current?.abort();
     },
-  ]);
+    [],
+  );
 
-  async function askAssistant(text = question) {
-    const prompt = text.trim();
+  /* ----------------------------------------------------------------- run */
 
-    if (!prompt || loading) return;
+  const run = useCallback(async () => {
+    if (running) return;
+    const controller = new AbortController();
+    runAbort.current = controller;
+    setRunning(true);
+    const next = await runPython(code, controller.signal);
+    if (runAbort.current === controller) runAbort.current = null;
+    setRunning(false);
+    setResult(next);
+  }, [code, running]);
 
-    setQuestion("");
-    setLoading(true);
+  const codeRef = useRef(code);
+  useEffect(() => {
+    codeRef.current = code;
+  }, [code]);
 
-    setMessages((current) => [
-      ...current,
-      {
-        role: "user",
-        content: prompt,
-      },
-    ]);
+  // Stable, so finished chat messages don't re-render while you type.
+  const placeInEditor = useCallback(
+    (snippet: string) => {
+      const previous = codeRef.current;
+      setCode(snippet);
+      show("Code placed in the editor", { label: "Undo", run: () => setCode(previous) });
+    },
+    [show],
+  );
 
-    try {
-      // `/api/ai-tutor` doesn't exist (only /chat and /conversations
-      // do), so every question 404'd. The Quantum Tutor endpoint takes
-      // a question plus the learner's code.
-      const response = await fetch("/api/quantum-tutor", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          question: prompt,
-          code,
-        }),
-      });
-
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error(
-          data?.error || "Unable to contact the AI assistant."
-        );
-      }
-
-      const answer =
-        data?.answer ||
-        data?.response ||
-        data?.message ||
-        "The AI assistant returned an empty response.";
-
-      setMessages((current) => [
-        ...current,
-        {
-          role: "assistant",
-          content: answer,
-        },
-      ]);
-
-      setOutput(answer);
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Something went wrong while contacting the AI assistant.";
-
-      setMessages((current) => [
-        ...current,
-        {
-          role: "assistant",
-          content: `Unable to get an AI response.\n\n${message}`,
-        },
-      ]);
-
-      setOutput(message);
-    } finally {
-      setLoading(false);
-    }
+  function resetCode() {
+    const previous = code;
+    setCode(defaultCode);
+    setResult(null);
+    show("Editor reset", { label: "Undo", run: () => setCode(previous) });
   }
 
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(code);
-      setCopied(true);
-
-      window.setTimeout(() => {
-        setCopied(false);
-      }, 1500);
+      show("Code copied");
     } catch {
-      setOutput("Unable to copy code.");
+      show("Couldn't copy. Select the code and press Ctrl+C.");
     }
   }
 
-  function resetCode() {
-    setCode(defaultCode);
-    setOutput(
-      "Code reset. Ask the AI assistant about the circuit whenever you're ready."
-    );
+  const failedRun = result?.status === "error" ? result : null;
+  const chips = failedRun ? ["Why did my code fail?", ...suggestions.slice(0, 3)] : suggestions;
+
+  function sendChip(chip: string) {
+    if (chip === "Why did my code fail?" && failedRun) {
+      void askAssistant(`My code failed with this error:\n\n${failedRun.error.slice(0, 1500)}\n\nWhy, and how do I fix it?`);
+      return;
+    }
+    void askAssistant(chip);
   }
 
-  function runPreview() {
-    setOutput(
-      "Quantum circuit preview:\n\nq_0: ── H ──■──\n           │\nq_1: ────── X ──\n\nBell-state circuit detected.\n\nExecution backend will be connected in the coding execution feature."
-    );
-  }
+  /* -------------------------------------------------------------- render */
 
   return (
-    <div className="min-h-screen text-slate-100">
-      {/* Header */}
-      <header className="border-b border-slate-800 bg-[#07101d]">
-        <div className="mx-auto flex min-h-16 max-w-[1500px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center border border-blue-500/30 bg-blue-500/10 text-blue-400">
-              <Bot size={19} />
-            </div>
-
-            <div>
-              <h1 className="text-base font-bold text-white sm:text-lg">
-                AI Coding Assistant
-              </h1>
-
-              <p className="hidden text-xs text-slate-400 sm:block">
-                Debug, explain and improve quantum programs
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <a
-              href="/coding/challenges"
-              className="inline-flex items-center gap-2 border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-600 hover:text-white"
-            >
-              <Trophy size={14} />
-              <span className="hidden sm:inline">Challenges</span>
-            </a>
-
-            <a
-              href="/coding"
-              className="inline-flex items-center gap-2 border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-600 hover:text-white"
-            >
-              <Code2 size={14} />
-              <span className="hidden sm:inline">Playground</span>
-            </a>
-          </div>
-        </div>
-      </header>
-
-      {/* Workspace */}
-      <div className="mx-auto grid max-w-[1500px] gap-px bg-slate-800 lg:grid-cols-[minmax(0,1fr)_390px]">
-        {/* Code Workspace */}
-        <section className="min-w-0 bg-[#050b14]">
-          <div className="flex h-12 items-center justify-between border-b border-slate-800 bg-[#080f1a] px-4">
-            <div className="flex items-center gap-2">
-              <Code2 size={15} className="text-blue-400" />
-
-              <span className="text-xs font-semibold text-slate-300">
-                main.py
-              </span>
-
-              <span className="border border-slate-800 px-1.5 py-0.5 text-[8px] uppercase tracking-wider text-slate-400">
-                Python
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={copyCode}
-                className="inline-flex items-center gap-1.5 px-2 py-1.5 text-[10px] font-semibold text-slate-400 transition hover:text-slate-300"
-              >
-                {copied ? (
-                  <>
-                    <Check size={13} />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy size={13} />
-                    Copy
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={resetCode}
-                className="inline-flex items-center gap-1.5 px-2 py-1.5 text-[10px] font-semibold text-slate-400 transition hover:text-slate-300"
-              >
-                <RotateCcw size={13} />
-                Reset
-              </button>
-
-              <button
-                type="button"
-                onClick={runPreview}
-                className="inline-flex items-center gap-1.5 bg-blue-600 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white transition hover:bg-blue-500"
-              >
-                <Play size={12} fill="currentColor" />
-                Preview
-              </button>
-            </div>
-          </div>
-
-          <div className="flex min-h-[calc(100vh-8rem)] flex-col">
-            <div className="flex min-h-[500px] flex-1">
-              {/* Line Numbers */}
-              <div className="w-11 shrink-0 border-r border-slate-900 bg-[#050a11] py-4 text-right font-mono text-[11px] leading-6 text-slate-400">
-                {code.split("\n").map((_, index) => (
-                  <div key={index} className="pr-2">
-                    {index + 1}
-                  </div>
-                ))}
-              </div>
-
-              {/* Code */}
-              <textarea
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                spellCheck={false}
-                autoCapitalize="off"
-                autoCorrect="off"
-                className="min-h-[500px] flex-1 resize-none overflow-auto bg-transparent p-4 font-mono text-[13px] leading-6 text-slate-300 outline-none placeholder:text-slate-400"
-                placeholder="# Write your quantum Python code here..."
-                aria-label="Quantum code editor"
-              />
-            </div>
-
-            {/* Output */}
-            <div className="border-t border-slate-800">
-              <div className="flex h-10 items-center gap-2 border-b border-slate-800 bg-[#080f1a] px-4">
-                <Terminal size={13} className="text-blue-400" />
-
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Preview / Output
-                </span>
-              </div>
-
-              <pre className="min-h-[150px] whitespace-pre-wrap overflow-auto bg-[#03070d] p-4 font-mono text-[11px] leading-5 text-slate-400">
-                {output}
-              </pre>
-            </div>
-          </div>
-        </section>
-
-        {/* AI Panel */}
-        <aside className="flex min-h-[calc(100vh-4rem)] flex-col bg-[#080f1a]">
-          <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-800 px-4">
-            <div className="flex items-center gap-2">
-              <Sparkles size={15} className="text-blue-400" />
-
-              <span className="text-xs font-bold uppercase tracking-[0.12em] text-slate-300">
-                AI Assistant
-              </span>
-            </div>
-
-            <span className="flex items-center gap-1.5 text-[9px] uppercase tracking-wider text-emerald-500">
-              <span className="h-1.5 w-1.5 bg-emerald-500" />
-              Ready
+    <>
+      <div className="mx-auto flex w-full max-w-[1680px] min-h-0 flex-1 flex-col gap-3 p-3 sm:p-4 lg:flex-row">
+        {/* Code */}
+        <section className="flex min-h-[560px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-[#060a13] lg:min-h-0">
+          <div className="flex shrink-0 items-center gap-2 bg-[#0a0f1b] px-3 py-2">
+            <span className="flex items-center gap-2 rounded-lg bg-[#060a13] px-3 py-1.5 text-[13px] text-slate-200">
+              <span className="font-mono text-[10.5px] font-semibold text-sky-300">PY</span>
+              main.py
             </span>
-          </div>
-
-          {/* Suggestions */}
-          <div className="border-b border-slate-800 p-3">
-            <p className="mb-2 text-[9px] font-bold uppercase tracking-wider text-slate-400">
-              Quick Actions
-            </p>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              {suggestions.map((suggestion) => (
+            <span className="hidden text-[12px] text-slate-500 md:inline">The assistant reads this code with every question</span>
+            <div className="ml-auto flex items-center gap-1">
+              <IconButton label="Copy code" onClick={() => void copyCode()}>
+                <Copy size={15} />
+              </IconButton>
+              <IconButton label="Reset code" onClick={resetCode}>
+                <RotateCcw size={15} />
+              </IconButton>
+              {running ? (
                 <button
-                  key={suggestion}
                   type="button"
-                  onClick={() => askAssistant(suggestion)}
-                  disabled={loading}
-                  className="border border-slate-800 bg-[#050b14] px-2 py-2 text-left text-[10px] leading-4 text-slate-400 transition hover:border-blue-500/30 hover:bg-blue-500/5 hover:text-blue-300 disabled:cursor-not-allowed disabled:opacity-40"
+                  onClick={() => runAbort.current?.abort()}
+                  className="ml-1 inline-flex h-9 items-center gap-2 rounded-lg bg-white/[.1] px-4 text-[13px] font-semibold text-white transition hover:bg-white/[.16]"
                 >
-                  {suggestion}
+                  <Square size={12} fill="currentColor" />
+                  Stop
                 </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Chat */}
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            <div className="space-y-4">
-              {messages.map((message, index) => (
-                <div
-                  key={`${message.role}-${index}`}
-                  className={
-                    message.role === "user"
-                      ? "ml-6"
-                      : "mr-3"
-                  }
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void run()}
+                  className="ml-1 inline-flex h-9 items-center gap-2 rounded-lg bg-white/[.08] pl-3.5 pr-2.5 text-[13px] font-semibold text-white transition hover:bg-white/[.13]"
                 >
-                  <div className="mb-1.5 flex items-center gap-2">
-                    {message.role === "assistant" ? (
-                      <Bot size={12} className="text-blue-400" />
-                    ) : (
-                      <MessageSquare
-                        size={12}
-                        className="text-slate-400"
-                      />
-                    )}
-
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                      {message.role === "assistant" ? "Quantum AI" : "You"}
-                    </span>
-                  </div>
-
-                  <div
-                    className={`border p-3 text-xs leading-6 ${
-                      message.role === "assistant"
-                        ? "border-slate-800 bg-[#050b14] text-slate-400"
-                        : "border-blue-500/20 bg-blue-500/5 text-slate-300"
-                    }`}
-                  >
-                    {message.content}
-                    {message.role === "assistant" && <ReportAiReply content={message.content} page="Coding assistant" />}
-                  </div>
-                </div>
-              ))}
-
-              {loading && (
-                <div className="mr-3">
-                  <div className="mb-1.5 flex items-center gap-2">
-                    <Bot size={12} className="text-blue-400" />
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                      Quantum AI
-                    </span>
-                  </div>
-
-                  <div className="border border-slate-800 bg-[#050b14] p-3">
-                    <div className="flex items-center gap-2 text-xs text-slate-400">
-                      <Loader2
-                        size={14}
-                        className="animate-spin text-blue-400"
-                      />
-                      Analyzing your code...
-                    </div>
-                  </div>
-                </div>
+                  <Play size={13} fill="currentColor" />
+                  Run
+                  <span className="hidden rounded bg-black/25 px-1.5 py-0.5 font-mono sm:inline text-[10.5px] text-white/75">{mod}↵</span>
+                </button>
               )}
             </div>
           </div>
 
-          {/* Input */}
-          <div className="border-t border-slate-800 bg-[#07101d] p-3">
-            <div className="border border-slate-800 bg-[#03070d]">
+          <div className="relative flex min-h-[300px] flex-1 flex-col">
+            <CodeEditor value={code} onChange={setCode} onRun={() => void run()} label="Code for the assistant" />
+          </div>
+
+          <OutputConsole
+            running={running}
+            result={result}
+            onClear={() => setResult(null)}
+            className="h-[200px] shrink-0"
+            empty="Run the code to see what it prints. If it fails, the assistant can explain why."
+            extra={
+              failedRun ? (
+                <button
+                  type="button"
+                  onClick={() => sendChip("Why did my code fail?")}
+                  disabled={loading}
+                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-400/[.12] px-3 py-1.5 text-[12.5px] font-medium text-indigo-200 transition hover:bg-indigo-400/20 disabled:opacity-50"
+                >
+                  <Sparkles size={13} />
+                  Explain this error
+                </button>
+              ) : null
+            }
+          />
+        </section>
+
+        {/* Chat */}
+        <section
+          aria-label="Assistant"
+          className="flex min-h-[560px] shrink-0 flex-col overflow-hidden rounded-2xl bg-[#0a0f1b] lg:min-h-0 lg:w-[460px]"
+        >
+          <div className="flex shrink-0 items-center gap-3 px-5 py-4">
+            <span className="qc-brand flex h-9 w-9 items-center justify-center rounded-xl text-white">
+              <Sparkles size={16} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[14px] font-semibold text-white">Coding assistant</p>
+              <p className="text-[12px] text-slate-500">Explains, debugs and improves quantum code</p>
+            </div>
+          </div>
+
+          <div ref={chatRef} className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+            {messages.length === 0 && !loading ? (
+              <div className="pt-6">
+                <p className="text-[15px] font-medium leading-7 text-slate-200">What would you like to know?</p>
+                <p className="mt-1 text-[13.5px] leading-6 text-slate-400">
+                  Ask about the code on the left: what a line does, why it fails, or how to take it further. Each question
+                  is answered with your current code.
+                </p>
+                <div className="mt-5 space-y-1.5">
+                  {chips.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => sendChip(chip)}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl bg-white/[.04] px-4 py-3 text-left text-[13.5px] text-slate-200 transition hover:bg-white/[.08]"
+                    >
+                      {chip}
+                      <CornerDownLeft size={13} className="shrink-0 text-slate-500" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-5 pt-1">
+                {messages.map((message) => (
+                  <ChatMessage key={message.id} message={message} onUseCode={placeInEditor} />
+                ))}
+                {loading && (
+                  <div className="flex items-center gap-2.5 text-[13px] text-slate-400">
+                    <span className="flex gap-1" aria-hidden="true">
+                      {[0, 1, 2].map((dot) => (
+                        <span
+                          key={dot}
+                          className="h-1.5 w-1.5 animate-bounce rounded-full bg-indigo-300"
+                          style={{ animationDelay: `${dot * 120}ms` }}
+                        />
+                      ))}
+                    </span>
+                    Reading your code…
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {messages.length > 0 && !loading && (
+            <div className="flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-2">
+              {chips.slice(0, 4).map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => sendChip(chip)}
+                  className="shrink-0 rounded-full bg-white/[.05] px-3 py-1.5 text-[12px] text-slate-300 transition hover:bg-white/[.1]"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <form
+            className="shrink-0 p-3 pt-1"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void askAssistant(question);
+            }}
+          >
+            <div className="rounded-2xl bg-[#060a13] p-2 transition focus-within:bg-[#070c17]">
               <textarea
+                ref={inputRef}
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
                 onKeyDown={(event) => {
-                  if (
-                    event.key === "Enter" &&
-                    !event.shiftKey
-                  ) {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
-                    askAssistant();
+                    void askAssistant(question);
                   }
                 }}
-                disabled={loading}
-                rows={3}
-                placeholder="Ask about your code..."
-                className="w-full resize-none bg-transparent p-3 text-xs leading-5 text-slate-300 outline-none placeholder:text-slate-400 disabled:opacity-50"
+                rows={Math.min(6, Math.max(2, question.split("\n").length))}
+                maxLength={4000}
+                placeholder="Ask about your code…"
+                aria-label="Question for the assistant"
+                className="block w-full resize-none bg-transparent px-2 py-1.5 text-[14px] leading-6 text-slate-100 outline-none placeholder:text-slate-500"
               />
-
-              <div className="flex items-center justify-between border-t border-slate-900 px-3 py-2">
-                <span className="text-[9px] text-slate-400">
-                  Enter to send · Shift + Enter for new line
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="text-[11.5px] text-slate-500">
+                  <Kbd>Enter</Kbd> to send · <Kbd>Shift Enter</Kbd> new line
                 </span>
-
-                <button
-                  type="button"
-                  onClick={() => askAssistant()}
-                  disabled={!question.trim() || loading}
-                  className="flex h-7 w-7 items-center justify-center bg-blue-600 text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-30"
-                  aria-label="Send question"
-                >
-                  {loading ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : (
-                    <Send size={13} />
-                  )}
-                </button>
+                {loading ? (
+                  <button
+                    type="button"
+                    onClick={() => askAbort.current?.abort()}
+                    aria-label="Stop"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[.1] text-white transition hover:bg-white/[.16]"
+                  >
+                    <Square size={11} fill="currentColor" />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!question.trim()}
+                    aria-label="Send question"
+                    className="qc-run flex h-8 w-8 items-center justify-center rounded-lg text-white disabled:opacity-30"
+                  >
+                    <ArrowUp size={15} strokeWidth={2.5} />
+                  </button>
+                )}
               </div>
             </div>
-          </div>
+          </form>
+        </section>
+      </div>
 
-          {/* Navigation */}
-          <div className="border-t border-slate-800 px-4 py-3">
-            <div className="flex items-center justify-between">
-              <a
-                href="/coding/tutorials"
-                className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-slate-400 transition hover:text-slate-300"
-              >
-                Tutorials
-                <ChevronRight size={12} />
-              </a>
+      <Toast toast={toast} onDismiss={dismiss} />
+    </>
+  );
+}
 
-              <a
-                href="/coding/challenges"
-                className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-slate-400 transition hover:text-slate-300"
-              >
-                Challenges
-                <ChevronRight size={12} />
-              </a>
-            </div>
-          </div>
-        </aside>
+/* ------------------------------------------------------------- messages */
+
+const ChatMessage = memo(function ChatMessage({
+  message,
+  onUseCode,
+}: {
+  message: Message;
+  onUseCode: (code: string) => void;
+}) {
+  if (message.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <p className="max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-indigo-500/[.16] px-4 py-2.5 text-[13.5px] leading-6 text-slate-100">
+          {message.content}
+        </p>
+      </div>
+    );
+  }
+
+  if (message.signedOut) return <SignInNotice what="ask the assistant" />;
+
+  if (message.failed) {
+    return <p className="rounded-xl bg-red-500/[.08] px-4 py-3 text-[13px] leading-6 text-red-200">{message.content}</p>;
+  }
+
+  return (
+    <div className="qc-toast">
+      <Answer content={message.content} onUseCode={onUseCode} />
+      <div className="text-slate-500">
+        <ReportAiReply content={message.content} page="Coding assistant" />
       </div>
     </div>
+  );
+});
+
+function Answer({ content, onUseCode }: { content: string; onUseCode: (code: string) => void }) {
+  const components: Components = {
+    pre: ({ children }) => <>{children}</>,
+    code: ({ className, children }) => {
+      const text = String(children ?? "").replace(/\n$/, "");
+      const block = /language-/.test(className ?? "") || text.includes("\n");
+      if (!block) {
+        return <code className="rounded bg-white/[.08] px-1.5 py-0.5 font-mono text-[0.88em] text-indigo-100">{children}</code>;
+      }
+      const python = !className || /language-(python|py)\b/.test(className);
+      return <AnswerCode code={text} python={python} onUseCode={onUseCode} />;
+    },
+  };
+
+  return (
+    <div className="ql-prose text-[14px] leading-7 text-slate-200 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2">
+      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]} components={components}>
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
+}
+
+function AnswerCode({ code, python, onUseCode }: { code: string; python: boolean; onUseCode: (code: string) => void }) {
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <div className="my-3 overflow-hidden rounded-xl bg-[#060a13]">
+      <div className="flex items-center gap-1 bg-white/[.03] px-2 py-1">
+        <span className="px-2 font-mono text-[10.5px] text-slate-500">{python ? "python" : "code"}</span>
+        <span className="ml-auto" />
+        <SmallAction
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(code);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1400);
+            } catch {
+              setCopied(false);
+            }
+          }}
+        >
+          {copied ? <Check size={12} className="text-emerald-300" /> : <Copy size={12} />}
+          {copied ? "Copied" : "Copy"}
+        </SmallAction>
+        {python && (
+          <SmallAction onClick={() => onUseCode(code)}>
+            <CornerDownLeft size={12} />
+            Use in editor
+          </SmallAction>
+        )}
+      </div>
+      {python ? (
+        <CodeView code={code} className="px-4 py-3" />
+      ) : (
+        <pre className="overflow-auto px-4 py-3 font-mono text-[12.5px] leading-6 text-slate-200">{code}</pre>
+      )}
+    </div>
+  );
+}
+
+function SmallAction({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11.5px] font-medium text-slate-400 transition hover:bg-white/[.07] hover:text-white"
+    >
+      {children}
+    </button>
   );
 }
