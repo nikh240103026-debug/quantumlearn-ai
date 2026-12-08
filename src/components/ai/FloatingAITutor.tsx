@@ -14,7 +14,13 @@ export default function FloatingAITutor() {
   // The dedicated AI Tutor page already provides the full tutor interface.
   // Avoid showing the launcher there.
   // On the watch page it would cover the notes.
-  if (pathname === "/ai-tutor" || /^\/videos\/[^/]+\/[^/]+/.test(pathname ?? "")) {
+  // The coding workspaces have their own assistant, and the launcher
+  // would cover the editor's status bar and the assistant's Send button.
+  if (
+    pathname === "/ai-tutor" ||
+    /^\/videos\/[^/]+\/[^/]+/.test(pathname ?? "") ||
+    /^\/coding(\/(tutorials|challenges|assistant)(\/.*)?)?$/.test(pathname ?? "")
+  ) {
     return null;
   }
 
