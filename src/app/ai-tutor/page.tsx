@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import PersistentAITutor from "@/components/ai/PersistentAITutor";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { signInPath } from "@/lib/return-to";
 
 export const metadata: Metadata = { title: "AI Tutor", robots: { index: false } };
 
@@ -34,7 +35,7 @@ export default async function AITutorPage({
 }: AITutorPageProps) {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(signInPath("/ai-tutor"));
 
   const params = await searchParams;
 
