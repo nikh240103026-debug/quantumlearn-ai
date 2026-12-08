@@ -6,6 +6,7 @@ import Link from "next/link";
 import { card, input, primary, Problem } from "@/components/ui/Plain";
 import { emailDomain } from "@/lib/sso";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { AFTER_SIGN_IN, readReturnPath } from "@/lib/return-to";
 
 export function SsoForm() {
   const [email, setEmail] = useState("");
@@ -23,7 +24,11 @@ export function SsoForm() {
         setProblem("");
         const { data, error } = await createSupabaseBrowserClient().auth.signInWithSSO({
           domain,
-          options: { redirectTo: `${window.location.origin}/auth/callback?flow=sso&next=/dashboard` },
+          options: {
+            redirectTo: `${window.location.origin}/auth/callback?flow=sso&next=${encodeURIComponent(
+              readReturnPath() ?? AFTER_SIGN_IN,
+            )}`,
+          },
         });
         if (error || !data?.url) {
           setBusy(false);
