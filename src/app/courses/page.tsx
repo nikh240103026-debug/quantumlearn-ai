@@ -6,6 +6,7 @@ import { ArrowRight } from "lucide-react";
 import { EnrollButton } from "@/components/learning/EnrollButton";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { signInPath } from "@/lib/return-to";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export default async function CoursesPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) redirect("/login");
+  if (!user) redirect(signInPath("/courses"));
 
   const admin = createSupabaseAdminClient();
   const [courses, lessons, progress, enrollments, ratings, forSale] = await Promise.all([
