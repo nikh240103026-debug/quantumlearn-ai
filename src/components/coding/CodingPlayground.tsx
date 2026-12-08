@@ -1,498 +1,537 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Play,
-  Square,
-  Copy,
-  RotateCcw,
-  BookOpen,
-  Trophy,
+  AArrowDown,
+  AArrowUp,
   Bot,
-  Save,
-  Terminal,
-  Clock,
-  CheckCircle2,
-  XCircle,
+  Copy,
+  Download,
+  Keyboard,
   Loader2,
+  Play,
+  RotateCcw,
+  Save,
+  Sparkles,
+  Square,
 } from "lucide-react";
-import { StartingNotice } from "@/components/ui/StartingNotice";
-import CodeEditor from "./CodeEditor";
-import CodeExamples, { type CodeExample } from "./CodeExamples";
-import { saveCode, addCodeHistory } from "@/lib/coding-storage";
+import CodeEditor, { type CursorPosition } from "./CodeEditor";
+import CodeExamples, { codeExamples, DEFAULT_EXAMPLE, type CodeExample } from "./CodeExamples";
+import { OutputConsole } from "./OutputConsole";
+import {
+  CodingShell,
+  Dialog,
+  IconButton,
+  Kbd,
+  Toast,
+  downloadPython,
+  useCodingAccount,
+  useModKey,
+  useToast,
+} from "./CodingShell";
+import {
+  addCodeHistory,
+  getDraft,
+  getSavedCode,
+  saveCode,
+  setAssistantHandoff,
+  setDraft,
+  updateSavedCode,
+} from "@/lib/coding-storage";
+import { runPython, type RunResult } from "@/lib/coding-run";
 
-const DEFAULT_CODE = `from qiskit import QuantumCircuit
+const DEFAULT_TITLE = "My Quantum Program";
+const PREFS_KEY = "quantumlearn_editor_prefs";
 
-# Create a quantum circuit with 2 qubits
-qc = QuantumCircuit(2)
+interface Prefs {
+  fontSize: number;
+  consoleHeight: number;
+}
 
-# Create a Bell state
-qc.h(0)
-qc.cx(0, 1)
-
-# Display the circuit
-print(qc)
-`;
-
-type ExecutionState = "idle" | "running" | "success" | "error";
+function readPrefs(): Prefs {
+  try {
+    const value = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
+    return {
+      fontSize: Math.min(18, Math.max(11, Number(value.fontSize) || 13)),
+      consoleHeight: Math.min(600, Math.max(120, Number(value.consoleHeight) || 230)),
+    };
+  } catch {
+    return { fontSize: 13, consoleHeight: 230 };
+  }
+}
 
 export default function CodingPlayground() {
+  return (
+    <CodingShell fill>
+      <Workspace />
+    </CodingShell>
+  );
+}
+
+function Workspace() {
   const router = useRouter();
+  const account = useCodingAccount();
+  const mod = useModKey();
+  const { toast, show, dismiss } = useToast();
 
-  const [code, setCode] = useState(DEFAULT_CODE);
-  const [output, setOutput] = useState("");
-  const [error, setError] = useState("");
-  const [executionState, setExecutionState] =
-    useState<ExecutionState>("idle");
-  const [executionTime, setExecutionTime] = useState<number | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [programTitle, setProgramTitle] = useState("My Quantum Program");
-  const [showSaveDialog, setShowSaveDialog] = useState(false);
-  const [selectedExample, setSelectedExample] = useState("bell-state");
+  const [code, setCode] = useState(DEFAULT_EXAMPLE.code);
+  const [title, setTitle] = useState(DEFAULT_TITLE);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [selectedExample, setSelectedExample] = useState<string | null>(DEFAULT_EXAMPLE.id);
+  const [result, setResult] = useState<RunResult | null>(null);
+  const [running, setRunning] = useState(false);
+  const [cursor, setCursor] = useState<CursorPosition>({ line: 0, column: 0, selected: 0 });
+  const [prefs, setPrefs] = useState<Prefs>({ fontSize: 13, consoleHeight: 230 });
+  const [showSave, setShowSave] = useState(false);
+  const [showKeys, setShowKeys] = useState(false);
+  const [saveName, setSaveName] = useState(DEFAULT_TITLE);
+  const [restored, setRestored] = useState(false);
 
-  async function runCode() {
-    if (!code.trim()) {
-      setError("Write some Python code before running it.");
-      setOutput("");
-      setExecutionState("error");
-      return;
+  const abortRef = useRef<AbortController | null>(null);
+  const columnRef = useRef<HTMLDivElement>(null);
+
+  /* ---------------------------------------------------- restore + autosave */
+
+  useEffect(() => {
+    setPrefs(readPrefs());
+  }, []);
+
+  useEffect(() => {
+    if (account === "loading" || restored) return;
+    const draft = getDraft();
+    if (draft) {
+      setCode(draft.code);
+      setTitle(draft.title || DEFAULT_TITLE);
+      setSavedId(draft.savedId ?? null);
+      setSelectedExample(codeExamples.find((example) => example.code === draft.code)?.id ?? null);
     }
+    setRestored(true);
+  }, [account, restored]);
 
-    setExecutionState("running");
-    setOutput("");
-    setError("");
-    setExecutionTime(null);
+  useEffect(() => {
+    if (!restored) return;
+    const timer = window.setTimeout(() => setDraft(title, code, savedId), 400);
+    return () => window.clearTimeout(timer);
+  }, [code, title, savedId, restored]);
 
-    const startedAt = performance.now();
+  useEffect(() => () => abortRef.current?.abort(), []);
 
-    try {
-      const response = await fetch("/api/coding/execute", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          code,
-        }),
-      });
-
-      const data = await response.json();
-
-      const measuredTime =
-        typeof data.executionTime === "number"
-          ? data.executionTime
-          : Math.round(performance.now() - startedAt);
-
-      setExecutionTime(measuredTime);
-
-      if (!response.ok || !data.success) {
-        setExecutionState("error");
-        setOutput(data.output || "");
-        setError(data.error || "Execution failed.");
-
-        addCodeHistory(programTitle, code, "run", "Python");
-
-        return;
+  function updatePrefs(next: Partial<Prefs>) {
+    setPrefs((current) => {
+      const merged = { ...current, ...next };
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(merged));
+      } catch {
+        // Preferences are a convenience; ignore blocked storage.
       }
-
-      setExecutionState("success");
-      setOutput(data.output || "Program executed successfully.");
-      setError(data.error || "");
-
-      addCodeHistory(programTitle, code, "run", "Python");
-    } catch (requestError) {
-      console.error("Execution request failed:", requestError);
-
-      setExecutionState("error");
-      setError(
-        "Could not connect to the execution server. Please try again."
-      );
-      setExecutionTime(Math.round(performance.now() - startedAt));
-    }
+      return merged;
+    });
   }
 
-  function stopCode() {
-    setExecutionState("idle");
-    setError("Execution cannot be force-stopped yet from the browser.");
-  }
+  /* ------------------------------------------------------------------ run */
 
-  async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
+  const run = useCallback(async () => {
+    if (running) return;
 
-      window.setTimeout(() => {
-        setCopied(false);
-      }, 1500);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  function resetCode() {
-    setCode(DEFAULT_CODE);
-    setOutput("");
-    setError("");
-    setExecutionTime(null);
-    setExecutionState("idle");
-  }
-
-  function handleExampleSelect(example: CodeExample) {
-    setSelectedExample(example.id);
-    setCode(example.code);
-    setOutput("");
-    setError("");
-    setExecutionTime(null);
-    setExecutionState("idle");
-  }
-
-  function handleSave() {
-    if (!programTitle.trim()) {
+    if (!code.trim()) {
+      setResult({ status: "error", output: "", error: "Write some Python code before running it.", time: 0 });
       return;
     }
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setRunning(true);
+
+    const next = await runPython(code, controller.signal);
+
+    if (abortRef.current === controller) abortRef.current = null;
+    setRunning(false);
+    setResult(next);
+
+    if (next.status === "success" || next.status === "error") {
+      addCodeHistory(title, code, "run", "Python");
+    }
+  }, [code, running, title]);
+
+  function stop() {
+    abortRef.current?.abort();
+  }
+
+  // Ctrl/Cmd + Enter also works when the editor isn't focused.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !showSave) {
+        if ((event.target as HTMLElement)?.tagName === "TEXTAREA") return;
+        event.preventDefault();
+        void run();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [run, showSave]);
+
+  /* ----------------------------------------------------------------- save */
+
+  function requestSave() {
+    // Already saved once: update that program in place.
+    if (savedId && getSavedCode().some((item) => item.id === savedId)) {
+      updateSavedCode(savedId, title, code);
+      show("Saved to My code");
+      return;
+    }
+    setSaveName(title);
+    setShowSave(true);
+  }
+
+  function confirmSave() {
+    const name = saveName.trim();
+    if (!name) return;
+
     try {
-      saveCode(programTitle.trim(), code, "Python");
-      setShowSaveDialog(false);
+      const item = saveCode(name, code, "Python");
+      setSavedId(item.id);
+      setTitle(item.title);
+      setShowSave(false);
+      show("Saved to My code", { label: "Open", run: () => router.push("/coding/history") });
     } catch (error) {
       // e.g. browser storage full or blocked
-      window.alert(
-        error instanceof Error
-          ? error.message
-          : "Couldn't save the program.",
-      );
+      show(error instanceof Error ? error.message : "Couldn't save the program.");
     }
   }
 
-  const isRunning = executionState === "running";
+  /* -------------------------------------------------------------- actions */
+
+  function remember() {
+    const previous = { code, title, savedId, selectedExample };
+    return () => {
+      setCode(previous.code);
+      setTitle(previous.title);
+      setSavedId(previous.savedId);
+      setSelectedExample(previous.selectedExample);
+    };
+  }
+
+  function loadExample(example: CodeExample) {
+    if (example.code === code) return;
+    const undo = remember();
+    setCode(example.code);
+    setTitle(example.title);
+    setSavedId(null);
+    setSelectedExample(example.id);
+    setResult(null);
+    show(`Opened “${example.title}”`, { label: "Undo", run: undo });
+  }
+
+  function reset() {
+    const undo = remember();
+    setCode(DEFAULT_EXAMPLE.code);
+    setTitle(DEFAULT_TITLE);
+    setSavedId(null);
+    setSelectedExample(DEFAULT_EXAMPLE.id);
+    setResult(null);
+    show("Back to the starter code", { label: "Undo", run: undo });
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(code);
+      show("Code copied");
+    } catch {
+      show("Couldn't copy. Select the code and press Ctrl+C.");
+    }
+  }
+
+  function askAssistant(question?: string) {
+    setAssistantHandoff({ code, question });
+    router.push("/coding/assistant");
+  }
+
+  /* ------------------------------------------------------- console resize */
+
+  function startResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const startY = event.clientY;
+    const startHeight = prefs.consoleHeight;
+    const max = Math.max(160, (columnRef.current?.clientHeight ?? 700) - 160);
+    let latest = startHeight;
+    event.currentTarget.setPointerCapture(event.pointerId);
+
+    function move(moveEvent: PointerEvent) {
+      latest = Math.min(max, Math.max(96, startHeight + startY - moveEvent.clientY));
+      setPrefs((current) => ({ ...current, consoleHeight: latest }));
+    }
+    function up() {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      updatePrefs({ consoleHeight: latest });
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
+  /* --------------------------------------------------------------- render */
 
   return (
-    <main className="min-h-[calc(100vh-4rem)] bg-slate-950 text-white">
-      {/* Header */}
-      <div className="border-b border-slate-800 bg-slate-950">
-        <div className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <div className="mb-1 flex items-center gap-2 text-sm font-medium text-blue-400">
-                <Terminal size={16} />
-                Quantum Coding Lab
-              </div>
+    <>
+      <div className="mx-auto flex w-full max-w-[1680px] min-h-0 flex-1 flex-col gap-3 p-3 sm:p-4 lg:flex-row">
+        {/* Examples */}
+        <aside className="hidden w-[232px] shrink-0 flex-col overflow-hidden rounded-2xl bg-[#0a0f1b] lg:flex">
+          <div className="px-4 pb-2 pt-4">
+            <p className="text-[13px] font-semibold text-white">Examples</p>
+            <p className="mt-0.5 text-[12px] text-slate-500">Open one, then change it.</p>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3 pt-2">
+            <CodeExamples selectedExample={selectedExample} onSelect={loadExample} />
+          </div>
+          <button
+            type="button"
+            onClick={() => askAssistant()}
+            className="m-2 flex items-center gap-3 rounded-xl bg-white/[.04] p-3 text-left transition hover:bg-white/[.07]"
+          >
+            <span className="qc-brand flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white">
+              <Sparkles size={15} />
+            </span>
+            <span>
+              <span className="block text-[13px] font-medium text-white">Stuck?</span>
+              <span className="block text-[11.5px] text-slate-400">Open this code in the assistant</span>
+            </span>
+          </button>
+        </aside>
 
-              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                Quantum Programming Playground
-              </h1>
-
-              <p className="mt-1 text-sm text-slate-400">
-                Write, execute and test Python quantum programs.
-              </p>
+        {/* Editor + console */}
+        <div ref={columnRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-[#060a13]">
+          {/* Toolbar */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2 bg-[#0a0f1b] px-2 py-2 sm:px-3">
+            <div className="flex min-w-0 items-center gap-2 rounded-lg bg-[#060a13] py-1.5 pl-3 pr-2">
+              <span className="font-mono text-[10.5px] font-semibold text-sky-300">PY</span>
+              <input
+                aria-label="Program name"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                maxLength={80}
+                size={Math.min(28, Math.max(10, title.length + 1))}
+                className="min-w-0 bg-transparent text-[13px] text-slate-200 outline-none"
+              />
+              <span
+                title={savedId ? "Saved to My code" : "Autosaved in this browser"}
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${savedId ? "bg-emerald-400" : "bg-slate-600"}`}
+              />
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => router.push("/coding/tutorials")}
-                className="inline-flex items-center gap-2 border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-300 transition hover:border-slate-600 hover:bg-slate-800 hover:text-white"
+            <div className="ml-auto flex items-center gap-0.5">
+              <IconButton
+                label="Smaller text"
+                onClick={() => updatePrefs({ fontSize: Math.max(11, prefs.fontSize - 1) })}
+                disabled={prefs.fontSize <= 11}
               >
-                <BookOpen size={16} />
-                Tutorials
-              </button>
-
-              <button
-                type="button"
-                onClick={() => router.push("/coding/challenges")}
-                className="inline-flex items-center gap-2 border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-300 transition hover:border-slate-600 hover:bg-slate-800 hover:text-white"
+                <AArrowDown size={16} />
+              </IconButton>
+              <IconButton
+                label="Larger text"
+                onClick={() => updatePrefs({ fontSize: Math.min(18, prefs.fontSize + 1) })}
+                disabled={prefs.fontSize >= 18}
               >
-                <Trophy size={16} />
-                Challenges
-              </button>
-
-              <button
-                type="button"
-                onClick={() => router.push("/coding/assistant")}
-                className="inline-flex items-center gap-2 border border-blue-800 bg-blue-950/40 px-3 py-2 text-sm font-semibold text-blue-300 transition hover:bg-blue-900/50 hover:text-blue-200"
-              >
+                <AArrowUp size={16} />
+              </IconButton>
+              <IconButton label="Keyboard shortcuts" onClick={() => setShowKeys(true)}>
+                <Keyboard size={15} />
+              </IconButton>
+              <span className="w-2" aria-hidden="true" />
+              <IconButton label="Copy code" onClick={() => void copy()}>
+                <Copy size={15} />
+              </IconButton>
+              <IconButton label="Download as .py" onClick={() => downloadPython(title, code)}>
+                <Download size={15} />
+              </IconButton>
+              <IconButton label="Reset to starter code" onClick={reset}>
+                <RotateCcw size={15} />
+              </IconButton>
+              <IconButton label="Ask the assistant" onClick={() => askAssistant()}>
                 <Bot size={16} />
-                AI Assistant
-              </button>
+              </IconButton>
             </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={requestSave}
+                className="inline-flex h-9 items-center gap-2 rounded-lg bg-white/[.07] px-3 text-[13px] font-medium text-slate-200 transition hover:bg-white/[.12]"
+              >
+                <Save size={15} />
+                Save
+              </button>
+
+              {running ? (
+                <button
+                  type="button"
+                  onClick={stop}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-white/[.1] px-4 text-[13px] font-semibold text-white transition hover:bg-white/[.16]"
+                >
+                  <Square size={12} fill="currentColor" />
+                  Stop
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void run()}
+                  className="qc-run inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg pl-3.5 pr-2.5 text-[13px] font-semibold text-white shadow-[0_8px_24px_-10px_rgba(124,58,237,.8)]"
+                >
+                  <Play size={13} fill="currentColor" />
+                  Run
+                  <span className="hidden rounded bg-black/20 px-1.5 py-0.5 font-mono sm:inline text-[10.5px] font-medium text-white/85">
+                    {mod}↵
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Examples on small screens */}
+          <div className="shrink-0 bg-[#0a0f1b] lg:hidden">
+            <CodeExamples selectedExample={selectedExample} onSelect={loadExample} layout="chips" />
+          </div>
+
+          <div className="relative flex min-h-[380px] flex-1 flex-col lg:min-h-0">
+            <CodeEditor
+              value={code}
+              onChange={setCode}
+              onRun={() => void run()}
+              onSave={requestSave}
+              onCursorChange={setCursor}
+              fontSize={prefs.fontSize}
+              label="Python code editor"
+            />
+          </div>
+
+          {/* Drag to resize the console (desktop) */}
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize output"
+            onPointerDown={startResize}
+            onDoubleClick={() => updatePrefs({ consoleHeight: 230 })}
+            className="group hidden h-2.5 shrink-0 cursor-row-resize items-center justify-center bg-[#0a0f1b] lg:flex"
+          >
+            <span className="h-1 w-10 rounded-full bg-white/10 transition group-hover:bg-indigo-300/60" />
+          </div>
+
+          <OutputConsole
+            running={running}
+            result={result}
+            onClear={() => setResult(null)}
+            className="h-[260px] shrink-0 lg:h-[var(--console-h)]"
+            style={{ "--console-h": `${prefs.consoleHeight}px` } as CSSProperties}
+            empty={
+              <span>
+                Press <Kbd>{mod}</Kbd> <Kbd>Enter</Kbd> to run. Output from <code className="text-slate-400">print()</code>{" "}
+                shows up here.
+              </span>
+            }
+            extra={
+              result?.status === "error" ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    askAssistant(
+                      `My program failed with this error:\n\n${result.error.slice(0, 1500)}\n\nWhy did it fail, and how do I fix it?`,
+                    )
+                  }
+                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-400/[.12] px-3 py-1.5 text-[12.5px] font-medium text-indigo-200 transition hover:bg-indigo-400/20"
+                >
+                  <Sparkles size={13} />
+                  Ask the assistant why
+                </button>
+              ) : null
+            }
+          />
+
+          {/* Status bar */}
+          <div className="flex h-7 shrink-0 items-center gap-4 bg-[#0a0f1b] px-4 text-[11px] text-slate-500">
+            <span>
+              Ln {cursor.line + 1}, Col {cursor.column + 1}
+              {cursor.selected > 0 && ` · ${cursor.selected} selected`}
+            </span>
+            <span className="hidden sm:inline">Python 3 · Qiskit</span>
+            <span className="hidden sm:inline">Spaces: 4</span>
+            <span className="ml-auto flex items-center gap-1.5">
+              {running && <Loader2 size={11} className="animate-spin text-indigo-300" />}
+              {savedId ? "Saved to My code · autosaving" : "Autosaved in this browser"}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* IDE */}
-      <div className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6 lg:px-8">
-        <div className="grid min-h-[720px] grid-cols-1 overflow-hidden border border-slate-800 bg-slate-900 lg:grid-cols-[220px_minmax(0,1fr)]">
-          {/* Sidebar */}
-          <aside className="border-b border-slate-800 bg-slate-950 lg:border-b-0 lg:border-r">
-            <div className="border-b border-slate-800 px-4 py-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Explorer
-              </span>
-            </div>
-
-            <div className="p-3">
-              <button
-                type="button"
-                onClick={() => setCode(DEFAULT_CODE)}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
-              >
-                <span className="text-blue-400">PY</span>
-                main.py
-              </button>
-
-              <div className="mt-4 border-t border-slate-800 pt-4">
-                <div className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Environment
-                </div>
-
-                <div className="space-y-2 px-3 text-xs text-slate-400">
-                  <div className="flex justify-between">
-                    <span>Language</span>
-                    <span className="text-slate-300">Python</span>
-                  </div>
-
-                  <div className="flex justify-between">
-                    <span>Quantum SDK</span>
-                    <span className="text-slate-300">Qiskit</span>
-                  </div>
-
-                  <div className="flex justify-between">
-                    <span>Runtime</span>
-                    <span className="text-slate-300">Local</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </aside>
-
-          {/* Main IDE */}
-          <section className="flex min-w-0 flex-col">
-            {/* Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-3 py-2">
-              <div className="flex items-center gap-1">
-                <div className="flex items-center gap-2 border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-300">
-                  <span className="text-blue-400">PY</span>
-                  main.py
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={runCode}
-                  disabled={isRunning}
-                  className="inline-flex items-center gap-2 bg-blue-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {isRunning ? (
-                    <>
-                      <Loader2 size={16} className="animate-spin" />
-                      Running...
-                    </>
-                  ) : (
-                    <>
-                      <Play size={16} fill="currentColor" />
-                      Run
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={stopCode}
-                  disabled={!isRunning}
-                  className="inline-flex items-center gap-2 border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-semibold text-slate-400 transition hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Square size={14} fill="currentColor" />
-                  Stop
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowSaveDialog(true)}
-                  className="inline-flex items-center gap-2 border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-semibold text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                >
-                  <Save size={16} />
-                  Save
-                </button>
-
-                <button
-                  type="button"
-                  onClick={copyCode}
-                  className="border border-slate-700 bg-slate-950 p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                  aria-label="Copy code"
-                >
-                  <Copy size={16} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={resetCode}
-                  className="border border-slate-700 bg-slate-950 p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                  aria-label="Reset code"
-                >
-                  <RotateCcw size={16} />
-                </button>
-              </div>
-            </div>
-
-            {copied && (
-              <div className="border-b border-emerald-900 bg-emerald-950/30 px-4 py-2 text-xs font-medium text-emerald-400">
-                Code copied to clipboard.
-              </div>
-            )}
-
-            {/* Example Selector */}
-            <div className="border-b border-slate-800 bg-slate-950 px-3 py-2">
-              <div className="flex items-center gap-2 overflow-x-auto">
-                <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Examples
-                </span>
-
-                <CodeExamples
-                  selectedExample={selectedExample}
-                  onSelect={handleExampleSelect}
-                />
-              </div>
-            </div>
-
-            {/* Editor */}
-            <div className="min-h-[400px] flex-1 bg-[#0b1120]">
-              <CodeEditor value={code} onChange={setCode} />
-            </div>
-
-            {/* Output */}
-            <div className="border-t border-slate-800 bg-slate-950">
-              <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2">
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                    <Terminal size={15} />
-                    Output
-                  </div>
-
-                  {executionState === "success" && (
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
-                      <CheckCircle2 size={13} />
-                      Completed
-                    </span>
-                  )}
-
-                  {executionState === "error" && (
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-red-400">
-                      <XCircle size={13} />
-                      Failed
-                    </span>
-                  )}
-
-                  {executionState === "running" && (
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-400">
-                      <Loader2 size={13} className="animate-spin" />
-                      Executing
-                    </span>
-                  )}
-                </div>
-
-                {executionTime !== null && (
-                  <div className="flex items-center gap-1 text-xs text-slate-400">
-                    <Clock size={13} />
-                    {executionTime} ms
-                  </div>
-                )}
-              </div>
-
-              <StartingNotice running={isRunning} />
-              <div className="max-h-[320px] min-h-[180px] overflow-auto p-4 font-mono text-sm">
-                {isRunning ? (
-                  <div className="flex items-center gap-2 text-blue-400">
-                    <Loader2 size={16} className="animate-spin" />
-                    Running your quantum program...
-                  </div>
-                ) : error ? (
-                  <div>
-                    <div className="mb-2 text-xs font-bold uppercase tracking-wider text-red-500">
-                      Error
-                    </div>
-
-                    <pre className="whitespace-pre-wrap text-red-300">
-                      {error}
-                    </pre>
-
-                    {output && (
-                      <>
-                        <div className="mb-2 mt-5 text-xs font-bold uppercase tracking-wider text-slate-400">
-                          Standard Output
-                        </div>
-
-                        <pre className="whitespace-pre-wrap text-slate-300">
-                          {output}
-                        </pre>
-                      </>
-                    )}
-                  </div>
-                ) : output ? (
-                  <pre className="whitespace-pre-wrap text-slate-200">
-                    {output}
-                  </pre>
-                ) : (
-                  <div className="text-slate-400">
-                    Run your program to see the execution output here.
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-        </div>
-      </div>
-
-      {/* Save Dialog */}
-      {showSaveDialog && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-md border border-slate-700 bg-slate-900 p-6 shadow-2xl">
-            <h2 className="text-lg font-bold text-white">
-              Save Quantum Program
-            </h2>
-
-            <p className="mt-1 text-sm text-slate-400">
-              Save this program to your local Code History.
-            </p>
-
-            <label className="mt-5 block text-xs font-bold uppercase tracking-wider text-slate-400">
-              Program Name
+      {showSave && (
+        <Dialog
+          title="Save program"
+          description="It goes to My code, in this browser."
+          onClose={() => setShowSave(false)}
+        >
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              confirmSave();
+            }}
+          >
+            <label htmlFor="program-name" className="text-[12.5px] font-medium text-slate-400">
+              Name
             </label>
-
             <input
-              value={programTitle}
-              onChange={(event) => setProgramTitle(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  handleSave();
-                }
-              }}
-              autoFocus
-              className="mt-2 w-full border border-slate-700 bg-slate-950 px-3 py-3 text-sm text-white outline-none transition focus:border-blue-500"
-              placeholder="My Quantum Program"
+              id="program-name"
+              value={saveName}
+              onChange={(event) => setSaveName(event.target.value)}
+              maxLength={80}
+              placeholder={DEFAULT_TITLE}
+              className="mt-2 block w-full rounded-xl bg-white/[.07] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:bg-white/[.11]"
             />
-
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="mt-6 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setShowSaveDialog(false)}
-                className="border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-400 hover:bg-slate-800 hover:text-white"
+                onClick={() => setShowSave(false)}
+                className="rounded-lg px-4 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/[.07]"
               >
                 Cancel
               </button>
-
               <button
-                type="button"
-                onClick={handleSave}
-                className="bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500"
+                type="submit"
+                disabled={!saveName.trim()}
+                className="qc-run rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
               >
-                Save Program
+                Save program
               </button>
             </div>
-          </div>
-        </div>
+          </form>
+        </Dialog>
       )}
-    </main>
+
+      {showKeys && (
+        <Dialog title="Keyboard shortcuts" onClose={() => setShowKeys(false)}>
+          <dl className="space-y-1 text-sm">
+            {[
+              ["Run", [mod, "Enter"]],
+              ["Save", [mod, "S"]],
+              ["Comment / uncomment lines", [mod, "/"]],
+              ["Indent / outdent", ["Tab", "Shift Tab"]],
+              ["Undo / redo", [mod, "Z"]],
+              ["Leave the editor", ["Esc", "Tab"]],
+            ].map(([label, keys]) => (
+              <div key={label as string} className="flex items-center justify-between rounded-lg px-3 py-2 odd:bg-white/[.03]">
+                <dt className="text-slate-300">{label}</dt>
+                <dd className="flex gap-1">
+                  {(keys as string[]).map((key) => (
+                    <Kbd key={key}>{key}</Kbd>
+                  ))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-4 text-[12.5px] leading-5 text-slate-500">
+            Brackets close themselves, Enter keeps your indentation, and a line ending in a colon indents the next one.
+          </p>
+        </Dialog>
+      )}
+
+      <Toast toast={toast} onDismiss={dismiss} />
+    </>
   );
 }
