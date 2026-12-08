@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { signInPath } from "@/lib/return-to";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export default async function NotesPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) redirect("/login");
+  if (!user) redirect(signInPath("/notes"));
 
   const notes = await supabase
     .from("lesson_notes")
