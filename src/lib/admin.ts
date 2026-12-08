@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
+import { signInPath } from "@/lib/return-to";
 
 export type AdminUser = {
   id: string;
@@ -102,7 +103,7 @@ export async function requireAdmin(): Promise<AdminUser> {
   const admin = await getAdminUser();
 
   if (!admin) {
-    redirect("/login");
+    redirect(signInPath("/admin"));
   }
 
   return admin;
