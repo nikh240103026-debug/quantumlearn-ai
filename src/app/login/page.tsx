@@ -13,6 +13,7 @@ import {
 import { SSO_ENABLED } from "@/lib/sso";
 import { GoogleSignIn } from "@/components/auth/GoogleSignIn";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { afterSignInPath, takeNextFromUrl } from "@/lib/return-to";
 
 export default function LoginPage() {
   const supabase = createSupabaseBrowserClient();
@@ -26,6 +27,9 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    // Read ?next= before the messages below tidy the address bar.
+    takeNextFromUrl();
+
     const params = new URLSearchParams(window.location.search);
 
     if (params.get("signup") === "success") {
@@ -140,10 +144,15 @@ export default function LoginPage() {
     const { data: assurance } =
       await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
 
+    // Back to the page they were on when they chose to sign in.
+    const returnTo = takeNextFromUrl();
+
     window.location.href =
       assurance?.nextLevel === "aal2" && assurance.currentLevel !== "aal2"
-        ? "/two-factor"
-        : "/dashboard";
+        ? returnTo
+          ? `/two-factor?next=${encodeURIComponent(returnTo)}`
+          : "/two-factor"
+        : afterSignInPath(returnTo);
   }
 
   return (
