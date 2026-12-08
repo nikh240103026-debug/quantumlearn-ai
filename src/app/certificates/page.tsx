@@ -21,6 +21,7 @@ import {
 import type { CertificateProgram } from "@/lib/certificates/types";
 import { CertificateDocument } from "@/components/certificates/CertificateDocument";
 import { ClaimCertificateButton } from "@/components/certificates/ClaimCertificateButton";
+import { signInPath } from "@/lib/return-to";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function CertificatesPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) redirect("/login");
+  if (!user) redirect(signInPath("/certificates"));
 
   const overview = await getCertificateOverview(supabase, user);
   const open = overview.programs.filter((program) => !program.certificate);
