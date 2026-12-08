@@ -19,6 +19,7 @@ import {
 import { GoogleSignIn } from "@/components/auth/GoogleSignIn";
 import { ageProblem } from "@/lib/age";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { AFTER_SIGN_IN, takeNextFromUrl } from "@/lib/return-to";
 
 /*
  * IMPORTANT:
@@ -79,6 +80,8 @@ export default function SignupPage() {
 
   useEffect(() => {
     setMounted(true);
+    // Remember ?next= so "Log in instead" also comes back to that page.
+    takeNextFromUrl();
   }, []);
 
   async function handleSignup(event: FormEvent<HTMLFormElement>) {
@@ -184,7 +187,10 @@ export default function SignupPage() {
       email: trimmedEmail,
       password,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+        // The confirmation link comes back to the page they signed up from.
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+          takeNextFromUrl() ?? AFTER_SIGN_IN,
+        )}`,
         data: {
           full_name: trimmedName,
           age: numericAge,
