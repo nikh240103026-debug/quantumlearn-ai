@@ -42,7 +42,16 @@ function Choice({
   );
 }
 
-export function WelcomeForm({ askAge, initialLevel }: { askAge: boolean; initialLevel: string }) {
+export function WelcomeForm({
+  askAge,
+  initialLevel,
+  next = null,
+}: {
+  askAge: boolean;
+  initialLevel: string;
+  /** Where they were going before signing in. */
+  next?: string | null;
+}) {
   const router = useRouter();
   const [level, setLevel] = useState(initialLevel);
   const [goal, setGoal] = useState("");
@@ -86,7 +95,7 @@ export function WelcomeForm({ askAge, initialLevel }: { askAge: boolean; initial
   }
 
   async function skip() {
-    if (await send({ skip: true })) router.push("/dashboard");
+    if (await send({ skip: true })) router.push(next ?? "/dashboard");
   }
 
   if (done) {
@@ -106,10 +115,10 @@ export function WelcomeForm({ askAge, initialLevel }: { askAge: boolean; initial
               Begin <ArrowRight size={15} />
             </Link>
             <Link
-              href="/dashboard"
+              href={next ?? "/dashboard"}
               className="rounded-lg bg-white/[.06] px-5 py-3 text-sm text-white/70 transition hover:bg-white/[.12]"
             >
-              Go to dashboard
+              {next ? "Back to where you were" : "Go to dashboard"}
             </Link>
           </div>
         </div>
