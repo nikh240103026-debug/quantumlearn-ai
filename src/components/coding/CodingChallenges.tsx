@@ -1,28 +1,25 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import { StartingNotice } from "@/components/ui/StartingNotice";
-
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
-  ChevronRight,
-  CircleHelp,
-  Code2,
+  ChevronDown,
+  Lightbulb,
+  Loader2,
   Play,
   RotateCcw,
+  Sparkles,
+  Target,
   Trophy,
-  Zap,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { StartingNotice } from "@/components/ui/StartingNotice";
+import { setAssistantHandoff } from "@/lib/coding-storage";
+import CodeEditor from "./CodeEditor";
+import { CodingShell, Kbd, SignInNotice, useModKey } from "./CodingShell";
 
-type Difficulty =
-  | "Beginner"
-  | "Intermediate"
-  | "Advanced";
+type Difficulty = "Beginner" | "Intermediate" | "Advanced";
 
 interface Challenge {
   id: string;
@@ -32,7 +29,6 @@ interface Challenge {
   points: number;
   topic: string;
   starterCode: string;
-  solution: string;
   hint: string;
   expected: string;
 }
@@ -49,40 +45,38 @@ interface GradeResponse {
   executionTime?: number;
 }
 
+type Verdict =
+  | { kind: "idle" }
+  | { kind: "passed"; feedback: string; points: number; time: number }
+  | { kind: "failed"; feedback: string; error?: string; time: number }
+  | { kind: "problem"; message: string; signedOut?: boolean };
+
+// Grading and answers live in /api/coding/challenges/submit; the page
+// only needs the starter code and the brief.
 const challenges: Challenge[] = [
   {
     id: "create-qubit",
-    title: "Create a Qubit",
-    description:
-      "Create a quantum circuit containing exactly one qubit and print the circuit.",
+    title: "Create a qubit",
+    description: "Create a quantum circuit containing exactly one qubit and print the circuit.",
     difficulty: "Beginner",
     points: 10,
-    topic: "Quantum Circuit",
+    topic: "Quantum circuit",
     starterCode: `from qiskit import QuantumCircuit
 
 # Create a circuit with one qubit
 qc = QuantumCircuit(___)
 
 print(qc)`,
-    solution: `from qiskit import QuantumCircuit
-
-qc = QuantumCircuit(1)
-
-print(qc)`,
-    hint:
-      "QuantumCircuit(1) creates a circuit with one qubit.",
-    expected:
-      "Circuit created with exactly 1 qubit.",
+    hint: "QuantumCircuit(1) creates a circuit with one qubit.",
+    expected: "Circuit created with exactly 1 qubit.",
   },
-
   {
     id: "apply-x",
-    title: "Apply a Pauli-X Gate",
-    description:
-      "Create one qubit and apply an X gate to change its computational basis state.",
+    title: "Apply a Pauli-X gate",
+    description: "Create one qubit and apply an X gate to change its computational basis state.",
     difficulty: "Beginner",
     points: 15,
-    topic: "Quantum Gates",
+    topic: "Quantum gates",
     starterCode: `from qiskit import QuantumCircuit
 
 qc = QuantumCircuit(1)
@@ -91,24 +85,13 @@ qc = QuantumCircuit(1)
 qc.___(0)
 
 print(qc)`,
-    solution: `from qiskit import QuantumCircuit
-
-qc = QuantumCircuit(1)
-
-qc.x(0)
-
-print(qc)`,
-    hint:
-      "The Qiskit method for the Pauli-X gate is x().",
-    expected:
-      "Pauli-X gate applied to qubit 0.",
+    hint: "The Qiskit method for the Pauli-X gate is x().",
+    expected: "Pauli-X gate applied to qubit 0.",
   },
-
   {
     id: "superposition",
-    title: "Create Superposition",
-    description:
-      "Use a Hadamard gate to place qubit 0 into an equal superposition.",
+    title: "Create superposition",
+    description: "Use a Hadamard gate to place qubit 0 into an equal superposition.",
     difficulty: "Beginner",
     points: 20,
     topic: "Superposition",
@@ -120,24 +103,13 @@ qc = QuantumCircuit(1)
 qc.___(0)
 
 print(qc)`,
-    solution: `from qiskit import QuantumCircuit
-
-qc = QuantumCircuit(1)
-
-qc.h(0)
-
-print(qc)`,
-    hint:
-      "The Hadamard gate is represented by h() in Qiskit.",
-    expected:
-      "Hadamard gate applied to qubit 0.",
+    hint: "The Hadamard gate is represented by h() in Qiskit.",
+    expected: "Hadamard gate applied to qubit 0.",
   },
-
   {
     id: "bell-state",
-    title: "Build a Bell State",
-    description:
-      "Create two qubits, apply H to qubit 0, then entangle the qubits using CNOT.",
+    title: "Build a Bell state",
+    description: "Create two qubits, apply H to qubit 0, then entangle the qubits using CNOT.",
     difficulty: "Intermediate",
     points: 30,
     topic: "Entanglement",
@@ -152,25 +124,13 @@ qc.h(0)
 qc.___(0, 1)
 
 print(qc)`,
-    solution: `from qiskit import QuantumCircuit
-
-qc = QuantumCircuit(2)
-
-qc.h(0)
-qc.cx(0, 1)
-
-print(qc)`,
-    hint:
-      "CNOT is represented by cx(control, target).",
-    expected:
-      "Bell-state circuit created successfully.",
+    hint: "CNOT is represented by cx(control, target).",
+    expected: "Bell-state circuit created successfully.",
   },
-
   {
     id: "measurement",
-    title: "Measure a Qubit",
-    description:
-      "Create one qubit and one classical bit, apply H, and measure the qubit.",
+    title: "Measure a qubit",
+    description: "Create one qubit and one classical bit, apply H, and measure the qubit.",
     difficulty: "Intermediate",
     points: 35,
     topic: "Measurement",
@@ -184,1115 +144,526 @@ qc.h(0)
 qc.___(0, 0)
 
 print(qc)`,
-    solution: `from qiskit import QuantumCircuit
-
-qc = QuantumCircuit(1, 1)
-
-qc.h(0)
-qc.measure(0, 0)
-
-print(qc)`,
-    hint:
-      "Qiskit's measurement method is measure(qubit, classical_bit).",
-    expected:
-      "Measurement operation added successfully.",
+    hint: "Qiskit's measurement method is measure(qubit, classical_bit).",
+    expected: "Measurement operation added successfully.",
   },
 ];
 
-const difficultyStyle: Record<
-  Difficulty,
-  string
-> = {
-  Beginner:
-    "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
-  Intermediate:
-    "border-amber-500/30 bg-amber-500/10 text-amber-400",
-  Advanced:
-    "border-red-500/30 bg-red-500/10 text-red-400",
+const MAX_POINTS = challenges.reduce((total, challenge) => total + challenge.points, 0);
+
+const difficultyTone: Record<Difficulty, string> = {
+  Beginner: "bg-emerald-400/10 text-emerald-300",
+  Intermediate: "bg-amber-400/10 text-amber-300",
+  Advanced: "bg-rose-400/10 text-rose-300",
 };
 
+type Filter = "All" | Difficulty;
+
 export default function CodingChallenges() {
-  const [
-    selectedId,
-    setSelectedId,
-  ] = useState(
-    challenges[0].id,
+  return (
+    <CodingShell fill>
+      <ChallengeWorkspace />
+    </CodingShell>
+  );
+}
+
+function ChallengeWorkspace() {
+  const router = useRouter();
+  const mod = useModKey();
+
+  const [selectedId, setSelectedId] = useState(challenges[0].id);
+  // Each challenge keeps its own code while you switch between them.
+  const [codeById, setCodeById] = useState<Record<string, string>>({});
+  const [completed, setCompleted] = useState<string[]>([]);
+  const [scoreMap, setScoreMap] = useState<Record<string, number>>({});
+  const [loadingProgress, setLoadingProgress] = useState(true);
+  const [filter, setFilter] = useState<Filter>("All");
+  const [showHint, setShowHint] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [verdict, setVerdict] = useState<Verdict>({ kind: "idle" });
+  const resultRef = useRef<HTMLDivElement>(null);
+
+  const selected = useMemo(() => challenges.find((challenge) => challenge.id === selectedId)!, [selectedId]);
+  const selectedIndex = challenges.indexOf(selected);
+  const code = codeById[selected.id] ?? selected.starterCode;
+  const nextChallenge = challenges[selectedIndex + 1];
+
+  const filteredChallenges = useMemo(
+    () => (filter === "All" ? challenges : challenges.filter((challenge) => challenge.difficulty === filter)),
+    [filter],
   );
 
-  const [
-    code,
-    setCode,
-  ] = useState(
-    challenges[0].starterCode,
-  );
+  const totalPoints = challenges.reduce((total, challenge) => total + (scoreMap[challenge.id] ?? 0), 0);
 
-  const [
-    completed,
-    setCompleted,
-  ] = useState<string[]>(
-    [],
-  );
-
-  const [
-    output,
-    setOutput,
-  ] = useState(
-    "Run your solution to check the challenge.",
-  );
-
-  const [
-    showHint,
-    setShowHint,
-  ] = useState(false);
-
-  const [
-    filter,
-    setFilter,
-  ] = useState<
-    "All" | Difficulty
-  >("All");
-
-  const [
-    checking,
-    setChecking,
-  ] = useState(false);
-
-  const [
-    scoreMap,
-    setScoreMap,
-  ] = useState<
-    Record<string, number>
-  >({});
-
-  const [
-    loadingProgress,
-    setLoadingProgress,
-  ] = useState(true);
-
-  const selected =
-    useMemo(
-      () =>
-        challenges.find(
-          (
-            challenge,
-          ) =>
-            challenge.id ===
-            selectedId,
-        )!,
-      [selectedId],
-    );
-
-  const filteredChallenges =
-    useMemo(
-      () =>
-        filter === "All"
-          ? challenges
-          : challenges.filter(
-              (challenge) =>
-                challenge.difficulty ===
-                filter,
-            ),
-      [filter],
-    );
-
-  const totalPoints =
-    challenges.reduce(
-      (
-        total,
-        challenge,
-      ) =>
-        total +
-        (scoreMap[
-          challenge.id
-        ] ?? 0),
-      0,
-    );
+  /* --------------------------------------------------------- saved progress */
 
   useEffect(() => {
     async function loadProgress() {
       try {
-        const response =
-          await fetch(
-            "/api/activity?limit=100&type=coding_challenge_completed",
-            {
-              cache:
-                "no-store",
-            },
-          );
+        const response = await fetch("/api/activity?limit=100&type=coding_challenge_completed", {
+          cache: "no-store",
+        });
 
-        if (!response.ok) {
-          return;
-        }
+        if (!response.ok) return;
 
-        const data =
-          await response.json();
+        const data = await response.json();
+        const activities = Array.isArray(data.activities) ? data.activities : [];
+        const nextCompleted: string[] = [];
+        const nextScores: Record<string, number> = {};
 
-        const activities =
-          Array.isArray(
-            data.activities,
-          )
-            ? data.activities
-            : [];
+        for (const activity of activities) {
+          if (activity.activity_type !== "coding_challenge_completed") continue;
 
-        const nextCompleted: string[] =
-          [];
+          const metadata = activity.metadata;
+          if (!metadata || typeof metadata !== "object") continue;
 
-        const nextScores: Record<
-          string,
-          number
-        > = {};
+          const challengeId = (metadata as Record<string, unknown>).challenge_id;
+          const points = Number((metadata as Record<string, unknown>).points ?? 0);
 
-        for (
-          const activity of activities
-        ) {
-          if (
-            activity.activity_type !==
-            "coding_challenge_completed"
-          ) {
-            continue;
-          }
+          if (typeof challengeId !== "string") continue;
 
-          const metadata =
-            activity.metadata;
+          if (!nextCompleted.includes(challengeId)) nextCompleted.push(challengeId);
 
-          if (
-            !metadata ||
-            typeof metadata !==
-              "object"
-          ) {
-            continue;
-          }
-
-          const challengeId =
-            (
-              metadata as Record<
-                string,
-                unknown
-              >
-            ).challenge_id;
-
-          const points =
-            Number(
-              (
-                metadata as Record<
-                  string,
-                  unknown
-                >
-              ).points ?? 0,
-            );
-
-          if (
-            typeof challengeId !==
-            "string"
-          ) {
-            continue;
-          }
-
-          if (
-            !nextCompleted.includes(
-              challengeId,
-            )
-          ) {
-            nextCompleted.push(
-              challengeId,
-            );
-          }
-
-          nextScores[
-            challengeId
-          ] = Math.max(
-            nextScores[
-              challengeId
-            ] ?? 0,
-            Number.isFinite(
-              points,
-            )
-              ? points
-              : 0,
-          );
+          nextScores[challengeId] = Math.max(nextScores[challengeId] ?? 0, Number.isFinite(points) ? points : 0);
         }
 
         // Merge with anything completed while this was loading, instead
         // of overwriting it.
-        setCompleted((current) =>
-          Array.from(
-            new Set([
-              ...current,
-              ...nextCompleted,
-            ]),
-          ),
-        );
+        setCompleted((current) => Array.from(new Set([...current, ...nextCompleted])));
 
         setScoreMap((current) => {
           const merged = { ...nextScores };
-
           for (const [id, points] of Object.entries(current)) {
             merged[id] = Math.max(merged[id] ?? 0, points);
           }
-
           return merged;
         });
       } catch (error) {
-        console.error(
-          "Failed to load coding progress:",
-          error,
-        );
+        console.error("Failed to load coding progress:", error);
       } finally {
-        setLoadingProgress(
-          false,
-        );
+        setLoadingProgress(false);
       }
     }
 
     void loadProgress();
   }, []);
 
-  function selectChallenge(
-    challenge: Challenge,
-  ) {
-    setSelectedId(
-      challenge.id,
-    );
+  /* ---------------------------------------------------------------- actions */
 
-    setCode(
-      challenge.starterCode,
-    );
+  function setCode(value: string) {
+    setCodeById((current) => ({ ...current, [selected.id]: value }));
+  }
 
-    setOutput(
-      "Run your solution to check the challenge.",
-    );
-
+  function selectChallenge(challenge: Challenge) {
+    if (checking) return;
+    setSelectedId(challenge.id);
+    setVerdict({ kind: "idle" });
     setShowHint(false);
   }
 
   function resetCode() {
-    setCode(
-      selected.starterCode,
-    );
-
-    setOutput(
-      "Code reset.",
-    );
-
+    setCodeById((current) => {
+      const next = { ...current };
+      delete next[selected.id];
+      return next;
+    });
+    setVerdict({ kind: "idle" });
     setShowHint(false);
   }
 
-  async function runChallenge() {
-    if (checking) {
-      return;
-    }
+  const runChallenge = useCallback(async () => {
+    if (checking) return;
 
     setChecking(true);
-
-    setOutput(
-      "Running automated tests...",
-    );
+    setVerdict({ kind: "idle" });
 
     try {
-      const response =
-        await fetch(
-          "/api/coding/challenges/submit",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type":
-                "application/json",
-            },
-            body: JSON.stringify({
-              challengeId:
-                selected.id,
-              code,
-            }),
-          },
-        );
+      const response = await fetch("/api/coding/challenges/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challengeId: selected.id, code }),
+      });
 
-      const data =
-        (await response.json()) as GradeResponse;
+      const data = (await response.json()) as GradeResponse;
 
-      if (
-        !response.ok &&
-        !data.success
-      ) {
-        throw new Error(
-          data.error ??
-            "Unable to grade challenge.",
-        );
-      }
-
-      const passed =
-        data.passed ===
-        true;
-
-      if (passed) {
-        const points =
-          data.points ??
-          selected.points;
-
-        setOutput(
-          `✓ Challenge passed.
-
-${data.feedback ?? selected.expected}
-
-+${points} points
-
-Execution time: ${
-            data.executionTime ??
-            0
-          } ms
-
-Automated grading completed successfully.`,
-        );
-
-        setScoreMap(
-          (current) => ({
-            ...current,
-            [selected.id]:
-              Math.max(
-                current[
-                  selected.id
-                ] ?? 0,
-                points,
-              ),
-          }),
-        );
-
-        setCompleted(
-          (current) =>
-            current.includes(
-              selected.id,
-            )
-              ? current
-              : [
-                  ...current,
-                  selected.id,
-                ],
-        );
-
+      if (response.status === 401) {
+        setVerdict({ kind: "problem", message: data.error ?? "Sign in to check your answer.", signedOut: true });
         return;
       }
 
-      setOutput(
-        `✗ Challenge not completed.
+      if (!response.ok && !data.success) {
+        throw new Error(data.error ?? "Unable to grade challenge.");
+      }
 
-${data.feedback ?? "Your solution does not satisfy all challenge requirements."}
+      if (data.passed === true) {
+        const points = data.points ?? selected.points;
 
-${
-  data.error
-    ? `Error: ${data.error}\n\n`
-    : ""
-}Execution time: ${
-          data.executionTime ??
-          0
-        } ms
+        setVerdict({
+          kind: "passed",
+          feedback: data.feedback ?? selected.expected,
+          points,
+          time: data.executionTime ?? 0,
+        });
 
-Use the hint and try again.`,
-      );
+        setScoreMap((current) => ({
+          ...current,
+          [selected.id]: Math.max(current[selected.id] ?? 0, points),
+        }));
+
+        setCompleted((current) => (current.includes(selected.id) ? current : [...current, selected.id]));
+        return;
+      }
+
+      setVerdict({
+        kind: "failed",
+        feedback: data.feedback ?? "Your solution does not satisfy all challenge requirements.",
+        error: data.error,
+        time: data.executionTime ?? 0,
+      });
     } catch (error) {
-      console.error(
-        "Challenge grading error:",
-        error,
-      );
-
-      setOutput(
-        `✗ Unable to grade the challenge.
-
-${
-          error instanceof Error
-            ? error.message
-            : "Unexpected grading error."
-        }`,
-      );
+      console.error("Challenge grading error:", error);
+      setVerdict({
+        kind: "problem",
+        message: error instanceof Error ? error.message : "Unexpected grading error.",
+      });
     } finally {
       setChecking(false);
+      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
     }
+  }, [checking, code, selected]);
+
+  function askAssistant() {
+    const problem =
+      verdict.kind === "failed" ? `\n\nThe checker said: ${verdict.feedback}${verdict.error ? `\n${verdict.error}` : ""}` : "";
+    setAssistantHandoff({
+      code,
+      question: `I'm working on the challenge "${selected.title}": ${selected.description}${problem}\n\nGive me a hint without writing the full answer.`,
+    });
+    router.push("/coding/assistant");
   }
 
+  /* ----------------------------------------------------------------- render */
+
+  const progress = completed.length / challenges.length;
+
   return (
-    <div className="min-h-screen text-slate-100">
-
-      {/* HEADER */}
-
-      <header className="border-b border-slate-800 bg-[#07101d]">
-        <div className="mx-auto flex min-h-16 max-w-[1500px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-
-          <div className="flex items-center gap-3">
-
-            <div className="flex h-9 w-9 items-center justify-center border border-blue-500/30 bg-blue-500/10 text-blue-400">
-              <Trophy size={18} />
-            </div>
-
-            <div>
-              <h1 className="text-base font-bold text-white sm:text-lg">
-                Coding Challenges
-              </h1>
-
-              <p className="hidden text-xs text-slate-400 sm:block">
-                Practice quantum programming
-              </p>
-            </div>
-
-          </div>
-
-          <div className="flex items-center gap-3">
-
-            <div className="hidden border border-slate-800 bg-[#050b14] px-3 py-2 sm:block">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400">
-                Score
-              </span>
-
-              <span className="ml-2 text-xs font-bold text-blue-400">
-                {totalPoints} pts
-              </span>
-            </div>
-
-            <a
-              href="/coding"
-            aria-label="Back to coding"
-              className="inline-flex items-center gap-2 border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-600 hover:text-white"
-            >
-              <Code2 size={14} />
-
-              <span className="hidden sm:inline">
-                Playground
-              </span>
-            </a>
-
+    <div className="mx-auto flex w-full max-w-[1680px] min-h-0 flex-1 flex-col gap-3 p-3 sm:p-4 lg:flex-row">
+      {/* Challenge list */}
+      <aside className="flex shrink-0 flex-col overflow-hidden rounded-2xl bg-[#0a0f1b] lg:w-[300px]">
+        <div className="flex items-center gap-4 p-4">
+          <ProgressRing value={progress} />
+          <div className="min-w-0">
+            <p className="text-[13px] text-slate-400">
+              {loadingProgress ? "Loading your progress…" : `${completed.length} of ${challenges.length} solved`}
+            </p>
+            <p className="mt-0.5 text-xl font-semibold tracking-tight text-white">
+              {totalPoints}
+              <span className="text-sm font-normal text-slate-500"> / {MAX_POINTS} pts</span>
+            </p>
           </div>
         </div>
-      </header>
 
-      <div className="mx-auto max-w-[1500px]">
-
-        {/* FILTERS */}
-
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-[#080f1a] px-4 py-3 sm:px-6 lg:px-8">
-
-          <span className="mr-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Difficulty
-          </span>
-
-          {(
-            [
-              "All",
-              "Beginner",
-              "Intermediate",
-              "Advanced",
-            ] as const
-          ).map(
-            (item) => (
+        <div className="flex flex-wrap gap-1 px-3 pb-2" role="tablist" aria-label="Difficulty">
+          {(["All", "Beginner", "Intermediate", "Advanced"] as const).map((item) => {
+            const count =
+              item === "All" ? challenges.length : challenges.filter((challenge) => challenge.difficulty === item).length;
+            return (
               <button
                 key={item}
                 type="button"
-                onClick={() =>
-                  setFilter(item)
-                }
-                className={`border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition ${
-                  filter ===
-                  item
-                    ? "border-blue-500/40 bg-blue-500/10 text-blue-400"
-                    : "border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-300"
+                role="tab"
+                aria-selected={filter === item}
+                onClick={() => setFilter(item)}
+                className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-medium transition ${
+                  filter === item ? "bg-white/[.1] text-white" : "text-slate-400 hover:bg-white/[.05] hover:text-slate-200"
                 }`}
               >
                 {item}
+                <span className="ml-1 text-slate-500">{count}</span>
               </button>
-            ),
+            );
+          })}
+        </div>
+
+        <div className="max-h-[40vh] min-h-0 flex-1 overflow-y-auto p-2 lg:max-h-none">
+          {filteredChallenges.length === 0 && (
+            <p className="px-3 py-8 text-center text-[13px] leading-6 text-slate-500">
+              No {filter.toLowerCase()} challenges yet.
+              <br />
+              New ones are on the way.
+            </p>
           )}
 
-        </div>
-
-        <div className="grid min-h-[calc(100vh-8rem)] gap-px bg-slate-800 lg:grid-cols-[310px_minmax(0,1fr)]">
-
-          {/* CHALLENGE LIST */}
-
-          <aside className="bg-[#080f1a]">
-
-            <div className="border-b border-slate-800 px-4 py-4">
-
-              <div className="flex items-center justify-between">
-
-                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                  Challenges
-                </span>
-
-                <span className="text-[10px] text-slate-400">
-                  {loadingProgress
-                    ? "..."
-                    : `${completed.length}/${challenges.length}`}
-                </span>
-
-              </div>
-
-            </div>
-
-            <div className="p-2">
-
-              {filteredChallenges.map(
-                (
-                  challenge,
-                  index,
-                ) => {
-
-                  const active =
-                    challenge.id ===
-                    selectedId;
-
-                  const isCompleted =
-                    completed.includes(
-                      challenge.id,
-                    );
-
-                  return (
-                    <button
-                      key={
-                        challenge.id
-                      }
-                      type="button"
-                      onClick={() =>
-                        selectChallenge(
-                          challenge,
-                        )
-                      }
-                      className={`mb-1 flex w-full items-start gap-3 border-l-2 p-3 text-left transition ${
-                        active
-                          ? "border-blue-500 bg-blue-500/10"
-                          : "border-transparent hover:bg-slate-900"
-                      }`}
-                    >
-                      <div
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center border ${
-                          isCompleted
-                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                            : active
-                              ? "border-blue-500/30 text-blue-400"
-                              : "border-slate-800 text-slate-400"
-                        }`}
-                      >
-                        {isCompleted ? (
-                          <Check size={14} />
-                        ) : (
-                          <span className="text-[10px] font-bold">
-                            {index +
-                              1}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-
-                        <div
-                          className={`text-xs font-semibold ${
-                            active
-                              ? "text-blue-300"
-                              : "text-slate-300"
-                          }`}
-                        >
-                          {
-                            challenge.title
-                          }
-                        </div>
-
-                        <div className="mt-1 flex items-center gap-2">
-
-                          <span
-                            className={`border px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider ${
-                              difficultyStyle[
-                                challenge
-                                  .difficulty
-                              ]
-                            }`}
-                          >
-                            {
-                              challenge.difficulty
-                            }
-                          </span>
-
-                          <span className="text-[9px] text-slate-400">
-                            {
-                              challenge.points
-                            }{" "}
-                            pts
-                          </span>
-
-                        </div>
-                      </div>
-                    </button>
-                  );
-                },
-              )}
-
-            </div>
-          </aside>
-
-          {/* WORKSPACE */}
-
-          <main className="min-w-0 bg-[#050b14]">
-
-            <div className="border-b border-slate-800 px-5 py-5 sm:px-8">
-
-              <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-
-                <span>
-                  Challenges
-                </span>
-
-                <ChevronRight size={12} />
-
-                <span>
-                  {selected.topic}
-                </span>
-
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
-
-                <div>
-
-                  <h2 className="text-2xl font-bold tracking-tight text-white">
-                    {selected.title}
-                  </h2>
-
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-                    {
-                      selected.description
-                    }
-                  </p>
-
-                </div>
-
-                <div
-                  className={`border px-3 py-2 text-[10px] font-bold uppercase tracking-wider ${
-                    difficultyStyle[
-                      selected
-                        .difficulty
-                    ]
+          {filteredChallenges.map((challenge) => {
+            const active = challenge.id === selectedId;
+            const done = completed.includes(challenge.id);
+            const number = challenges.indexOf(challenge) + 1;
+            return (
+              <button
+                key={challenge.id}
+                type="button"
+                onClick={() => selectChallenge(challenge)}
+                aria-current={active ? "true" : undefined}
+                className={`mb-1 flex w-full items-center gap-3 rounded-xl p-3 text-left transition ${
+                  active ? "bg-indigo-400/[.12]" : "hover:bg-white/[.04]"
+                }`}
+              >
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-[12px] font-semibold ${
+                    done ? "bg-emerald-400/15 text-emerald-300" : active ? "qc-brand text-white" : "bg-white/[.05] text-slate-400"
                   }`}
                 >
-                  {
-                    selected.difficulty
-                  }
-                </div>
-
-              </div>
-            </div>
-
-            <div className="grid gap-px bg-slate-800 lg:grid-cols-[minmax(0,1fr)_310px]">
-
-              {/* EDITOR */}
-
-              <section className="flex min-h-[650px] flex-col bg-[#03070d]">
-
-                <div className="flex h-12 items-center justify-between border-b border-slate-800 bg-[#080f1a] px-4">
-
-                  <div className="flex items-center gap-2">
-                    <Code2
-                      size={14}
-                      className="text-blue-400"
-                    />
-
-                    <span className="text-xs font-semibold text-slate-300">
-                      solution.py
+                  {done ? <Check size={15} strokeWidth={2.5} /> : String(number).padStart(2, "0")}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block truncate text-[13.5px] font-medium ${active ? "text-white" : "text-slate-200"}`}>
+                    {challenge.title}
+                  </span>
+                  <span className="mt-1 flex items-center gap-2 text-[11.5px]">
+                    <span className={`rounded px-1.5 py-px ${difficultyTone[challenge.difficulty]}`}>
+                      {challenge.difficulty}
                     </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-
-                    <button
-                      type="button"
-                      onClick={
-                        resetCode
-                      }
-                      disabled={
-                        checking
-                      }
-                      className="inline-flex items-center gap-1.5 px-2 py-1.5 text-[10px] font-semibold text-slate-400 transition hover:text-slate-300 disabled:opacity-40"
-                    >
-                      <RotateCcw
-                        size={13}
-                      />
-
-                      Reset
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={
-                        runChallenge
-                      }
-                      disabled={
-                        checking
-                      }
-                      className="inline-flex items-center gap-1.5 bg-blue-600 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Play
-                        size={12}
-                        fill="currentColor"
-                      />
-
-                      {checking
-                        ? "Checking..."
-                        : "Check"}
-                    </button>
-
-                  </div>
-                </div>
-
-                <div className="flex min-h-0 flex-1">
-
-                  <div className="w-10 shrink-0 border-r border-slate-900 bg-[#050a11] py-4 text-right font-mono text-[11px] leading-6 text-slate-400">
-                    {code
-                      .split(
-                        "\n",
-                      )
-                      .map(
-                        (
-                          _,
-                          index,
-                        ) => (
-                          <div
-                            key={
-                              index
-                            }
-                            className="pr-2"
-                          >
-                            {
-                              index +
-                              1
-                            }
-                          </div>
-                        ),
-                      )}
-                  </div>
-
-                  <textarea aria-label="Your code"
-                    value={code}
-                    onChange={(
-                      event,
-                    ) =>
-                      setCode(
-                        event
-                          .target
-                          .value,
-                      )
-                    }
-                    spellCheck={
-                      false
-                    }
-                    disabled={
-                      checking
-                    }
-                    className="min-h-[470px] flex-1 resize-none overflow-auto bg-transparent p-4 font-mono text-xs leading-6 text-slate-300 outline-none disabled:opacity-60"
-                  />
-
-                </div>
-
-                <div className="border-t border-slate-800">
-
-                  <div className="flex h-10 items-center gap-2 border-b border-slate-800 bg-[#080f1a] px-4">
-
-                    <TerminalIcon />
-
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Automated Result
+                    <span className="text-slate-500">
+                      {done ? `${scoreMap[challenge.id] ?? challenge.points} pts earned` : `${challenge.points} pts`}
                     </span>
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </aside>
 
-                  </div>
+      {/* Workspace */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        {/* Brief */}
+        <section className="shrink-0 rounded-2xl bg-[#0a0f1b] p-5">
+          <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500">
+            <Target size={13} className="text-indigo-300" />
+            Challenge {selectedIndex + 1} · {selected.topic}
+            <span className={`ml-1 rounded px-1.5 py-px ${difficultyTone[selected.difficulty]}`}>{selected.difficulty}</span>
+            <span className="rounded bg-white/[.06] px-1.5 py-px text-slate-300">+{selected.points} pts</span>
+            {completed.includes(selected.id) && (
+              <span className="flex items-center gap-1 rounded bg-emerald-400/10 px-1.5 py-px text-emerald-300">
+                <Check size={11} /> Solved
+              </span>
+            )}
+          </div>
+          <h1 className="mt-2 text-xl font-semibold tracking-tight text-white sm:text-2xl">{selected.title}</h1>
+          <p className="mt-1.5 max-w-3xl text-[14px] leading-6 text-slate-300">{selected.description}</p>
 
-                  <StartingNotice running={checking} />
-                  <pre
-                    className={`min-h-[170px] whitespace-pre-wrap p-4 font-mono text-[11px] leading-5 ${
-                      output.startsWith(
-                        "✓",
-                      )
-                        ? "text-emerald-400"
-                        : output.startsWith(
-                              "✗",
-                            )
-                          ? "text-red-400"
-                          : "text-slate-400"
-                    }`}
-                  >
-                    {output}
-                  </pre>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowHint((value) => !value)}
+              aria-expanded={showHint}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-300/[.08] px-3 py-1.5 text-[12.5px] font-medium text-amber-200 transition hover:bg-amber-300/[.14]"
+            >
+              <Lightbulb size={13} />
+              {showHint ? "Hide hint" : "Need a nudge?"}
+              <ChevronDown size={13} className={`transition ${showHint ? "rotate-180" : ""}`} />
+            </button>
+            <button
+              type="button"
+              onClick={askAssistant}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-slate-400 transition hover:bg-white/[.05] hover:text-slate-200"
+            >
+              <Sparkles size={13} />
+              Ask the assistant for a hint
+            </button>
+          </div>
+          {showHint && (
+            <p className="qc-toast mt-3 max-w-3xl rounded-xl bg-amber-300/[.06] px-4 py-3 text-[13.5px] leading-6 text-amber-100/90">
+              {selected.hint}
+            </p>
+          )}
+        </section>
 
-                </div>
-              </section>
-
-              {/* INSTRUCTIONS */}
-
-              <aside className="bg-[#07101d]">
-
-                <div className="border-b border-slate-800 px-5 py-4">
-
-                  <div className="flex items-center gap-2">
-
-                    <CircleHelp
-                      size={15}
-                      className="text-blue-400"
-                    />
-
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                      Challenge
-                    </span>
-
-                  </div>
-
-                </div>
-
-                <div className="p-5">
-
-                  <div className="border border-slate-800 bg-[#050b14] p-4">
-
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Objective
-                    </div>
-
-                    <p className="mt-2 text-xs leading-6 text-slate-400">
-                      {
-                        selected.description
-                      }
-                    </p>
-
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShowHint(
-                        (
-                          value,
-                        ) =>
-                          !value,
-                      )
-                    }
-                    className="mt-4 flex w-full items-center justify-between border border-slate-800 bg-[#050b14] px-4 py-3 text-left transition hover:border-slate-700"
-                  >
-                    <span className="flex items-center gap-2 text-xs font-semibold text-slate-400">
-
-                      <Zap
-                        size={14}
-                        className="text-amber-400"
-                      />
-
-                      {showHint
-                        ? "Hide Hint"
-                        : "Show Hint"}
-
-                    </span>
-
-                    <ChevronRight
-                      size={14}
-                      className={`text-slate-400 transition ${
-                        showHint
-                          ? "rotate-90"
-                          : ""
-                      }`}
-                    />
-
-                  </button>
-
-                  {showHint && (
-                    <div className="border-x border-b border-slate-800 bg-[#03070d] p-4">
-                      <p className="text-xs leading-6 text-slate-400">
-                        {
-                          selected.hint
-                        }
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="mt-4 space-y-2">
-
-                    <div className="flex items-center justify-between border-b border-slate-900 py-2">
-
-                      <span className="text-[10px] uppercase tracking-wider text-slate-400">
-                        Topic
-                      </span>
-
-                      <span className="text-xs text-slate-400">
-                        {
-                          selected.topic
-                        }
-                      </span>
-
-                    </div>
-
-                    <div className="flex items-center justify-between border-b border-slate-900 py-2">
-
-                      <span className="text-[10px] uppercase tracking-wider text-slate-400">
-                        Points
-                      </span>
-
-                      <span className="text-xs font-bold text-blue-400">
-                        +
-                        {
-                          selected.points
-                        }
-                      </span>
-
-                    </div>
-
-                    <div className="flex items-center justify-between py-2">
-
-                      <span className="text-[10px] uppercase tracking-wider text-slate-400">
-                        Status
-                      </span>
-
-                      <span
-                        className={`text-xs font-semibold ${
-                          completed.includes(
-                            selected.id,
-                          )
-                            ? "text-emerald-400"
-                            : "text-slate-400"
-                        }`}
-                      >
-                        {completed.includes(
-                          selected.id,
-                        )
-                          ? "Completed"
-                          : "Not completed"}
-                      </span>
-
-                    </div>
-
-                  </div>
-
-                </div>
-              </aside>
-            </div>
-
-            {/* NAVIGATION */}
-
-            <div className="flex items-center justify-between border-t border-slate-800 bg-[#07101d] px-5 py-4 sm:px-8">
-
-              <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                {
-                  completed.length
-                }{" "}
-                of{" "}
-                {
-                  challenges.length
-                }{" "}
-                completed
-              </div>
-
+        {/* Editor */}
+        <section className="flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#060a13]">
+          <div className="flex shrink-0 items-center gap-2 bg-[#0a0f1b] px-3 py-2">
+            <span className="flex items-center gap-2 rounded-lg bg-[#060a13] px-3 py-1.5 text-[13px] text-slate-200">
+              <span className="font-mono text-[10.5px] font-semibold text-sky-300">PY</span>
+              solution.py
+            </span>
+            <span className="hidden text-[12px] text-slate-500 md:inline">
+              Fill in the <code className="text-amber-200">___</code> blanks
+            </span>
+            <div className="ml-auto flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  const currentIndex =
-                    challenges.findIndex(
-                      (
-                        challenge,
-                      ) =>
-                        challenge.id ===
-                        selected.id,
-                    );
-
-                  const nextChallenge =
-                    challenges[
-                      currentIndex +
-                        1
-                    ];
-
-                  if (
-                    nextChallenge
-                  ) {
-                    selectChallenge(
-                      nextChallenge,
-                    );
-                  }
-                }}
-                disabled={
-                  checking ||
-                  challenges.findIndex(
-                    (
-                      challenge,
-                    ) =>
-                      challenge.id ===
-                      selected.id,
-                  ) ===
-                    challenges.length -
-                      1
-                }
-                className="inline-flex items-center gap-2 border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-400 transition hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                onClick={resetCode}
+                disabled={checking}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-slate-400 transition hover:bg-white/[.06] hover:text-white disabled:opacity-40"
               >
-                Next Challenge
-                <ArrowRight
-                  size={14}
-                />
+                <RotateCcw size={14} />
+                Reset
               </button>
-
+              <button
+                type="button"
+                onClick={() => void runChallenge()}
+                disabled={checking}
+                className="qc-run inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg pl-3.5 pr-2.5 text-[13px] font-semibold text-white shadow-[0_8px_24px_-10px_rgba(124,58,237,.8)] disabled:cursor-wait disabled:opacity-70"
+              >
+                {checking ? <Loader2 size={14} className="animate-spin" /> : <Play size={13} fill="currentColor" />}
+                {checking ? "Checking" : "Check answer"}
+                <span className="hidden rounded bg-black/20 px-1.5 py-0.5 font-mono sm:inline text-[10.5px] font-medium text-white/85">
+                  {mod}↵
+                </span>
+              </button>
             </div>
+          </div>
 
-            {/* PROGRESS */}
+          <div className="relative flex min-h-[260px] flex-1 flex-col">
+            <CodeEditor
+              key={selected.id}
+              value={code}
+              onChange={setCode}
+              onRun={() => void runChallenge()}
+              readOnly={checking}
+              label={`Your solution for ${selected.title}`}
+            />
+          </div>
 
-            <div className="border-t border-slate-800 p-5 sm:p-8">
-
-              <div className="flex items-center justify-between">
-
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                    Progress
-                  </p>
-
-                  <p className="mt-1 text-sm font-semibold text-slate-300">
-                    {
-                      completed.length
-                    }{" "}
-                    /{" "}
-                    {
-                      challenges.length
-                    }{" "}
-                    challenges
-                  </p>
-                </div>
-
-                <div className="text-right">
-
-                  <p className="text-2xl font-bold text-blue-400">
-                    {totalPoints}
-                  </p>
-
-                  <p className="text-[9px] uppercase tracking-wider text-slate-400">
-                    points earned
-                  </p>
-
-                </div>
-
-              </div>
-
-              <div className="mt-4 h-1 bg-slate-900">
-
-                <div
-                  className="h-1 bg-blue-500 transition-all"
-                  style={{
-                    width: `${
-                      (
-                        completed.length /
-                        challenges.length
-                      ) *
-                      100
-                    }%`,
-                  }}
-                />
-
-              </div>
-
-            </div>
-
-          </main>
-        </div>
+          {/* Result */}
+          <div ref={resultRef} className="relative shrink-0 bg-[#070b14] px-4 py-3" aria-live="polite">
+            {checking && <span aria-hidden="true" className="qc-running-line absolute inset-x-0 top-0 h-[2px]" />}
+            <StartingNotice running={checking} />
+            <Result
+              verdict={verdict}
+              checking={checking}
+              mod={mod}
+              onNext={nextChallenge ? () => selectChallenge(nextChallenge) : undefined}
+              onHint={() => setShowHint(true)}
+            />
+          </div>
+        </section>
       </div>
     </div>
   );
 }
 
-function TerminalIcon() {
+function Result({
+  verdict,
+  checking,
+  mod,
+  onNext,
+  onHint,
+}: {
+  verdict: Verdict;
+  checking: boolean;
+  mod: string;
+  onNext?: () => void;
+  onHint: () => void;
+}) {
+  if (checking) {
+    return (
+      <p className="flex items-center gap-2 py-2 text-[13px] text-slate-400">
+        <Loader2 size={14} className="animate-spin text-indigo-300" />
+        Running the automated checks…
+      </p>
+    );
+  }
+
+  if (verdict.kind === "idle") {
+    return (
+      <p className="py-2 text-[13px] text-slate-500">
+        When you&apos;re ready, press <Kbd>{mod}</Kbd> <Kbd>Enter</Kbd> or Check answer. Your code runs on the simulator and
+        is checked automatically.
+      </p>
+    );
+  }
+
+  if (verdict.kind === "problem") {
+    return verdict.signedOut ? (
+      <SignInNotice what="check answers and earn points" />
+    ) : (
+      <p className="rounded-xl bg-red-500/[.08] px-4 py-3 text-[13px] text-red-200">
+        We couldn&apos;t check this one: {verdict.message}
+      </p>
+    );
+  }
+
+  if (verdict.kind === "passed") {
+    return (
+      <div className="qc-toast flex flex-wrap items-center gap-4 rounded-xl bg-emerald-400/[.07] p-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300">
+          <Trophy size={18} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold text-white">
+            Solved. <span className="text-emerald-300">+{verdict.points} points</span>
+          </p>
+          <p className="mt-0.5 text-[13px] text-slate-300">
+            {verdict.feedback}
+            {verdict.time > 0 && <span className="text-slate-500"> · {verdict.time} ms</span>}
+          </p>
+        </div>
+        {onNext ? (
+          <button
+            type="button"
+            onClick={onNext}
+            className="qc-run inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold text-white"
+          >
+            Next challenge
+            <ArrowRight size={14} />
+          </button>
+        ) : (
+          <p className="text-[13px] text-emerald-200/80">That was the last one. Nicely done.</p>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex h-4 w-4 items-center justify-center border border-slate-700 text-slate-400">
-      <span className="text-[8px]">
-        &gt;_
-      </span>
+    <div className="qc-toast rounded-xl bg-red-500/[.07] p-4">
+      <p className="text-[14px] font-semibold text-red-100">Not quite yet.</p>
+      <p className="mt-1 text-[13px] leading-6 text-slate-300">{verdict.feedback}</p>
+      {verdict.error && (
+        <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-black/25 px-3 py-2 font-mono text-[12px] leading-5 text-red-200">
+          {verdict.error}
+        </pre>
+      )}
+      <p className="mt-2 text-[12.5px] text-slate-500">
+        {verdict.time > 0 && `${verdict.time} ms · `}
+        <button type="button" onClick={onHint} className="text-amber-200 underline-offset-4 hover:underline">
+          Show the hint
+        </button>{" "}
+        and try again.
+      </p>
     </div>
+  );
+}
+
+function ProgressRing({ value }: { value: number }) {
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <svg width="56" height="56" viewBox="0 0 56 56" className="shrink-0" aria-hidden="true">
+      <defs>
+        <linearGradient id="qc-ring" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#3b82f6" />
+          <stop offset="55%" stopColor="#8b5cf6" />
+          <stop offset="100%" stopColor="#22d3ee" />
+        </linearGradient>
+      </defs>
+      <circle cx="28" cy="28" r={radius} fill="none" stroke="rgba(255,255,255,.07)" strokeWidth="5" />
+      <circle
+        cx="28"
+        cy="28"
+        r={radius}
+        fill="none"
+        stroke="url(#qc-ring)"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={circumference * (1 - value)}
+        transform="rotate(-90 28 28)"
+        style={{ transition: "stroke-dashoffset .8s cubic-bezier(.22,1,.36,1)" }}
+      />
+      <text x="28" y="32" textAnchor="middle" className="fill-white font-sans text-[12px] font-semibold">
+        {Math.round(value * 100)}%
+      </text>
+    </svg>
   );
 }
