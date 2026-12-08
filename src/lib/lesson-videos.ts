@@ -5,12 +5,13 @@ import { redirect, notFound } from "next/navigation";
 import { LESSON_VIDEOS, type LessonVideo } from "@/data/lessonVideos";
 import { ageBlocks, getAgeStatus } from "@/lib/age-gate";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { signInPath } from "@/lib/return-to";
 
 /** The signed-in learner's view of one chapter's playlist. */
 export async function getPlaylist(slug: string) {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(signInPath(`/videos/${encodeURIComponent(slug)}`));
   if (ageBlocks(await getAgeStatus(user.id))) redirect("/age-check");
 
   const { data: lesson } = await supabase
