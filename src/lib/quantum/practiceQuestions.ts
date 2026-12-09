@@ -38,8 +38,6 @@ export async function getPracticeQuestions({
         updated_at
       `,
     )
-    // Drafts (set in the admin console) are never served to learners.
-    .eq("status", "published")
     .order("chapter_number", {
       ascending: true,
     })

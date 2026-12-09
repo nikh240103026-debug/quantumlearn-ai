@@ -59,7 +59,7 @@ export async function GET() {
           })),
       })),
     };
-  }, { allowDuringMaintenance: true });
+  });
 }
 
 // POST { name } creates a class, POST { code } joins one.

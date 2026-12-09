@@ -3,8 +3,6 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { applyProfilePrivacy } from "@/lib/profile-privacy";
 import { toSafeHttpUrl } from "@/lib/url-safety";
-import { maintenancePause } from "@/lib/maintenance";
-import { HIDDEN_QUESTION_STATUS } from "@/lib/community-visibility";
 
 const MAX_TITLE = 180;
 const MAX_DESCRIPTION = 12000;
@@ -120,21 +118,6 @@ export async function GET(
       "user_id",
       user.id,
     );
-  } else {
-    // Hidden by a moderator: its author still sees it under "Mine",
-    // admins everywhere, nobody else.
-    const { data: viewer } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (viewer?.role !== "admin") {
-      query = query.neq(
-        "status",
-        HIDDEN_QUESTION_STATUS,
-      );
-    }
   }
 
   const {
@@ -353,9 +336,6 @@ export async function POST(
       },
     );
   }
-
-  const paused = await maintenancePause(user.id);
-  if (paused) return paused;
 
   let body: Record<
     string,

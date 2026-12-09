@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { isMissingColumnError } from "@/lib/supabase-errors";
-import { maintenancePause } from "@/lib/maintenance";
 
 const VALID_REASONS = [
   "wrong_answer",
@@ -47,9 +46,6 @@ export async function POST(request: Request) {
         },
       );
     }
-
-    const paused = await maintenancePause(user.id);
-    if (paused) return paused;
 
     // ---------------------------------------------------------
     // REQUEST BODY

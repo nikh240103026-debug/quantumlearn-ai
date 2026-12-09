@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 const OPEN = { allowAnyAge: true };
 
 export async function GET() {
-  return withUser("AGE", async ({ user }) => ({ status: await getAgeStatus(user.id) }), { ...OPEN, allowDuringMaintenance: true });
+  return withUser("AGE", async ({ user }) => ({ status: await getAgeStatus(user.id) }), OPEN);
 }
 
 // POST { age }: for accounts without one. A refused age is not stored.

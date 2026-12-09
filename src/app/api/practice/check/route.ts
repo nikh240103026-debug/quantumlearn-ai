@@ -7,7 +7,6 @@ import {
   practiceSessionsAvailable,
   recordFirstAnswer,
 } from "@/lib/practice-sessions";
-import { featurePause, maintenancePause } from "@/lib/maintenance";
 
 /*
  * POST /api/practice/check
@@ -31,9 +30,6 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
-
-  const paused = (await featurePause("practiceEnabled")) ?? (await maintenancePause(user.id));
-  if (paused) return paused;
 
   let body: unknown;
 

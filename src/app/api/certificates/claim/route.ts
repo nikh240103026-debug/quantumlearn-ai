@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { maintenancePause } from "@/lib/maintenance";
 import {
   CertificateError,
   issueCertificate,
@@ -30,9 +29,6 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
-
-  const paused = await maintenancePause(user.id);
-  if (paused) return paused;
 
   let body: { kind?: unknown; refId?: unknown };
   try {

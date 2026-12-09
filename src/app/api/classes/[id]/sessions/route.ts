@@ -34,7 +34,7 @@ export async function GET(_request: Request, { params }: Context) {
         })),
       ),
     };
-  }, { allowDuringMaintenance: true });
+  });
 }
 
 // POST { title, startsAt, minutes, url }: schedule a live class.

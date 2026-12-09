@@ -34,8 +34,7 @@ export async function POST() {
       );
       return { codes: codes.map((code) => code.match(/.{4}/g)!.join("-")) };
     },
-    // Account security works during maintenance too.
-    { allowAnyAge: true, allowDuringMaintenance: true },
+    { allowAnyAge: true },
   );
 }
 
@@ -75,7 +74,6 @@ export async function PUT(request: Request) {
         href: "/settings",
       });
     },
-    // Account security works during maintenance too.
-    { allowAnyAge: true, allowDuringMaintenance: true },
+    { allowAnyAge: true },
   );
 }

@@ -4,7 +4,6 @@ import {
 } from "next/server";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { maintenancePause } from "@/lib/maintenance";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -63,9 +62,6 @@ export async function POST(
         },
       );
     }
-
-    const paused = await maintenancePause(user.id);
-    if (paused) return paused;
 
     /*
      * ================================================================

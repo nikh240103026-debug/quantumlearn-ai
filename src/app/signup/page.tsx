@@ -77,26 +77,15 @@ export default function SignupPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
-  // "Allow new sign-ups" in /admin/settings. Assumed open until the
-  // server says otherwise, so a slow check never blocks the form.
-  const [registrationsOpen, setRegistrationsOpen] = useState(true);
 
   useEffect(() => {
     setMounted(true);
     // Remember ?next= so "Log in instead" also comes back to that page.
     takeNextFromUrl();
-    fetch("/api/status/platform", { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((status) => {
-        if (status?.registrationsOpen === false) setRegistrationsOpen(false);
-      })
-      .catch(() => {});
   }, []);
 
   async function handleSignup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    if (!registrationsOpen) return;
 
     setError("");
     setMessage("");
@@ -384,8 +373,6 @@ export default function SignupPage() {
                 scrollbarColor: "rgba(255,255,255,0.25) transparent",
               }}
             >
-              {registrationsOpen ? (
-              <>
               <GoogleSignIn className="px-6 pt-6 sm:px-8" />
 
               <form
@@ -727,18 +714,6 @@ export default function SignupPage() {
                   </Link>
                 </p>
               </form>
-              </>
-              ) : (
-                <div className="px-6 py-10 sm:px-8">
-                  <h2 className="text-xl font-semibold text-white">Registration is closed for now</h2>
-                  <p className="mt-3 text-sm leading-6 text-white/60">
-                    We aren&apos;t taking new sign-ups at the moment. Please check back soon.
-                  </p>
-                  <Link href="/login" className="mt-6 inline-flex text-sm font-medium text-blue-300 hover:text-blue-200">
-                    Already have an account? Sign in
-                  </Link>
-                </div>
-              )}
             </div>
           </div>
         </section>

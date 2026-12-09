@@ -6,10 +6,8 @@ import { PageLoadingBar } from "@/components/layout/PageLoadingBar";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { CookieNotice } from "@/components/layout/CookieNotice";
 import { InviteClaim } from "@/components/layout/InviteClaim";
-import { MaintenanceBanner } from "@/components/layout/MaintenanceBanner";
 import { ReturnTracker } from "@/components/layout/ReturnTracker";
 import { SiteAnalytics } from "@/components/layout/SiteAnalytics";
-import { SiteChrome } from "@/components/layout/SiteChrome";
 import FloatingAITutor from "@/components/ai/FloatingAITutor";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { site } from "@/lib/site";
@@ -106,20 +104,13 @@ export default function RootLayout({
 
         <PageLoadingBar />
 
-        <SiteChrome>
-          <MaintenanceBanner />
-          <Navbar />
-        </SiteChrome>
+        <Navbar />
 
         <div id="main-content">{children}</div>
 
-        <SiteChrome>
-          <CommandPalette />
-        </SiteChrome>
+        <CommandPalette />
         <CookieNotice />
-        <SiteChrome>
-          <FloatingAITutor />
-        </SiteChrome>
+        <FloatingAITutor />
         <InviteClaim />
         <ReturnTracker />
         <SiteAnalytics />

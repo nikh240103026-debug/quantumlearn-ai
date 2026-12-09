@@ -24,7 +24,7 @@ export async function POST(
     const body = await request.json();
 
     if (!UUID.test(id) || typeof body?.suspended !== "boolean") {
-      return NextResponse.json({ error: "Pick a valid user and action." }, { status: 400 });
+      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
     }
 
     const suspended: boolean = body.suspended;
@@ -35,7 +35,7 @@ export async function POST(
     }
 
     if (id === admin.id) {
-      return NextResponse.json({ error: "You can't suspend your own account." }, { status: 400 });
+      return NextResponse.json({ error: "You cannot suspend your own account." }, { status: 400 });
     }
 
     const { data: profile, error: profileError } = await adminSupabase
@@ -54,25 +54,11 @@ export async function POST(
       );
     }
 
-    const { data: authData, error: authError } = await adminSupabase.auth.admin.getUserById(id);
-    if (authError || !authData.user) {
-      return NextResponse.json({ error: "User not found." }, { status: 404 });
-    }
-
-    const bannedUntil = authData.user.banned_until;
-    const wasSuspended = !!bannedUntil && Date.parse(bannedUntil) > Date.now();
-
-    // Already in the requested state (e.g. a double click or a stale
-    // page): nothing to change and nothing to audit.
-    if (wasSuspended === suspended) {
-      return NextResponse.json({ suspended, warning: null, changed: false });
-    }
-
     const { error } = await adminSupabase.auth.admin.updateUserById(id, {
       ban_duration: suspended ? INDEFINITE : "none",
     });
 
-    if (error) throw new Error(`updateUserById failed: ${error.message}`);
+    if (error) throw error;
 
     let warning: string | null = null;
 
@@ -93,14 +79,12 @@ export async function POST(
       action: suspended ? "user.suspended" : "user.unsuspended",
       resourceType: "user",
       resourceId: id,
-      previousData: { suspended: wasSuspended },
-      newData: { suspended },
       metadata: { changedBy: admin.id, ...(reason && { reason }) },
       ipAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
       userAgent: request.headers.get("user-agent"),
     });
 
-    return NextResponse.json({ suspended, warning, changed: true });
+    return NextResponse.json({ suspended, warning });
   } catch (error) {
     return adminErrorResponse(error, "Unable to update the account.", "[ADMIN_SUSPEND]");
   }

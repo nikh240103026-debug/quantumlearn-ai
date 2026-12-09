@@ -118,5 +118,5 @@ export async function GET() {
         "Cache-Control": "private, no-store",
       },
     });
-  }, { allowAnyAge: true, allowDuringMaintenance: true });
+  }, { allowAnyAge: true });
 }

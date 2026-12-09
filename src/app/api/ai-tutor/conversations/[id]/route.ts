@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { maintenancePause } from "@/lib/maintenance";
 
 type RouteContext = {
   params: Promise<{
@@ -177,9 +176,6 @@ export async function PATCH(
       );
     }
 
-    const paused = await maintenancePause(user.id);
-    if (paused) return paused;
-
     let body: UpdateConversationBody = {};
 
     try {
@@ -324,9 +320,6 @@ export async function DELETE(
         { status: 401 },
       );
     }
-
-    const paused = await maintenancePause(user.id);
-    if (paused) return paused;
 
     const { data: conversation, error: conversationError } =
       await supabase

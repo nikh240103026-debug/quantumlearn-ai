@@ -1,103 +1,93 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, RotateCcw } from "lucide-react";
 
-import { Badge, Button, Field, Section, apiRequest, textareaClass, useAdminFeedback } from "@/components/admin/AdminUI";
+import { apiRequest } from "@/components/admin/AdminUI";
 
-/*
- * Suspend or restore an account. Suspending bans sign-in and ends every
- * open session; data and posts are kept. The server refuses to suspend
- * yourself or an admin; `blockedReason` shows that rule up front.
- */
+// Borderless on purpose: surfaces are separated by fill and spacing.
 export function SuspendUserPanel({
   userId,
-  userName,
   suspended,
   blockedReason,
 }: {
   userId: string;
-  userName: string;
   suspended: boolean;
   // Why this account can't be suspended (own account, admin), if so.
   blockedReason: string | null;
 }) {
   const router = useRouter();
-  const { toast, confirm } = useAdminFeedback();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [warning, setWarning] = useState("");
 
-  async function submit() {
-    const ok = await confirm(
-      suspended
-        ? {
-            title: `Restore ${userName}?`,
-            message: "They will be able to sign in again straight away.",
-            confirmLabel: "Restore access",
-          }
-        : {
-            title: `Suspend ${userName}?`,
-            message: "They are signed out on every device and can't sign in until you restore them. Their data and posts are kept.",
-            confirmLabel: "Suspend",
-            tone: "danger",
-          },
-    );
-    if (!ok) return;
-
+  async function submit(event: FormEvent) {
+    event.preventDefault();
     setBusy(true);
+    setFailure("");
+    setWarning("");
+
     try {
-      const result = await apiRequest<{ warning: string | null; changed?: boolean }>(
+      const result = await apiRequest<{ warning: string | null }>(
         `/api/admin/users/${userId}/suspension`,
-        { method: "POST", body: JSON.stringify({ suspended: !suspended, reason: reason.trim() }) },
+        { method: "POST", body: JSON.stringify({ suspended: !suspended, reason }) },
       );
       setReason("");
-      if (result.warning) toast(result.warning, "info");
-      else if (result.changed === false) toast(suspended ? "This account was already restored." : "This account was already suspended.", "info");
-      else toast(suspended ? "Access restored." : "Account suspended.");
+      setWarning(result.warning ?? "");
       router.refresh();
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Unable to update the account.", "error");
+      setFailure(error instanceof Error ? error.message : "Unable to update the account.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Section
-      title="Account access"
-      description={
-        suspended
-          ? "This account is suspended. They can't sign in. Their data and posts are kept."
-          : "Suspending signs this user out everywhere and stops them signing in. Their data and posts are kept."
-      }
-      actions={suspended ? <Badge tone="danger">Suspended</Badge> : <Badge tone="success">Active</Badge>}
-      className={suspended ? "!bg-red-500/[.07]" : ""}
-    >
+    <section className={`mt-6 rounded-xl p-5 ${suspended ? "bg-red-400/10" : "bg-white/[.04]"}`}>
+      <h2 className="text-sm font-semibold text-white">
+        {suspended ? "This account is suspended" : "Account access"}
+      </h2>
+      <p className="mt-1 text-sm leading-6 text-white/50">
+        {suspended
+          ? "They can't sign in. Their data and posts are kept."
+          : "Suspending signs this user out and stops them signing in. Their data and posts are kept."}
+      </p>
+
       {!suspended && blockedReason ? (
-        <p className="rounded-xl bg-white/[.04] px-4 py-3 text-sm text-white/50">{blockedReason}</p>
-      ) : suspended ? (
-        <Button onClick={submit} loading={busy}>
-          {!busy && <RotateCcw className="h-3.5 w-3.5" />}
-          Restore access
-        </Button>
+        <p className="mt-3 text-sm text-white/40">{blockedReason}</p>
       ) : (
-        <div className="space-y-3">
-          <Field label="Reason" required hint="Only admins see this. It is saved in the audit log.">
-            <textarea
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              maxLength={500}
-              placeholder="For example: repeated spam in the community"
-              className={`${textareaClass} !min-h-20`}
-            />
-          </Field>
-          <Button variant="danger" onClick={submit} loading={busy} disabled={!reason.trim()}>
-            {!busy && <Ban className="h-3.5 w-3.5" />}
-            Suspend user
-          </Button>
-        </div>
+        <form onSubmit={submit} className="mt-4 space-y-3">
+          {!suspended && (
+            <label className="block space-y-2 text-xs text-white/50">
+              <span>Reason (only admins see this)</span>
+              <textarea
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                required
+                maxLength={500}
+                className="min-h-20 w-full resize-y rounded-lg bg-white/[.06] p-3 text-sm text-white outline-none transition focus:bg-white/[.1]"
+              />
+            </label>
+          )}
+          <button
+            type="submit"
+            disabled={busy || (!suspended && !reason.trim())}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition disabled:opacity-40 ${
+              suspended
+                ? "bg-white/10 text-white hover:bg-white/20"
+                : "bg-red-500/20 text-red-100 hover:bg-red-500/30"
+            }`}
+          >
+            {suspended ? <RotateCcw className="h-3.5 w-3.5" /> : <Ban className="h-3.5 w-3.5" />}
+            {busy ? "Saving…" : suspended ? "Restore access" : "Suspend user"}
+          </button>
+        </form>
       )}
-    </Section>
+
+      {failure && <p role="alert" className="mt-3 text-sm text-red-200">{failure}</p>}
+      {warning && <p role="status" className="mt-3 text-sm text-amber-200">{warning}</p>}
+    </section>
   );
 }

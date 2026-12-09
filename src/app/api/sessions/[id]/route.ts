@@ -26,7 +26,7 @@ export async function GET(_request: Request, params: Context) {
     return new NextResponse(sessionCalendar(session, `${site.url}/classes`), {
       headers: { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="class.ics"', "Cache-Control": "private, no-store" },
     });
-  }, { allowDuringMaintenance: true });
+  });
 }
 
 // POST: join. The meeting link is given only while the class is open.

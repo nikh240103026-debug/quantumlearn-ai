@@ -409,9 +409,7 @@ export default function QuestionsClient() {
                             {question.status ===
                             "answered"
                               ? "Answered"
-                              : question.status === "hidden"
-                                ? "Hidden by a moderator"
-                                : "Unanswered"}
+                              : "Unanswered"}
                           </span>
                         </div>
 

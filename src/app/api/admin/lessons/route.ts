@@ -1,371 +1,1311 @@
-import { NextResponse, type NextRequest } from "next/server";
-
-import { requireAdminApi, writeAdminAuditLog } from "@/lib/admin";
-import { ApiFailure, UUID, readBody, withAdmin } from "@/lib/api-route";
+// fixing deployemeny error
+import { NextRequest, NextResponse } from "next/server";
+import {
+  adminErrorResponse,
+  AdminAuthorizationError,
+  requireAdminApi,
+  writeAdminAuditLog,
+} from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
-/*
- * Admin lessons API.
- *
- * Reads and writes use the service-role client after the admin check:
- * the admin's own session is subject to the paid-content RLS rules.
- *
- * The list leaves out `content` (it can be hundreds of KB per lesson);
- * the editor loads one lesson with `?id=`.
- */
+const MAX_TITLE_LENGTH = 160;
+const MAX_SLUG_LENGTH = 120;
+const MAX_DESCRIPTION_LENGTH = 5000;
+const MAX_CONTENT_LENGTH = 500000;
 
-type Db = Awaited<ReturnType<typeof requireAdminApi>>["adminSupabase"];
+function cleanString(
+  value: unknown,
+  maxLength: number,
+): string {
+  if (typeof value !== "string") {
+    return "";
+  }
 
-const LIST_FIELDS =
-  "id, course_id, title, slug, description, order_index, duration_minutes, is_published, created_at, updated_at, courses ( id, title, slug )";
-const FULL_FIELDS =
-  "id, course_id, title, slug, description, content, order_index, duration_minutes, is_published, created_at, updated_at";
-const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const MAX_CONTENT = 500_000;
-const MISSING_TABLE = new Set(["PGRST205", "42P01"]);
+  return value.trim().slice(0, maxLength);
+}
 
-function clientMeta(request: Request) {
+function normalizeSlug(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, MAX_SLUG_LENGTH);
+}
+
+function parsePositiveInteger(
+  value: unknown,
+): number | null {
+  const number = Number(value);
+
+  if (
+    !Number.isInteger(number) ||
+    number < 1 ||
+    number > 100000
+  ) {
+    return null;
+  }
+
+  return number;
+}
+
+function parseDuration(
+  value: unknown,
+): number | null {
+  if (
+    value === null ||
+    value === undefined ||
+    value === ""
+  ) {
+    return null;
+  }
+
+  const number = Number(value);
+
+  if (
+    !Number.isInteger(number) ||
+    number < 1 ||
+    number > 1440
+  ) {
+    return null;
+  }
+
+  return number;
+}
+
+function getClientMetadata(
+  request: NextRequest,
+) {
   return {
-    ipAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
-    userAgent: request.headers.get("user-agent"),
+    ipAddress:
+      request.headers
+        .get("x-forwarded-for")
+        ?.split(",")[0]
+        ?.trim() ?? null,
+
+    userAgent:
+      request.headers.get("user-agent") ??
+      null,
   };
 }
 
-/** A search term that is safe inside a PostgREST or() filter. */
-function searchPattern(raw: string | null): string {
-  const text = (raw ?? "").trim().slice(0, 100).replace(/[%_,.()"'\\*:]/g, "_").replace(/\s+/g, " ");
-  return text ? `%${text}%` : "";
-}
+export async function GET(
+  request: NextRequest,
+) {
+  try {
+    const { supabase } =
+      await requireAdminApi();
 
-function uuid(value: unknown, message: string): string {
-  if (typeof value !== "string" || !UUID.test(value.trim())) throw new ApiFailure(message, 404);
-  return value.trim();
-}
+    const params =
+      request.nextUrl.searchParams;
 
-function cleanTitle(value: unknown): string {
-  const title = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
-  if (!title) throw new ApiFailure("Enter a lesson title.", 400);
-  if (title.length > 160) throw new ApiFailure("Lesson title can be up to 160 characters.", 400);
-  return title;
-}
+    const search =
+      params.get("search")?.trim() ?? "";
 
-function cleanSlug(value: unknown): string {
-  const slug = typeof value === "string"
-    ? value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
-    : "";
-  if (!slug) throw new ApiFailure("Enter a slug: lowercase letters, numbers and dashes.", 400);
-  if (slug.length > 120) throw new ApiFailure("Slug can be up to 120 characters.", 400);
-  if (!SLUG_PATTERN.test(slug)) throw new ApiFailure("Slug can only use lowercase letters, numbers and dashes.", 400);
-  return slug;
-}
+    const courseId =
+      params.get("courseId")?.trim() ?? "";
 
-// Long text used to be cut off silently at the limit; say so instead.
-function cleanText(value: unknown, name: string, max: number, trim = true): string | null {
-  if (value === null || value === undefined) return null;
-  if (typeof value !== "string") throw new ApiFailure(`${name} must be text.`, 400);
-  if (value.length > max) throw new ApiFailure(`${name} can be up to ${max.toLocaleString("en-IN")} characters.`, 400);
-  const text = trim ? value.trim() : value.replace(/\s+$/, "");
-  return text.trim() ? text : null;
-}
+    const published =
+      params.get("published");
 
-function cleanOrder(value: unknown): number {
-  const number = Number(value);
-  if (value === "" || value === null || typeof value === "boolean" || !Number.isInteger(number) || number < 1 || number > 100000) {
-    throw new ApiFailure("Order must be a whole number from 1 to 100,000.", 400);
-  }
-  return number;
-}
+    const pageValue = Number(
+      params.get("page") ?? "1",
+    );
 
-function cleanDuration(value: unknown): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const number = Number(value);
-  if (typeof value === "boolean" || !Number.isInteger(number) || number < 1 || number > 1440) {
-    throw new ApiFailure("Duration must be a whole number of minutes from 1 to 1440.", 400);
-  }
-  return number;
-}
+    const pageSizeValue = Number(
+      params.get("pageSize") ?? "25",
+    );
 
-function cleanBoolean(value: unknown, name: string): boolean {
-  if (typeof value !== "boolean") throw new ApiFailure(`${name} must be true or false.`, 400);
-  return value;
-}
+    const page =
+      Number.isInteger(pageValue) &&
+      pageValue > 0
+        ? pageValue
+        : 1;
 
-async function count(db: Db, table: string, column: string, value: string): Promise<number> {
-  const { count: n, error } = await db.from(table).select("*", { count: "exact", head: true }).eq(column, value);
-  if (error) {
-    if (MISSING_TABLE.has(error.code)) return 0;
-    throw error;
-  }
-  return n ?? 0;
-}
+    const pageSize =
+      Number.isInteger(pageSizeValue) &&
+      pageSizeValue > 0
+        ? Math.min(pageSizeValue, 100)
+        : 25;
 
-/*
- * Lesson pages are found by slug alone (/learn/<slug>), so a slug must be
- * unique across all courses. The old check was per course: two courses
- * with the same lesson slug broke both lesson pages.
- */
-async function assertSlugFree(db: Db, slug: string, exceptId?: string) {
-  let query = db.from("lessons").select("id, courses ( title )").eq("slug", slug).limit(1);
-  if (exceptId) query = query.neq("id", exceptId);
-  const { data, error } = await query;
-  if (error) throw error;
-  if (data?.length) {
-    const owner = data[0].courses as { title?: string } | { title?: string }[] | null;
-    const title = Array.isArray(owner) ? owner[0]?.title : owner?.title;
-    throw new ApiFailure(`Another lesson${title ? ` in "${title}"` : ""} already uses this slug. Slugs must be unique across all courses.`, 409);
-  }
-}
+    const from =
+      (page - 1) * pageSize;
 
-async function assertOrderFree(db: Db, courseId: string, order: number, exceptId?: string) {
-  let query = db.from("lessons").select("id, title").eq("course_id", courseId).eq("order_index", order).limit(1);
-  if (exceptId) query = query.neq("id", exceptId);
-  const { data, error } = await query;
-  if (error) throw error;
-  if (data?.length) throw new ApiFailure(`Order ${order} is already used by "${data[0].title}" in this course.`, 409);
-}
+    const to =
+      from + pageSize - 1;
 
-async function nextOrder(db: Db, courseId: string): Promise<number> {
-  const { data, error } = await db
-    .from("lessons")
-    .select("order_index")
-    .eq("course_id", courseId)
-    .order("order_index", { ascending: false })
-    .limit(1);
-  if (error) throw error;
-  return (data?.[0]?.order_index ?? 0) + 1;
-}
+    let query = supabase
+      .from("lessons")
+      .select(
+        `
+          id,
+          course_id,
+          title,
+          slug,
+          description,
+          content,
+          order_index,
+          duration_minutes,
+          is_published,
+          created_at,
+          updated_at,
+          courses (
+            id,
+            title,
+            slug
+          )
+        `,
+        {
+          count: "exact",
+        },
+      )
+      .order("course_id", {
+        ascending: true,
+      })
+      .order("order_index", {
+        ascending: true,
+      })
+      .range(from, to);
 
-async function assertCourse(db: Db, courseId: string) {
-  const { data, error } = await db.from("courses").select("id").eq("id", courseId).maybeSingle();
-  if (error) throw error;
-  if (!data) throw new ApiFailure("The selected course no longer exists.", 404);
-}
-
-function conflict(error: { code?: string }): never {
-  if (error.code === "23505") throw new ApiFailure("Another lesson already uses this slug or order.", 409);
-  throw error;
-}
-
-export async function GET(request: NextRequest) {
-  return withAdmin("ADMIN_LESSONS_GET", async ({ adminSupabase: db }) => {
-    const params = request.nextUrl.searchParams;
-
-    // One lesson with its content, for the editor.
-    const oneId = params.get("id");
-    if (oneId) {
-      const id = uuid(oneId, "Lesson not found.");
-      const { data, error } = await db.from("lessons").select(FULL_FIELDS).eq("id", id).maybeSingle();
-      if (error) throw error;
-      if (!data) throw new ApiFailure("Lesson not found. It may have been deleted.", 404);
-      const [progressCount, chapterCount] = await Promise.all([
-        count(db, "user_progress", "lesson_id", id),
-        count(db, "chapters", "lesson_id", id),
-      ]);
-      return { lesson: data, progressCount, chapterCount };
+    if (courseId) {
+      query = query.eq(
+        "course_id",
+        courseId,
+      );
     }
 
-    const page = Math.max(1, Math.floor(Number(params.get("page")) || 1));
-    const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params.get("pageSize")) || 25)));
-    const pattern = searchPattern(params.get("search"));
-    const courseId = params.get("courseId")?.trim() ?? "";
-    const published = params.get("published");
-    const searchFilter = pattern ? `title.ilike.${pattern},slug.ilike.${pattern},description.ilike.${pattern}` : "";
-    if (courseId && !UUID.test(courseId)) throw new ApiFailure("Course not found.", 404);
+    if (
+      published === "true"
+    ) {
+      query = query.eq(
+        "is_published",
+        true,
+      );
+    }
 
-    let query = db.from("lessons").select(LIST_FIELDS, { count: "exact" });
-    if (courseId) query = query.eq("course_id", courseId);
-    if (published === "true" || published === "false") query = query.eq("is_published", published === "true");
-    if (searchFilter) query = query.or(searchFilter);
+    if (
+      published === "false"
+    ) {
+      query = query.eq(
+        "is_published",
+        false,
+      );
+    }
 
-    const from = (page - 1) * pageSize;
-    const { data, error, count: total } = await query
-      .order("course_id", { ascending: true })
-      .order("order_index", { ascending: true })
-      .order("id")
-      .range(from, from + pageSize - 1);
-    if (error) throw error;
+    if (search) {
+      // Strip LIKE wildcards and PostgREST `or` syntax characters
+      // (the old "\\$" replacement turned % and _ into "\$" and left
+      // brackets/quotes that broke the filter with a 500).
+      const safeSearch = search
+        .replace(/[%_,.()"'\\*:]/g, " ")
+        .trim();
 
-    const countFor = async (value: boolean) => {
-      let q = db.from("lessons").select("id", { count: "exact", head: true }).eq("is_published", value);
-      if (courseId) q = q.eq("course_id", courseId);
-      if (searchFilter) q = q.or(searchFilter);
-      const { count: n, error: e } = await q;
-      if (e) throw e;
-      return n ?? 0;
-    };
-    const [publishedCount, draftCount] = await Promise.all([countFor(true), countFor(false)]);
+      query = query.or(
+        `title.ilike.%${safeSearch}%,slug.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`,
+      );
+    }
 
-    return {
+    const {
+      data,
+      count,
+      error,
+    } = await query;
+
+    if (error) {
+      console.error(
+        "[ADMIN_LESSONS_GET]",
+        error,
+      );
+
+      return NextResponse.json(
+        {
+          error:
+            "Unable to load lessons.",
+        },
+        {
+          status: 500,
+        },
+      );
+    }
+
+    return NextResponse.json({
       lessons: data ?? [],
-      counts: { all: publishedCount + draftCount, published: publishedCount, draft: draftCount },
-      nextOrder: courseId ? await nextOrder(db, courseId) : null,
-      pagination: { page, pageSize, total: total ?? 0, totalPages: Math.ceil((total ?? 0) / pageSize) },
-    };
-  });
+      pagination: {
+        page,
+        pageSize,
+        total: count ?? 0,
+        totalPages: Math.ceil(
+          (count ?? 0) / pageSize,
+        ),
+      },
+    });
+  } catch (error) {
+    if (
+      error instanceof
+      AdminAuthorizationError
+    ) {
+      return NextResponse.json(
+        {
+          error: error.message,
+        },
+        {
+          status: error.status,
+        },
+      );
+    }
+
+    // 400 for a malformed JSON body; generic 500 otherwise
+    // (raw error text is logged, not returned).
+    return adminErrorResponse(
+      error,
+      "Something went wrong. Please try again.",
+      "[ADMIN_LESSONS_GET]",
+    );
+  }
 }
 
-export async function POST(request: NextRequest) {
-  return withAdmin("ADMIN_LESSONS_POST", async ({ supabase, adminSupabase: db, admin }) => {
-    const body = await readBody(request);
-    const courseId = uuid(body.courseId, "Pick a course for this lesson.");
-    const title = cleanTitle(body.title);
-    const slug = cleanSlug(body.slug || title);
+export async function POST(
+  request: NextRequest,
+) {
+  try {
+    const {
+      supabase,
+      admin,
+    } = await requireAdminApi();
 
-    await assertCourse(db, courseId);
-    await assertSlugFree(db, slug);
+    const body = await request.json();
 
-    // Blank order puts the lesson at the end of the course.
-    const orderIndex = body.orderIndex === undefined || body.orderIndex === null || body.orderIndex === ""
-      ? await nextOrder(db, courseId)
-      : cleanOrder(body.orderIndex);
-    await assertOrderFree(db, courseId, orderIndex);
+    const courseId = cleanString(
+      body.courseId,
+      100,
+    );
 
-    const row = {
-      course_id: courseId,
-      title,
-      slug,
-      description: cleanText(body.description, "Description", 5000),
-      content: cleanText(body.content, "Lesson content", MAX_CONTENT, false),
-      order_index: orderIndex,
-      duration_minutes: cleanDuration(body.durationMinutes),
-      is_published: body.isPublished === undefined ? false : cleanBoolean(body.isPublished, "Published"),
-    };
+    const title = cleanString(
+      body.title,
+      MAX_TITLE_LENGTH,
+    );
 
-    const { data: lesson, error } = await db.from("lessons").insert(row).select(FULL_FIELDS).single();
-    if (error) conflict(error);
+    const suppliedSlug = cleanString(
+      body.slug,
+      MAX_SLUG_LENGTH,
+    );
+
+    const slug = normalizeSlug(
+      suppliedSlug || title,
+    );
+
+    const description =
+      cleanString(
+        body.description,
+        MAX_DESCRIPTION_LENGTH,
+      );
+
+    const content =
+      cleanString(
+        body.content,
+        MAX_CONTENT_LENGTH,
+      );
+
+    const orderIndex =
+      parsePositiveInteger(
+        body.orderIndex,
+      );
+
+    const durationMinutes =
+      parseDuration(
+        body.durationMinutes,
+      );
+
+    const isPublished =
+      body.isPublished === true;
+
+    if (!courseId) {
+      return NextResponse.json(
+        {
+          error:
+            "Course is required.",
+        },
+        {
+          status: 400,
+        },
+      );
+    }
+
+    if (!title) {
+      return NextResponse.json(
+        {
+          error:
+            "Lesson title is required.",
+        },
+        {
+          status: 400,
+        },
+      );
+    }
+
+    if (!slug) {
+      return NextResponse.json(
+        {
+          error:
+            "A valid lesson slug is required.",
+        },
+        {
+          status: 400,
+        },
+      );
+    }
+
+    if (orderIndex === null) {
+      return NextResponse.json(
+        {
+          error:
+            "A valid lesson order is required.",
+        },
+        {
+          status: 400,
+        },
+      );
+    }
+
+    if (
+      body.durationMinutes !==
+        undefined &&
+      body.durationMinutes !== null &&
+      body.durationMinutes !== "" &&
+      durationMinutes === null
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Duration must be between 1 and 1440 minutes.",
+        },
+        {
+          status: 400,
+        },
+      );
+    }
+
+    const {
+      data: course,
+      error: courseError,
+    } = await supabase
+      .from("courses")
+      .select(
+        "id, title, slug, is_published",
+      )
+      .eq("id", courseId)
+      .maybeSingle();
+
+    if (courseError) {
+      console.error(
+        "[ADMIN_LESSONS_POST_COURSE]",
+        courseError,
+      );
+
+      return NextResponse.json(
+        {
+          error:
+            "Unable to validate course.",
+        },
+        {
+          status: 500,
+        },
+      );
+    }
+
+    if (!course) {
+      return NextResponse.json(
+        {
+          error:
+            "Selected course does not exist.",
+        },
+        {
+          status: 404,
+        },
+      );
+    }
+
+    const {
+      data: duplicateSlug,
+    } = await supabase
+      .from("lessons")
+      .select("id")
+      .eq("course_id", courseId)
+      .eq("slug", slug)
+      .maybeSingle();
+
+    if (duplicateSlug) {
+      return NextResponse.json(
+        {
+          error:
+            "A lesson with this slug already exists in this course.",
+        },
+        {
+          status: 409,
+        },
+      );
+    }
+
+    const {
+      data: duplicateOrder,
+    } = await supabase
+      .from("lessons")
+      .select("id")
+      .eq("course_id", courseId)
+      .eq(
+        "order_index",
+        orderIndex,
+      )
+      .maybeSingle();
+
+    if (duplicateOrder) {
+      return NextResponse.json(
+        {
+          error:
+            "This lesson order is already used in the selected course.",
+        },
+        {
+          status: 409,
+        },
+      );
+    }
+
+    const {
+      data: lesson,
+      error,
+    } = await supabase
+      .from("lessons")
+      .insert({
+        course_id: courseId,
+        title,
+        slug,
+        description:
+          description || null,
+        content: content || null,
+        order_index: orderIndex,
+        duration_minutes:
+          durationMinutes,
+        is_published:
+          isPublished,
+      })
+      .select(
+        `
+          id,
+          course_id,
+          title,
+          slug,
+          description,
+          content,
+          order_index,
+          duration_minutes,
+          is_published,
+          created_at,
+          updated_at
+        `,
+      )
+      .single();
+
+    if (error) {
+      console.error(
+        "[ADMIN_LESSONS_POST]",
+        error,
+      );
+
+      // Unique constraint (e.g. two saves racing past the duplicate
+      // pre-check): a conflict, not a server error.
+      if (error.code === "23505") {
+        return NextResponse.json(
+          {
+            error:
+              "A lesson with this slug or order already exists.",
+          },
+          {
+            status: 409,
+          },
+        );
+      }
+
+      return NextResponse.json(
+        {
+          error:
+            "Unable to create lesson.",
+        },
+        {
+          status: 500,
+        },
+      );
+    }
 
     await writeAdminAuditLog({
       supabase,
       action: "lesson.created",
       resourceType: "lesson",
-      resourceId: lesson!.id,
-      newData: { ...lesson!, content: undefined, content_length: lesson!.content?.length ?? 0 },
-      metadata: { adminUserId: admin.id, courseId },
-      ...clientMeta(request),
+      resourceId: lesson.id,
+      newData: lesson,
+      metadata: {
+        adminUserId: admin.id,
+        courseId,
+      },
+      ...getClientMetadata(request),
     });
 
-    return NextResponse.json({ lesson }, { status: 201 });
-  });
+    return NextResponse.json(
+      {
+        lesson,
+      },
+      {
+        status: 201,
+      },
+    );
+  } catch (error) {
+    if (
+      error instanceof
+      AdminAuthorizationError
+    ) {
+      return NextResponse.json(
+        {
+          error: error.message,
+        },
+        {
+          status: error.status,
+        },
+      );
+    }
+
+    // 400 for a malformed JSON body; generic 500 otherwise
+    // (raw error text is logged, not returned).
+    return adminErrorResponse(
+      error,
+      "Something went wrong. Please try again.",
+      "[ADMIN_LESSONS_POST]",
+    );
+  }
 }
 
-export async function PATCH(request: NextRequest) {
-  return withAdmin("ADMIN_LESSONS_PATCH", async ({ supabase, adminSupabase: db, admin }) => {
-    const body = await readBody(request);
-    const id = uuid(body.id, "Lesson not found.");
-
-    const { data: previous, error: lookupError } = await db.from("lessons").select(FULL_FIELDS).eq("id", id).maybeSingle();
-    if (lookupError) throw lookupError;
-    if (!previous) throw new ApiFailure("Lesson not found. It may have been deleted.", 404);
-
-    const updates: Record<string, unknown> = {};
-    if (body.courseId !== undefined) updates.course_id = uuid(body.courseId, "Pick a course for this lesson.");
-    if (body.title !== undefined) updates.title = cleanTitle(body.title);
-    if (body.slug !== undefined) updates.slug = cleanSlug(body.slug);
-    if (body.description !== undefined) updates.description = cleanText(body.description, "Description", 5000);
-    if (body.content !== undefined) updates.content = cleanText(body.content, "Lesson content", MAX_CONTENT, false);
-    if (body.orderIndex !== undefined) updates.order_index = cleanOrder(body.orderIndex);
-    if (body.durationMinutes !== undefined) updates.duration_minutes = cleanDuration(body.durationMinutes);
-    if (body.isPublished !== undefined) updates.is_published = cleanBoolean(body.isPublished, "Published");
-
-    // Drop fields that didn't change, so the checks below only run when needed.
-    for (const key of Object.keys(updates)) {
-      if (updates[key] === (previous as Record<string, unknown>)[key]) delete updates[key];
-    }
-    if (!Object.keys(updates).length) return { lesson: previous, unchanged: true };
-
-    const nextCourse = (updates.course_id as string | undefined) ?? previous.course_id;
-    if (updates.course_id !== undefined) {
-      await assertCourse(db, nextCourse);
-      // Progress rows carry the course id; moving the lesson would
-      // leave them counted against the old course.
-      const progress = await count(db, "user_progress", "lesson_id", id);
-      if (progress > 0) {
-        throw new ApiFailure(
-          `${progress} ${progress === 1 ? "learner has" : "learners have"} progress in this lesson, so it can't move to another course. Copy it instead.`,
-          409,
-        );
-      }
-    }
-    if (updates.slug !== undefined) await assertSlugFree(db, updates.slug as string, id);
-    if (updates.order_index !== undefined || updates.course_id !== undefined) {
-      await assertOrderFree(db, nextCourse, (updates.order_index as number | undefined) ?? previous.order_index, id);
-    }
-
-    updates.updated_at = new Date().toISOString();
-    const { data: lesson, error } = await db.from("lessons").update(updates).eq("id", id).select(FULL_FIELDS).maybeSingle();
-    if (error) conflict(error);
-    if (!lesson) throw new ApiFailure("Lesson not found. It may have been deleted.", 404);
-
-    const keys = Object.keys(updates).filter((k) => k !== "updated_at");
-    const strip = (row: typeof previous) => ({ ...row, content: undefined, content_length: row.content?.length ?? 0 });
-    await writeAdminAuditLog({
+export async function PATCH(
+  request: NextRequest,
+) {
+  try {
+    const {
       supabase,
-      action: keys.length === 1 && keys[0] === "is_published"
-        ? lesson.is_published ? "lesson.published" : "lesson.unpublished"
-        : "lesson.updated",
-      resourceType: "lesson",
-      resourceId: id,
-      previousData: strip(previous),
-      newData: strip(lesson),
-      metadata: { adminUserId: admin.id, changed: keys },
-      ...clientMeta(request),
-    });
+      admin,
+    } = await requireAdminApi();
 
-    return { lesson };
-  });
-}
+    const body = await request.json();
 
-/*
- * DELETE { id }
- *
- * Notes, quiz results, translations and sources cascade away with the
- * lesson in the database, so anything a learner did with it blocks the
- * delete. Unpublish instead.
- */
-export async function DELETE(request: NextRequest) {
-  return withAdmin("ADMIN_LESSONS_DELETE", async ({ supabase, adminSupabase: db, admin }) => {
-    const body = await readBody(request);
-    const id = uuid(body.id, "Lesson not found.");
+    const id = cleanString(
+      body.id,
+      100,
+    );
 
-    const { data: lesson, error: lookupError } = await db
+    if (!id) {
+      return NextResponse.json(
+        {
+          error:
+            "Lesson ID is required.",
+        },
+        {
+          status: 400,
+        },
+      );
+    }
+
+    const {
+      data: previousLesson,
+      error: lookupError,
+    } = await supabase
       .from("lessons")
-      .select("id, course_id, title, slug, description, order_index, is_published")
+      .select(
+        `
+          id,
+          course_id,
+          title,
+          slug,
+          description,
+          content,
+          order_index,
+          duration_minutes,
+          is_published,
+          created_at,
+          updated_at
+        `,
+      )
       .eq("id", id)
       .maybeSingle();
-    if (lookupError) throw lookupError;
-    if (!lesson) throw new ApiFailure("Lesson not found. It may have been deleted.", 404);
 
-    const checks: [string, number][] = [
-      ["progress records", await count(db, "user_progress", "lesson_id", id)],
-      ["quiz results", await count(db, "lesson_quiz_results", "lesson_id", id)],
-      ["notes", await count(db, "lesson_notes", "lesson_id", id)],
-      ["practice results", lesson.slug ? await count(db, "practice_results", "lesson_slug", lesson.slug) : 0],
-    ];
-    const used = checks.filter(([, n]) => n > 0);
-    if (used.length) {
+    if (lookupError) {
+      console.error(
+        "[ADMIN_LESSONS_PATCH_LOOKUP]",
+        lookupError,
+      );
+
       return NextResponse.json(
         {
-          error: `Learners have used this lesson (${used.map(([label, n]) => `${n} ${label}`).join(", ")}). Unpublish it instead of deleting it.`,
-          dependencyCount: used.reduce((sum, [, n]) => sum + n, 0),
+          error:
+            "Unable to find lesson.",
         },
-        { status: 409 },
+        {
+          status: 500,
+        },
       );
     }
 
-    const chapterCount = await count(db, "chapters", "lesson_id", id);
-    if (chapterCount > 0) {
+    if (!previousLesson) {
       return NextResponse.json(
         {
-          error: `This lesson still has ${chapterCount} ${chapterCount === 1 ? "chapter" : "chapters"}. Delete or move them first.`,
-          dependencyCount: chapterCount,
+          error:
+            "Lesson not found.",
         },
-        { status: 409 },
+        {
+          status: 404,
+        },
       );
     }
 
-    const { error } = await db.from("lessons").delete().eq("id", id);
-    if (error) throw error;
+    const updates: Record<
+      string,
+      unknown
+    > = {};
+
+    if (
+      Object.prototype.hasOwnProperty.call(
+        body,
+        "courseId",
+      )
+    ) {
+      const courseId = cleanString(
+        body.courseId,
+        100,
+      );
+
+      if (!courseId) {
+        return NextResponse.json(
+          {
+            error:
+              "Course is required.",
+          },
+          {
+            status: 400,
+          },
+        );
+      }
+
+      const {
+        data: course,
+      } = await supabase
+        .from("courses")
+        .select("id")
+        .eq("id", courseId)
+        .maybeSingle();
+
+      if (!course) {
+        return NextResponse.json(
+          {
+            error:
+              "Selected course does not exist.",
+          },
+          {
+            status: 404,
+          },
+        );
+      }
+
+      updates.course_id =
+        courseId;
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(
+        body,
+        "title",
+      )
+    ) {
+      const title = cleanString(
+        body.title,
+        MAX_TITLE_LENGTH,
+      );
+
+      if (!title) {
+        return NextResponse.json(
+          {
+            error:
+              "Lesson title cannot be empty.",
+          },
+          {
+            status: 400,
+          },
+        );
+      }
+
+      updates.title = title;
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(
+        body,
+        "slug",
+      )
+    ) {
+      const slug =
+        normalizeSlug(
+          cleanString(
+            body.slug,
+            MAX_SLUG_LENGTH,
+          ),
+        );
+
+      if (!slug) {
+        return NextResponse.json(
+          {
+            error:
+              "Lesson slug cannot be empty.",
+          },
+          {
+            status: 400,
+          },
+        );
+      }
+
+      updates.slug = slug;
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(
+        body,
+        "description",
+      )
+    ) {
+      updates.description =
+        cleanString(
+          body.description,
+          MAX_DESCRIPTION_LENGTH,
+        ) || null;
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(
+        body,
+        "content",
+      )
+    ) {
+      updates.content =
+        cleanString(
+          body.content,
+          MAX_CONTENT_LENGTH,
+        ) || null;
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(
+        body,
+        "orderIndex",
+      )
+    ) {
+      const orderIndex =
+        parsePositiveInteger(
+          body.orderIndex,
+        );
+
+      if (orderIndex === null) {
+        return NextResponse.json(
+          {
+            error:
+              "Lesson order must be a positive integer.",
+          },
+          {
+            status: 400,
+          },
+        );
+      }
+
+      updates.order_index =
+        orderIndex;
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(
+        body,
+        "durationMinutes",
+      )
+    ) {
+      if (
+        body.durationMinutes ===
+          null ||
+        body.durationMinutes === ""
+      ) {
+        updates.duration_minutes =
+          null;
+      } else {
+        const duration =
+          parseDuration(
+            body.durationMinutes,
+          );
+
+        if (duration === null) {
+          return NextResponse.json(
+            {
+              error:
+                "Duration must be between 1 and 1440 minutes.",
+            },
+            {
+              status: 400,
+            },
+          );
+        }
+
+        updates.duration_minutes =
+          duration;
+      }
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(
+        body,
+        "isPublished",
+      )
+    ) {
+      if (
+        typeof body.isPublished !==
+        "boolean"
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "isPublished must be a boolean.",
+          },
+          {
+            status: 400,
+          },
+        );
+      }
+
+      updates.is_published =
+        body.isPublished;
+    }
+
+    const nextCourseId =
+      (updates.course_id as
+        | string
+        | undefined) ??
+      previousLesson.course_id;
+
+    const nextSlug =
+      (updates.slug as
+        | string
+        | undefined) ??
+      previousLesson.slug;
+
+    const nextOrder =
+      (updates.order_index as
+        | number
+        | undefined) ??
+      previousLesson.order_index;
+
+    const {
+      data: duplicateSlug,
+    } = await supabase
+      .from("lessons")
+      .select("id")
+      .eq(
+        "course_id",
+        nextCourseId,
+      )
+      .eq("slug", nextSlug)
+      .neq("id", id)
+      .maybeSingle();
+
+    if (duplicateSlug) {
+      return NextResponse.json(
+        {
+          error:
+            "Another lesson already uses this slug in the selected course.",
+        },
+        {
+          status: 409,
+        },
+      );
+    }
+
+    const {
+      data: duplicateOrder,
+    } = await supabase
+      .from("lessons")
+      .select("id")
+      .eq(
+        "course_id",
+        nextCourseId,
+      )
+      .eq(
+        "order_index",
+        nextOrder,
+      )
+      .neq("id", id)
+      .maybeSingle();
+
+    if (duplicateOrder) {
+      return NextResponse.json(
+        {
+          error:
+            "Another lesson already uses this order in the selected course.",
+        },
+        {
+          status: 409,
+        },
+      );
+    }
+
+    if (
+      Object.keys(updates).length ===
+      0
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "No valid changes supplied.",
+        },
+        {
+          status: 400,
+        },
+      );
+    }
+
+    const {
+      data: lesson,
+      error,
+    } = await supabase
+      .from("lessons")
+      .update(updates)
+      .eq("id", id)
+      .select(
+        `
+          id,
+          course_id,
+          title,
+          slug,
+          description,
+          content,
+          order_index,
+          duration_minutes,
+          is_published,
+          created_at,
+          updated_at
+        `,
+      )
+      .single();
+
+    if (error) {
+      console.error(
+        "[ADMIN_LESSONS_PATCH]",
+        error,
+      );
+
+      // Unique constraint (e.g. two saves racing past the duplicate
+      // pre-check): a conflict, not a server error.
+      if (error.code === "23505") {
+        return NextResponse.json(
+          {
+            error:
+              "A lesson with this slug or order already exists.",
+          },
+          {
+            status: 409,
+          },
+        );
+      }
+
+      return NextResponse.json(
+        {
+          error:
+            "Unable to update lesson.",
+        },
+        {
+          status: 500,
+        },
+      );
+    }
+
+    await writeAdminAuditLog({
+      supabase,
+      action: "lesson.updated",
+      resourceType: "lesson",
+      resourceId: id,
+      previousData:
+        previousLesson,
+      newData: lesson,
+      metadata: {
+        adminUserId: admin.id,
+      },
+      ...getClientMetadata(request),
+    });
+
+    return NextResponse.json({
+      lesson,
+    });
+  } catch (error) {
+    if (
+      error instanceof
+      AdminAuthorizationError
+    ) {
+      return NextResponse.json(
+        {
+          error: error.message,
+        },
+        {
+          status: error.status,
+        },
+      );
+    }
+
+    // 400 for a malformed JSON body; generic 500 otherwise
+    // (raw error text is logged, not returned).
+    return adminErrorResponse(
+      error,
+      "Something went wrong. Please try again.",
+      "[ADMIN_LESSONS_PATCH]",
+    );
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+) {
+  try {
+    // adminSupabase (service role) is used for the learner-dependency
+    // counts: the admin's own session only sees the admin's own rows
+    // under RLS, so other learners' progress looked like zero and
+    // lessons/chapters with real progress were hard-deleted.
+    const {
+      supabase,
+      adminSupabase,
+      admin,
+    } = await requireAdminApi();
+
+    const body = await request.json();
+
+    const id = cleanString(
+      body.id,
+      100,
+    );
+
+    if (!id) {
+      return NextResponse.json(
+        {
+          error:
+            "Lesson ID is required.",
+        },
+        {
+          status: 400,
+        },
+      );
+    }
+
+    const {
+      data: lesson,
+      error: lookupError,
+    } = await supabase
+      .from("lessons")
+      .select(
+        `
+          id,
+          course_id,
+          title,
+          slug,
+          description,
+          order_index,
+          is_published
+        `,
+      )
+      .eq("id", id)
+      .maybeSingle();
+
+    if (lookupError) {
+      console.error(
+        "[ADMIN_LESSONS_DELETE_LOOKUP]",
+        lookupError,
+      );
+
+      return NextResponse.json(
+        {
+          error:
+            "Unable to find lesson.",
+        },
+        {
+          status: 500,
+        },
+      );
+    }
+
+    if (!lesson) {
+      return NextResponse.json(
+        {
+          error:
+            "Lesson not found.",
+        },
+        {
+          status: 404,
+        },
+      );
+    }
+
+    const {
+      count: progressCount,
+      error: progressError,
+    } = await adminSupabase
+      .from("user_progress")
+      .select("id", {
+        count: "exact",
+        head: true,
+      })
+      .eq("lesson_id", id);
+
+    if (progressError) {
+      console.error(
+        "[ADMIN_LESSONS_DELETE_PROGRESS]",
+        progressError,
+      );
+
+      return NextResponse.json(
+        {
+          error:
+            "Unable to verify lesson dependencies.",
+        },
+        {
+          status: 500,
+        },
+      );
+    }
+
+    if (
+      (progressCount ?? 0) > 0
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "This lesson has learner progress and cannot be deleted. Unpublish it instead.",
+          dependencyCount:
+            progressCount ?? 0,
+        },
+        {
+          status: 409,
+        },
+      );
+    }
+
+    const {
+      count: practiceCount,
+      error: practiceError,
+    } = await adminSupabase
+      .from("practice_results")
+      .select("id", {
+        count: "exact",
+        head: true,
+      })
+      .eq(
+        "lesson_slug",
+        lesson.slug,
+      );
+
+    // A failed count must block the delete, not let it through.
+    if (practiceError) {
+      console.error(
+        "[ADMIN_LESSONS_DELETE_PRACTICE]",
+        practiceError,
+      );
+
+      return NextResponse.json(
+        {
+          error:
+            "Unable to verify lesson dependencies.",
+        },
+        {
+          status: 500,
+        },
+      );
+    }
+
+    if (
+      (practiceCount ?? 0) > 0
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "This lesson has practice history and cannot be deleted. Unpublish it instead.",
+          dependencyCount:
+            practiceCount ?? 0,
+        },
+        {
+          status: 409,
+        },
+      );
+    }
+
+    // Chapters belong to a lesson; deleting the lesson would either
+    // cascade-delete them silently or fail with a generic error.
+    const {
+      count: chapterCount,
+      error: chapterError,
+    } = await adminSupabase
+      .from("chapters")
+      .select("id", {
+        count: "exact",
+        head: true,
+      })
+      .eq("lesson_id", id);
+
+    if (chapterError) {
+      console.error(
+        "[ADMIN_LESSONS_DELETE_CHAPTERS]",
+        chapterError,
+      );
+
+      return NextResponse.json(
+        {
+          error:
+            "Unable to verify lesson dependencies.",
+        },
+        {
+          status: 500,
+        },
+      );
+    }
+
+    if ((chapterCount ?? 0) > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "This lesson still has chapters. Delete or move its chapters first, or unpublish the lesson instead.",
+          dependencyCount:
+            chapterCount ?? 0,
+        },
+        {
+          status: 409,
+        },
+      );
+    }
+
+    const { error } =
+      await supabase
+        .from("lessons")
+        .delete()
+        .eq("id", id);
+
+    if (error) {
+      console.error(
+        "[ADMIN_LESSONS_DELETE]",
+        error,
+      );
+
+      return NextResponse.json(
+        {
+          error:
+            "Unable to delete lesson.",
+        },
+        {
+          status: 500,
+        },
+      );
+    }
 
     await writeAdminAuditLog({
       supabase,
@@ -373,10 +1313,36 @@ export async function DELETE(request: NextRequest) {
       resourceType: "lesson",
       resourceId: id,
       previousData: lesson,
-      metadata: { adminUserId: admin.id },
-      ...clientMeta(request),
+      metadata: {
+        adminUserId: admin.id,
+      },
+      ...getClientMetadata(request),
     });
 
-    return { success: true };
-  });
+    return NextResponse.json({
+      success: true,
+    });
+  } catch (error) {
+    if (
+      error instanceof
+      AdminAuthorizationError
+    ) {
+      return NextResponse.json(
+        {
+          error: error.message,
+        },
+        {
+          status: error.status,
+        },
+      );
+    }
+
+    // 400 for a malformed JSON body; generic 500 otherwise
+    // (raw error text is logged, not returned).
+    return adminErrorResponse(
+      error,
+      "Something went wrong. Please try again.",
+      "[ADMIN_LESSONS_DELETE]",
+    );
+  }
 }

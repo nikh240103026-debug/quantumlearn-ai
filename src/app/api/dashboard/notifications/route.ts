@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { maintenancePause } from "@/lib/maintenance";
 
 type NotificationUpdateBody = {
   id?: unknown;
@@ -74,9 +73,6 @@ export async function PATCH(request: Request) {
       { status: 401 },
     );
   }
-
-  const paused = await maintenancePause(user.id);
-  if (paused) return paused;
 
   let body: NotificationUpdateBody;
 

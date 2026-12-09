@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { maintenancePause } from "@/lib/maintenance";
 
 type SaveResourceBody = {
   resourceId?: string;
@@ -45,9 +44,6 @@ export async function POST(request: NextRequest) {
         { status: 401 },
       );
     }
-
-    const paused = await maintenancePause(user.id);
-    if (paused) return paused;
 
     let body: SaveResourceBody;
 

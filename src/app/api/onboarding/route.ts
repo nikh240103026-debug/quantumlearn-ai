@@ -4,7 +4,6 @@ import { ageProblem } from "@/lib/age";
 import { DAILY_MINUTES, GOALS, LEVELS, ONBOARDING_FLAG } from "@/lib/onboarding";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { maintenancePause } from "@/lib/maintenance";
 
 /*
  * POST /api/onboarding
@@ -17,9 +16,6 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
 
   if (!user) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
-
-  const paused = await maintenancePause(user.id);
-  if (paused) return paused;
 
   let body: Record<string, unknown> | null = null;
   try {

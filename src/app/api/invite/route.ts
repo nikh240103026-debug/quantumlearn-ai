@@ -29,7 +29,7 @@ export async function GET() {
     if (error) throw error;
 
     return { code: row.code, link: `${site.url}/signup?ref=${row.code}`, joined: count ?? 0 };
-  }, { allowDuringMaintenance: true });
+  });
 }
 
 // POST { code }: I signed up with somebody's link. Once, for new accounts.

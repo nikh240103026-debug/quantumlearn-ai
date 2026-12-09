@@ -1,243 +1,863 @@
-import { NextResponse, type NextRequest } from "next/server";
-
-import { requireAdminApi, writeAdminAuditLog } from "@/lib/admin";
-import { ApiFailure, UUID, readBody, withAdmin } from "@/lib/api-route";
-import { RESOURCE_BUCKET, resourceStoragePath } from "@/lib/resource-storage";
+// fixing deployemeny error
+import { NextRequest, NextResponse } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { toSafeHttpUrl } from "@/lib/url-safety";
+import { RESOURCE_BUCKET, resourceStoragePath } from "@/lib/resource-storage";
 
-export const dynamic = "force-dynamic";
+type ResourceType =
+  | "research_paper"
+  | "learning_material"
+  | "technical_reference"
+  | "innovation_update"
+  | "document"
+  | "external_reference";
 
-/*
- * Admin resource library API.
- *
- * Uses the service-role client after the admin check, for the table and
- * for storage: removing an old file with the admin's own session failed
- * when another admin had uploaded it, and the file stayed forever.
- */
+type Difficulty = "beginner" | "intermediate" | "advanced";
 
-type Db = Awaited<ReturnType<typeof requireAdminApi>>["adminSupabase"];
-
-const FIELDS =
-  "id, title, description, resource_type, topic, chapter, difficulty, resource_url, file_url, author, source_name, tags, metadata, is_published, created_at, updated_at";
-const RESOURCE_TYPES = new Set([
+const RESOURCE_TYPES: ResourceType[] = [
   "research_paper",
   "learning_material",
   "technical_reference",
   "innovation_update",
   "document",
   "external_reference",
-]);
-const DIFFICULTIES = new Set(["beginner", "intermediate", "advanced"]);
+];
 
-function clientMeta(request: Request) {
+const DIFFICULTIES: Difficulty[] = [
+  "beginner",
+  "intermediate",
+  "advanced",
+];
+
+function isValidResourceType(value: unknown): value is ResourceType {
+  return (
+    typeof value === "string" &&
+    RESOURCE_TYPES.includes(value as ResourceType)
+  );
+}
+
+function isValidDifficulty(value: unknown): value is Difficulty {
+  return (
+    typeof value === "string" &&
+    DIFFICULTIES.includes(value as Difficulty)
+  );
+}
+
+async function getAuthenticatedAdmin() {
+  const supabase = await createSupabaseServerClient();
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return {
+      supabase,
+      user: null,
+      profile: null,
+      error: NextResponse.json(
+        { error: "Authentication required." },
+        { status: 401 }
+      ),
+    };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("id, role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    console.error("Admin resource profile lookup error:", profileError);
+
+    return {
+      supabase,
+      user,
+      profile: null,
+      error: NextResponse.json(
+        { error: "Unable to verify administrator access." },
+        { status: 500 }
+      ),
+    };
+  }
+
+  if (!profile || profile.role !== "admin") {
+    return {
+      supabase,
+      user,
+      profile,
+      error: NextResponse.json(
+        { error: "Administrator access required." },
+        { status: 403 }
+      ),
+    };
+  }
+
   return {
-    ipAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
-    userAgent: request.headers.get("user-agent"),
+    supabase,
+    user,
+    profile,
+    error: null,
   };
 }
 
-function text(value: unknown, name: string, max: number, required = false): string | null {
-  if (value === null || value === undefined || value === "") {
-    if (required) throw new ApiFailure(`Enter a ${name.toLowerCase()}.`, 400);
-    return null;
-  }
-  if (typeof value !== "string") throw new ApiFailure(`${name} must be text.`, 400);
-  const trimmed = value.trim();
-  if (!trimmed && required) throw new ApiFailure(`Enter a ${name.toLowerCase()}.`, 400);
-  if (trimmed.length > max) throw new ApiFailure(`${name} can be up to ${max.toLocaleString("en-IN")} characters.`, 400);
-  return trimmed || null;
-}
-
-function link(value: unknown, name: string): string | null {
-  const raw = text(value, name, 2048);
-  if (!raw) return null;
-  if (!toSafeHttpUrl(raw)) throw new ApiFailure(`${name} must be a full http:// or https:// link.`, 400);
-  // Stored as typed: a normalised copy would no longer match the stored
-  // file link, and the file would look replaced and get removed.
-  return raw;
-}
-
-function chapterNumber(value: unknown): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const number = Number(value);
-  if (typeof value === "boolean" || !Number.isInteger(number) || number < 1 || number > 10) {
-    throw new ApiFailure("Chapter must be a number from 1 to 10.", 400);
-  }
-  return number;
-}
-
-function tagList(value: unknown): string[] {
-  if (value === null || value === undefined) return [];
-  if (!Array.isArray(value) || value.some((tag) => typeof tag !== "string")) {
-    throw new ApiFailure("Tags must be a list of words.", 400);
-  }
-  // Trimmed, without blanks or repeats (case-insensitive).
-  const seen = new Set<string>();
-  const tags: string[] = [];
-  for (const raw of value as string[]) {
-    const tag = raw.trim().replace(/\s+/g, " ");
-    if (!tag || seen.has(tag.toLowerCase())) continue;
-    if (tag.length > 40) throw new ApiFailure("Each tag can be up to 40 characters.", 400);
-    seen.add(tag.toLowerCase());
-    tags.push(tag);
-  }
-  if (tags.length > 20) throw new ApiFailure("Use up to 20 tags.", 400);
-  return tags;
-}
-
-function oneOf(value: unknown, allowed: Set<string>, message: string): string {
-  if (typeof value !== "string" || !allowed.has(value)) throw new ApiFailure(message, 400);
-  return value;
-}
-
-function resourceId(value: unknown): string {
-  if (typeof value !== "string" || !UUID.test(value.trim())) throw new ApiFailure("Resource not found.", 404);
-  return value.trim();
-}
-
-/** Remove an uploaded file unless another resource still points at it. */
-async function removeFileIfUnused(db: Db, fileUrl: string | null | undefined) {
-  const path = resourceStoragePath(fileUrl);
-  if (!path) return;
-  const { count, error } = await db.from("resources").select("id", { count: "exact", head: true }).eq("file_url", fileUrl!);
-  if (error || (count ?? 0) > 0) return;
-  const { error: removeError } = await db.storage.from(RESOURCE_BUCKET).remove([path]);
-  if (removeError) console.error("[ADMIN_RESOURCES] file cleanup failed:", removeError);
-}
-
-/** GET: every resource, drafts included. */
+/**
+ * GET /api/admin/resources
+ *
+ * Returns resources for the admin panel, including unpublished resources.
+ */
 export async function GET() {
-  return withAdmin("ADMIN_RESOURCES_GET", async ({ adminSupabase: db }) => {
-    const { data, error } = await db.from("resources").select(FIELDS).order("created_at", { ascending: false });
-    if (error) throw error;
-    return { resources: data ?? [] };
-  });
-}
-
-export async function POST(request: NextRequest) {
-  return withAdmin("ADMIN_RESOURCES_POST", async ({ supabase, adminSupabase: db, admin }) => {
-    const body = await readBody(request);
-    const row = {
-      title: text(body.title, "Title", 300, true),
-      description: text(body.description, "Description", 5000, true),
-      resource_type: oneOf(body.resourceType, RESOURCE_TYPES, "Pick a resource type."),
-      topic: text(body.topic, "Topic", 120),
-      chapter: chapterNumber(body.chapter),
-      difficulty: oneOf(body.difficulty, DIFFICULTIES, "Pick a difficulty."),
-      resource_url: link(body.resourceUrl, "Link"),
-      file_url: link(body.fileUrl, "File link"),
-      author: text(body.author, "Author", 200),
-      source_name: text(body.sourceName, "Source", 200),
-      tags: tagList(body.tags),
-      metadata: body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata) ? body.metadata : {},
-      is_published: body.isPublished === true,
-    };
-    if (!row.resource_url && !row.file_url) throw new ApiFailure("Add a link or upload a file.", 400);
-
-    const { data, error } = await db.from("resources").insert(row).select(FIELDS).single();
-    if (error) throw error;
-
-    await writeAdminAuditLog({
+  try {
+    const {
       supabase,
-      action: "resource.created",
-      resourceType: "resource",
-      resourceId: data.id,
-      newData: data,
-      metadata: { adminUserId: admin.id },
-      ...clientMeta(request),
-    });
+      error: accessError,
+    } = await getAuthenticatedAdmin();
 
-    return NextResponse.json({ message: "Resource created.", resource: data }, { status: 201 });
-  });
+    if (accessError) {
+      return accessError;
+    }
+
+    const { data, error } = await supabase
+      .from("resources")
+      .select(
+        `
+        id,
+        title,
+        description,
+        resource_type,
+        topic,
+        chapter,
+        difficulty,
+        resource_url,
+        file_url,
+        author,
+        source_name,
+        tags,
+        metadata,
+        is_published,
+        created_at,
+        updated_at
+        `
+      )
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Admin resources GET error:", error);
+
+      return NextResponse.json(
+        { error: "Failed to fetch resources." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      resources: data ?? [],
+    });
+  } catch (error) {
+    console.error("Admin resources GET unexpected error:", error);
+
+    return NextResponse.json(
+      { error: "An unexpected error occurred." },
+      { status: 500 }
+    );
+  }
 }
 
-export async function PATCH(request: NextRequest) {
-  return withAdmin("ADMIN_RESOURCES_PATCH", async ({ supabase, adminSupabase: db, admin }) => {
-    const body = await readBody(request);
-    const id = resourceId(body.id);
+/**
+ * POST /api/admin/resources
+ *
+ * Creates a new resource.
+ */
+export async function POST(request: NextRequest) {
+  try {
+    const {
+      supabase,
+      error: accessError,
+    } = await getAuthenticatedAdmin();
 
-    const { data: previous, error: lookupError } = await db.from("resources").select(FIELDS).eq("id", id).maybeSingle();
-    if (lookupError) throw lookupError;
-    if (!previous) throw new ApiFailure("Resource not found. It may have been deleted.", 404);
+    if (accessError) {
+      return accessError;
+    }
+
+    let body: Record<string, unknown>;
+
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
+
+    const title =
+      typeof body.title === "string" ? body.title.trim() : "";
+
+    const description =
+      typeof body.description === "string"
+        ? body.description.trim()
+        : "";
+
+    const resourceType = body.resourceType;
+    const topic =
+      typeof body.topic === "string" ? body.topic.trim() : "";
+
+    const chapter =
+      body.chapter === null ||
+      body.chapter === undefined ||
+      body.chapter === ""
+        ? null
+        : Number(body.chapter);
+
+    const difficulty = body.difficulty;
+
+    const resourceUrl =
+      typeof body.resourceUrl === "string"
+        ? body.resourceUrl.trim()
+        : "";
+
+    const fileUrl =
+      typeof body.fileUrl === "string"
+        ? body.fileUrl.trim()
+        : "";
+
+    const author =
+      typeof body.author === "string"
+        ? body.author.trim()
+        : "";
+
+    const sourceName =
+      typeof body.sourceName === "string"
+        ? body.sourceName.trim()
+        : "";
+
+    const tags = Array.isArray(body.tags) ? body.tags : [];
+
+    const metadata =
+      body.metadata &&
+      typeof body.metadata === "object" &&
+      !Array.isArray(body.metadata)
+        ? body.metadata
+        : {};
+
+    const isPublished =
+      typeof body.isPublished === "boolean"
+        ? body.isPublished
+        : false;
+
+    if (!title) {
+      return NextResponse.json(
+        { error: "Resource title is required." },
+        { status: 400 }
+      );
+    }
+
+    if (title.length > 300) {
+      return NextResponse.json(
+        { error: "Resource title is too long." },
+        { status: 400 }
+      );
+    }
+
+    if (!description) {
+      return NextResponse.json(
+        { error: "Resource description is required." },
+        { status: 400 }
+      );
+    }
+
+    if (!isValidResourceType(resourceType)) {
+      return NextResponse.json(
+        { error: "Invalid resource type." },
+        { status: 400 }
+      );
+    }
+
+    if (chapter !== null) {
+      if (
+        !Number.isInteger(chapter) ||
+        chapter < 1 ||
+        chapter > 10
+      ) {
+        return NextResponse.json(
+          { error: "Chapter must be an integer between 1 and 10." },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (!isValidDifficulty(difficulty)) {
+      return NextResponse.json(
+        { error: "Invalid difficulty." },
+        { status: 400 }
+      );
+    }
+
+    if (!resourceUrl && !fileUrl) {
+      return NextResponse.json(
+        {
+          error:
+            "At least one resource URL or file URL is required.",
+        },
+        { status: 400 }
+      );
+    }
+
+    // Rendered as links on the public resources page: http(s) only.
+    if (
+      (resourceUrl && !toSafeHttpUrl(resourceUrl)) ||
+      (fileUrl && !toSafeHttpUrl(fileUrl))
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Resource and file URLs must be valid http(s) URLs.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (tags.some((tag) => typeof tag !== "string")) {
+      return NextResponse.json(
+        { error: "Tags must be an array of strings." },
+        { status: 400 }
+      );
+    }
+
+    const { data, error } = await supabase
+      .from("resources")
+      .insert({
+        title,
+        description,
+        resource_type: resourceType,
+        topic: topic || null,
+        chapter,
+        difficulty,
+        resource_url: resourceUrl || null,
+        file_url: fileUrl || null,
+        author: author || null,
+        source_name: sourceName || null,
+        tags,
+        metadata,
+        is_published: isPublished,
+      })
+      .select(
+        `
+        id,
+        title,
+        description,
+        resource_type,
+        topic,
+        chapter,
+        difficulty,
+        resource_url,
+        file_url,
+        author,
+        source_name,
+        tags,
+        metadata,
+        is_published,
+        created_at,
+        updated_at
+        `
+      )
+      .single();
+
+    if (error) {
+      console.error("Admin resources POST error:", error);
+
+      return NextResponse.json(
+        { error: "Failed to create resource." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        message: "Resource created successfully.",
+        resource: data,
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error("Admin resources POST unexpected error:", error);
+
+    return NextResponse.json(
+      { error: "An unexpected error occurred." },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * PATCH /api/admin/resources
+ *
+ * Updates an existing resource.
+ *
+ * Body must contain:
+ * {
+ *   id: string,
+ *   ...fields to update
+ * }
+ */
+export async function PATCH(request: NextRequest) {
+  try {
+    const {
+      supabase,
+      error: accessError,
+    } = await getAuthenticatedAdmin();
+
+    if (accessError) {
+      return accessError;
+    }
+
+    let body: Record<string, unknown>;
+
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
+
+    const id =
+      typeof body.id === "string" ? body.id.trim() : "";
+
+    if (!id) {
+      return NextResponse.json(
+        { error: "Resource ID is required." },
+        { status: 400 }
+      );
+    }
 
     const updates: Record<string, unknown> = {};
-    if (body.title !== undefined) updates.title = text(body.title, "Title", 300, true);
-    if (body.description !== undefined) updates.description = text(body.description, "Description", 5000, true);
-    if (body.resourceType !== undefined) updates.resource_type = oneOf(body.resourceType, RESOURCE_TYPES, "Pick a resource type.");
-    if (body.topic !== undefined) updates.topic = text(body.topic, "Topic", 120);
-    if (body.chapter !== undefined) updates.chapter = chapterNumber(body.chapter);
-    if (body.difficulty !== undefined) updates.difficulty = oneOf(body.difficulty, DIFFICULTIES, "Pick a difficulty.");
-    if (body.resourceUrl !== undefined) updates.resource_url = link(body.resourceUrl, "Link");
-    if (body.fileUrl !== undefined) updates.file_url = link(body.fileUrl, "File link");
-    if (body.author !== undefined) updates.author = text(body.author, "Author", 200);
-    if (body.sourceName !== undefined) updates.source_name = text(body.sourceName, "Source", 200);
-    if (body.tags !== undefined) updates.tags = tagList(body.tags);
-    if (body.metadata !== undefined) {
-      if (!body.metadata || typeof body.metadata !== "object" || Array.isArray(body.metadata)) {
-        throw new ApiFailure("Metadata must be a JSON object.", 400);
+
+    if (body.title !== undefined) {
+      if (typeof body.title !== "string" || !body.title.trim()) {
+        return NextResponse.json(
+          { error: "Title must be a non-empty string." },
+          { status: 400 }
+        );
       }
+
+      updates.title = body.title.trim();
+    }
+
+    if (body.description !== undefined) {
+      if (
+        typeof body.description !== "string" ||
+        !body.description.trim()
+      ) {
+        return NextResponse.json(
+          { error: "Description must be a non-empty string." },
+          { status: 400 }
+        );
+      }
+
+      updates.description = body.description.trim();
+    }
+
+    if (body.resourceType !== undefined) {
+      if (!isValidResourceType(body.resourceType)) {
+        return NextResponse.json(
+          { error: "Invalid resource type." },
+          { status: 400 }
+        );
+      }
+
+      updates.resource_type = body.resourceType;
+    }
+
+    if (body.topic !== undefined) {
+      if (
+        body.topic !== null &&
+        typeof body.topic !== "string"
+      ) {
+        return NextResponse.json(
+          { error: "Topic must be a string or null." },
+          { status: 400 }
+        );
+      }
+
+      updates.topic =
+        typeof body.topic === "string"
+          ? body.topic.trim() || null
+          : null;
+    }
+
+    if (body.chapter !== undefined) {
+      if (
+        body.chapter !== null &&
+        body.chapter !== ""
+      ) {
+        const chapter = Number(body.chapter);
+
+        if (
+          !Number.isInteger(chapter) ||
+          chapter < 1 ||
+          chapter > 10
+        ) {
+          return NextResponse.json(
+            {
+              error:
+                "Chapter must be an integer between 1 and 10.",
+            },
+            { status: 400 }
+          );
+        }
+
+        updates.chapter = chapter;
+      } else {
+        updates.chapter = null;
+      }
+    }
+
+    if (body.difficulty !== undefined) {
+      if (!isValidDifficulty(body.difficulty)) {
+        return NextResponse.json(
+          { error: "Invalid difficulty." },
+          { status: 400 }
+        );
+      }
+
+      updates.difficulty = body.difficulty;
+    }
+
+    if (body.resourceUrl !== undefined) {
+      if (
+        body.resourceUrl !== null &&
+        typeof body.resourceUrl !== "string"
+      ) {
+        return NextResponse.json(
+          { error: "Resource URL must be a string or null." },
+          { status: 400 }
+        );
+      }
+
+      updates.resource_url =
+        typeof body.resourceUrl === "string"
+          ? body.resourceUrl.trim() || null
+          : null;
+
+      if (
+        typeof updates.resource_url === "string" &&
+        !toSafeHttpUrl(updates.resource_url)
+      ) {
+        return NextResponse.json(
+          { error: "Resource URL must be a valid http(s) URL." },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (body.fileUrl !== undefined) {
+      if (
+        body.fileUrl !== null &&
+        typeof body.fileUrl !== "string"
+      ) {
+        return NextResponse.json(
+          { error: "File URL must be a string or null." },
+          { status: 400 }
+        );
+      }
+
+      updates.file_url =
+        typeof body.fileUrl === "string"
+          ? body.fileUrl.trim() || null
+          : null;
+
+      if (
+        typeof updates.file_url === "string" &&
+        !toSafeHttpUrl(updates.file_url)
+      ) {
+        return NextResponse.json(
+          { error: "File URL must be a valid http(s) URL." },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (body.author !== undefined) {
+      if (
+        body.author !== null &&
+        typeof body.author !== "string"
+      ) {
+        return NextResponse.json(
+          { error: "Author must be a string or null." },
+          { status: 400 }
+        );
+      }
+
+      updates.author =
+        typeof body.author === "string"
+          ? body.author.trim() || null
+          : null;
+    }
+
+    if (body.sourceName !== undefined) {
+      if (
+        body.sourceName !== null &&
+        typeof body.sourceName !== "string"
+      ) {
+        return NextResponse.json(
+          { error: "Source name must be a string or null." },
+          { status: 400 }
+        );
+      }
+
+      updates.source_name =
+        typeof body.sourceName === "string"
+          ? body.sourceName.trim() || null
+          : null;
+    }
+
+    if (body.tags !== undefined) {
+      if (
+        !Array.isArray(body.tags) ||
+        body.tags.some((tag) => typeof tag !== "string")
+      ) {
+        return NextResponse.json(
+          { error: "Tags must be an array of strings." },
+          { status: 400 }
+        );
+      }
+
+      updates.tags = body.tags;
+    }
+
+    if (body.metadata !== undefined) {
+      if (
+        body.metadata === null ||
+        typeof body.metadata !== "object" ||
+        Array.isArray(body.metadata)
+      ) {
+        return NextResponse.json(
+          { error: "Metadata must be a JSON object." },
+          { status: 400 }
+        );
+      }
+
       updates.metadata = body.metadata;
     }
+
     if (body.isPublished !== undefined) {
-      if (typeof body.isPublished !== "boolean") throw new ApiFailure("Published must be true or false.", 400);
+      if (typeof body.isPublished !== "boolean") {
+        return NextResponse.json(
+          { error: "isPublished must be a boolean." },
+          { status: 400 }
+        );
+      }
+
       updates.is_published = body.isPublished;
     }
-    if (!Object.keys(updates).length) throw new ApiFailure("Nothing to save.", 400);
 
-    // Creating required a link or a file; editing could clear both.
-    const nextLink = updates.resource_url !== undefined ? updates.resource_url : previous.resource_url;
-    const nextFile = updates.file_url !== undefined ? updates.file_url : previous.file_url;
-    if (!nextLink && !nextFile) throw new ApiFailure("Add a link or upload a file.", 400);
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json(
+        { error: "No fields were provided for update." },
+        { status: 400 }
+      );
+    }
 
-    updates.updated_at = new Date().toISOString();
-    const { data, error } = await db.from("resources").update(updates).eq("id", id).select(FIELDS).maybeSingle();
-    if (error) throw error;
-    if (!data) throw new ApiFailure("Resource not found. It may have been deleted.", 404);
+    // Previous file, so a replaced upload can be removed from storage.
+    const { data: previous } =
+      updates.file_url !== undefined
+        ? await supabase
+            .from("resources")
+            .select("file_url")
+            .eq("id", id)
+            .maybeSingle()
+        : { data: null };
 
-    if (previous.file_url && previous.file_url !== data.file_url) await removeFileIfUnused(db, previous.file_url);
+    const { data, error } = await supabase
+      .from("resources")
+      .update(updates)
+      .eq("id", id)
+      .select(
+        `
+        id,
+        title,
+        description,
+        resource_type,
+        topic,
+        chapter,
+        difficulty,
+        resource_url,
+        file_url,
+        author,
+        source_name,
+        tags,
+        metadata,
+        is_published,
+        created_at,
+        updated_at
+        `
+      )
+      .maybeSingle();
 
-    const keys = Object.keys(updates).filter((k) => k !== "updated_at");
-    await writeAdminAuditLog({
-      supabase,
-      action: keys.length === 1 && keys[0] === "is_published"
-        ? data.is_published ? "resource.published" : "resource.unpublished"
-        : "resource.updated",
-      resourceType: "resource",
-      resourceId: id,
-      previousData: previous,
-      newData: data,
-      metadata: { adminUserId: admin.id, changed: keys },
-      ...clientMeta(request),
+    if (error) {
+      console.error("Admin resources PATCH error:", error);
+
+      return NextResponse.json(
+        { error: "Failed to update resource." },
+        { status: 500 }
+      );
+    }
+
+    if (!data) {
+      return NextResponse.json(
+        { error: "Resource not found." },
+        { status: 404 }
+      );
+    }
+
+    // The file was replaced: remove the old upload unless another
+    // resource still uses it (it used to stay in storage forever).
+    const oldPath = resourceStoragePath(previous?.file_url);
+
+    if (oldPath && previous?.file_url !== data.file_url) {
+      const { count: otherUses } = await supabase
+        .from("resources")
+        .select("id", { count: "exact", head: true })
+        .eq("file_url", previous?.file_url);
+
+      if ((otherUses ?? 0) === 0) {
+        const { error: removeError } = await supabase.storage
+          .from(RESOURCE_BUCKET)
+          .remove([oldPath]);
+
+        if (removeError) {
+          console.error(
+            "Admin resources PATCH old file cleanup error:",
+            removeError
+          );
+        }
+      }
+    }
+
+    return NextResponse.json({
+      message: "Resource updated successfully.",
+      resource: data,
     });
+  } catch (error) {
+    console.error("Admin resources PATCH unexpected error:", error);
 
-    return { message: "Resource updated.", resource: data };
-  });
+    return NextResponse.json(
+      { error: "An unexpected error occurred." },
+      { status: 500 }
+    );
+  }
 }
 
-/** DELETE ?id=<resource-id>. Learners' saves of it go with it. */
+/**
+ * DELETE /api/admin/resources?id=<resource-id>
+ *
+ * Permanently deletes a resource.
+ */
 export async function DELETE(request: NextRequest) {
-  return withAdmin("ADMIN_RESOURCES_DELETE", async ({ supabase, adminSupabase: db, admin }) => {
-    const id = resourceId(request.nextUrl.searchParams.get("id"));
-
-    const { data: existing, error: lookupError } = await db.from("resources").select(FIELDS).eq("id", id).maybeSingle();
-    if (lookupError) throw lookupError;
-    if (!existing) throw new ApiFailure("Resource not found. It may have been deleted.", 404);
-
-    const { error } = await db.from("resources").delete().eq("id", id);
-    if (error) throw error;
-
-    await removeFileIfUnused(db, existing.file_url);
-
-    await writeAdminAuditLog({
+  try {
+    const {
       supabase,
-      action: "resource.deleted",
-      resourceType: "resource",
-      resourceId: id,
-      previousData: existing,
-      metadata: { adminUserId: admin.id },
-      ...clientMeta(request),
-    });
+      error: accessError,
+    } = await getAuthenticatedAdmin();
 
-    return { message: "Resource deleted." };
-  });
+    if (accessError) {
+      return accessError;
+    }
+
+    const resourceId = request.nextUrl.searchParams.get("id")?.trim();
+
+    if (!resourceId) {
+      return NextResponse.json(
+        { error: "Resource ID is required." },
+        { status: 400 }
+      );
+    }
+
+    const { data: existingResource, error: lookupError } =
+      await supabase
+        .from("resources")
+        .select("id, file_url")
+        .eq("id", resourceId)
+        .maybeSingle();
+
+    if (lookupError) {
+      console.error(
+        "Admin resources DELETE lookup error:",
+        lookupError
+      );
+
+      return NextResponse.json(
+        { error: "Failed to find resource." },
+        { status: 500 }
+      );
+    }
+
+    if (!existingResource) {
+      return NextResponse.json(
+        { error: "Resource not found." },
+        { status: 404 }
+      );
+    }
+
+    const { error: deleteError } = await supabase
+      .from("resources")
+      .delete()
+      .eq("id", resourceId);
+
+    if (deleteError) {
+      console.error(
+        "Admin resources DELETE error:",
+        deleteError
+      );
+
+      return NextResponse.json(
+        { error: "Failed to delete resource." },
+        { status: 500 }
+      );
+    }
+
+    // Remove the uploaded file too (it used to stay in storage forever),
+    // unless another resource still points at the same file.
+    const storagePath = resourceStoragePath(
+      existingResource.file_url,
+    );
+
+    if (storagePath) {
+      const { count: otherUses } = await supabase
+        .from("resources")
+        .select("id", { count: "exact", head: true })
+        .eq("file_url", existingResource.file_url);
+
+      if ((otherUses ?? 0) === 0) {
+        const { error: removeError } = await supabase.storage
+          .from(RESOURCE_BUCKET)
+          .remove([storagePath]);
+
+        if (removeError) {
+          console.error(
+            "Admin resources DELETE file cleanup error:",
+            removeError
+          );
+        }
+      }
+    }
+
+    return NextResponse.json({
+      message: "Resource deleted successfully.",
+    });
+  } catch (error) {
+    console.error(
+      "Admin resources DELETE unexpected error:",
+      error
+    );
+
+    return NextResponse.json(
+      { error: "An unexpected error occurred." },
+      { status: 500 }
+    );
+  }
 }

@@ -1,132 +1,411 @@
-import { NextResponse, type NextRequest } from "next/server";
-
-import { writeAdminAuditLog } from "@/lib/admin";
-import { ApiFailure, withAdmin } from "@/lib/api-route";
+// fixing deployemeny error
+import { NextRequest, NextResponse } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { RESOURCE_BUCKET, resourceStoragePath } from "@/lib/resource-storage";
-
-export const dynamic = "force-dynamic";
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB
 
-/*
- * Allowed files, by extension. The stored content type comes from this
- * list, not from the browser: a file named .pdf but sent as image/png
- * used to be served as an image.
- */
-const TYPES: Record<string, string> = {
-  pdf: "application/pdf",
-  doc: "application/msword",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ppt: "application/vnd.ms-powerpoint",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  xls: "application/vnd.ms-excel",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  gif: "image/gif",
-};
-const BROWSER_TYPES = new Set([...Object.values(TYPES), "application/octet-stream", ""]);
+const ALLOWED_FILE_TYPES = new Set([
+  // Documents
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 
-function extensionOf(fileName: string) {
+  // Presentations
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+
+  // Spreadsheets
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+
+  // Images
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
+const ALLOWED_EXTENSIONS = new Set([
+  "pdf",
+  "doc",
+  "docx",
+  "ppt",
+  "pptx",
+  "xls",
+  "xlsx",
+  "jpg",
+  "jpeg",
+  "png",
+  "webp",
+  "gif",
+]);
+
+function getFileExtension(fileName: string) {
   const parts = fileName.toLowerCase().split(".");
-  return parts.length < 2 ? "" : parts[parts.length - 1];
+
+  if (parts.length < 2) {
+    return "";
+  }
+
+  return parts[parts.length - 1];
 }
 
-// The old version cut long names at 120 characters, which could cut off
-// the extension too. Shorten the base name instead.
-function safeFileName(fileName: string, extension: string) {
-  const base = fileName
-    .slice(0, fileName.length - extension.length - 1)
+function sanitizeFileName(fileName: string) {
+  return fileName
     .trim()
     .replace(/[^a-zA-Z0-9._-]/g, "-")
     .replace(/-+/g, "-")
-    .replace(/^[.-]+|[.-]+$/g, "")
-    .slice(0, 100);
-  return `${base || "resource"}.${extension}`;
+    .replace(/^\.+/, "")
+    .slice(0, 120);
+}
+
+async function getAuthenticatedAdmin() {
+  const supabase = await createSupabaseServerClient();
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return {
+      supabase,
+      user: null,
+      error: NextResponse.json(
+        {
+          error: "Authentication required.",
+        },
+        { status: 401 }
+      ),
+    };
+  }
+
+  const { data: profile, error: profileError } =
+    await supabase
+      .from("profiles")
+      .select("id, role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+  if (profileError) {
+    console.error(
+      "Resource upload profile lookup error:",
+      profileError
+    );
+
+    return {
+      supabase,
+      user,
+      error: NextResponse.json(
+        {
+          error:
+            "Unable to verify administrator access.",
+        },
+        { status: 500 }
+      ),
+    };
+  }
+
+  if (!profile || profile.role !== "admin") {
+    return {
+      supabase,
+      user,
+      error: NextResponse.json(
+        {
+          error:
+            "Administrator access required.",
+        },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return {
+    supabase,
+    user,
+    error: null,
+  };
 }
 
 /**
- * POST /api/admin/resources/upload  (multipart/form-data: file)
- * Uploads a resource file and returns its public link.
+ * POST /api/admin/resources/upload
+ *
+ * Uploads an educational resource file to Supabase Storage.
+ *
+ * FormData:
+ *   file: File
  */
 export async function POST(request: NextRequest) {
-  return withAdmin("ADMIN_RESOURCE_UPLOAD", async ({ supabase, adminSupabase: db, admin }) => {
-    if (!(request.headers.get("content-type") ?? "").toLowerCase().includes("multipart/form-data")) {
-      throw new ApiFailure("Send the file as a form upload.", 400);
-    }
-
-    const file = (await request.formData()).get("file");
-    if (!(file instanceof File)) throw new ApiFailure("Choose a file to upload.", 400);
-    if (file.size === 0) throw new ApiFailure("That file is empty.", 400);
-    if (file.size > MAX_FILE_SIZE) throw new ApiFailure("That file is too large. The limit is 20 MB.", 413);
-
-    const extension = extensionOf(file.name);
-    const contentType = TYPES[extension];
-    if (!contentType) {
-      throw new ApiFailure("That file type isn't allowed. Use PDF, Word, PowerPoint, Excel, JPG, PNG, WEBP or GIF.", 400);
-    }
-    if (!BROWSER_TYPES.has(file.type)) throw new ApiFailure("That file type isn't allowed.", 400);
-
-    // Under the uploading admin's folder, with a unique prefix.
-    const filePath = `${admin.id}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${safeFileName(file.name, extension)}`;
-
-    const { error: uploadError } = await db.storage
-      .from(RESOURCE_BUCKET)
-      .upload(filePath, new Uint8Array(await file.arrayBuffer()), { contentType, cacheControl: "3600", upsert: false });
-    if (uploadError) {
-      console.error("[ADMIN_RESOURCE_UPLOAD] upload failed:", uploadError);
-      throw new ApiFailure("The file couldn't be uploaded. Try again.", 502);
-    }
-
-    const { data: publicUrl } = db.storage.from(RESOURCE_BUCKET).getPublicUrl(filePath);
-    if (!publicUrl?.publicUrl) {
-      await db.storage.from(RESOURCE_BUCKET).remove([filePath]);
-      throw new ApiFailure("The file was uploaded but has no public link. Try again.", 502);
-    }
-
-    await writeAdminAuditLog({
+  try {
+    const {
       supabase,
-      action: "resource_file.uploaded",
-      resourceType: "resource_file",
-      resourceId: filePath,
-      metadata: { adminUserId: admin.id, name: file.name, size: file.size, contentType },
-    });
+      user,
+      error: accessError,
+    } = await getAuthenticatedAdmin();
+
+    if (accessError || !user) {
+      return (
+        accessError ??
+        NextResponse.json(
+          {
+            error:
+              "Administrator access required.",
+          },
+          { status: 403 }
+        )
+      );
+    }
+
+    const contentType =
+      request.headers.get("content-type") ?? "";
+
+    if (
+      !contentType
+        .toLowerCase()
+        .includes("multipart/form-data")
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Request must use multipart/form-data.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const formData = await request.formData();
+    const file = formData.get("file");
+
+    if (!(file instanceof File)) {
+      return NextResponse.json(
+        {
+          error: "No file was provided.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (file.size === 0) {
+      return NextResponse.json(
+        {
+          error: "The selected file is empty.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      return NextResponse.json(
+        {
+          error:
+            "File is too large. Maximum allowed size is 20 MB.",
+        },
+        { status: 413 }
+      );
+    }
+
+    const extension = getFileExtension(
+      file.name
+    );
+
+    if (!ALLOWED_EXTENSIONS.has(extension)) {
+      return NextResponse.json(
+        {
+          error:
+            "Unsupported file type. Allowed files: PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, JPG, JPEG, PNG, WEBP, GIF.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (
+      file.type &&
+      !ALLOWED_FILE_TYPES.has(file.type)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "The selected file type is not supported.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const safeName =
+      sanitizeFileName(file.name) ||
+      `resource.${extension}`;
+
+    /*
+     * Files are placed under the authenticated
+     * admin's UUID directory and given a unique
+     * timestamp/random prefix.
+     *
+     * Example:
+     *
+     * admin-uuid/
+     *   1756900000000-a7f21-paper.pdf
+     */
+    const uniquePrefix =
+      `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+
+    const filePath =
+      `${user.id}/${uniquePrefix}-${safeName}`;
+
+    const fileBuffer =
+      new Uint8Array(await file.arrayBuffer());
+
+    const { error: uploadError } =
+      await supabase.storage
+        .from("resources")
+        .upload(filePath, fileBuffer, {
+          contentType:
+            file.type ||
+            "application/octet-stream",
+          cacheControl: "3600",
+          upsert: false,
+        });
+
+    if (uploadError) {
+      console.error(
+        "Resource file upload error:",
+        uploadError
+      );
+
+      return NextResponse.json(
+        {
+          error:
+            "Failed to upload the file.",
+        },
+        { status: 500 }
+      );
+    }
+
+    const {
+      data: publicUrlData,
+    } = supabase.storage
+      .from("resources")
+      .getPublicUrl(filePath);
+
+    if (!publicUrlData?.publicUrl) {
+      /*
+       * Clean up the uploaded file if a public URL
+       * could not be generated.
+       */
+      await supabase.storage
+        .from("resources")
+        .remove([filePath]);
+
+      return NextResponse.json(
+        {
+          error:
+            "File uploaded, but its public URL could not be generated.",
+        },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json(
       {
-        message: "File uploaded.",
-        file: { name: file.name, path: filePath, url: publicUrl.publicUrl, size: file.size, type: contentType },
+        message:
+          "File uploaded successfully.",
+        file: {
+          name: file.name,
+          path: filePath,
+          url: publicUrlData.publicUrl,
+          size: file.size,
+          type: file.type,
+        },
       },
-      { status: 201 },
+      { status: 201 }
     );
-  });
-}
+  } catch (error) {
+    console.error(
+      "Resource upload unexpected error:",
+      error
+    );
 
+    return NextResponse.json(
+      {
+        error:
+          "An unexpected error occurred while uploading the file.",
+      },
+      { status: 500 }
+    );
+  }
+}
 /*
  * DELETE /api/admin/resources/upload  { url }
  *
  * Removes a file this admin just uploaded when saving the resource that
- * was meant to use it failed, so failed saves don't leave orphans. Only
- * files in this admin's own folder that no resource uses can go.
+ * was meant to use it failed. Without this, every failed save (and each
+ * retry) left another orphaned copy in storage.
+ *
+ * Only files in this admin's own upload folder that no resource
+ * references can be removed.
  */
 export async function DELETE(request: NextRequest) {
-  return withAdmin("ADMIN_RESOURCE_UPLOAD_DELETE", async ({ adminSupabase: db, admin }) => {
+  try {
+    const { supabase, user, error: accessError } =
+      await getAuthenticatedAdmin();
+
+    if (accessError || !user) {
+      return (
+        accessError ??
+        NextResponse.json(
+          { error: "Authentication required." },
+          { status: 401 }
+        )
+      );
+    }
+
     const body = await request.json().catch(() => null);
     const url = body && typeof body.url === "string" ? body.url : "";
     const path = resourceStoragePath(url);
-    if (!path || !path.startsWith(`${admin.id}/`)) throw new ApiFailure("Invalid file.", 400);
 
-    const { count, error } = await db.from("resources").select("id", { count: "exact", head: true }).eq("file_url", url);
-    if (error) throw error;
-    if ((count ?? 0) > 0) return { removed: false };
-
-    const { error: removeError } = await db.storage.from(RESOURCE_BUCKET).remove([path]);
-    if (removeError) {
-      console.error("[ADMIN_RESOURCE_UPLOAD_DELETE]", removeError);
-      throw new ApiFailure("The file couldn't be removed.", 502);
+    if (!path || !path.startsWith(`${user.id}/`)) {
+      return NextResponse.json(
+        { error: "Invalid file." },
+        { status: 400 }
+      );
     }
-    return { removed: true };
-  });
+
+    const { count, error: usageError } = await supabase
+      .from("resources")
+      .select("id", { count: "exact", head: true })
+      .eq("file_url", url);
+
+    if (usageError) {
+      console.error("Resource upload cleanup lookup error:", usageError);
+      return NextResponse.json(
+        { error: "Unable to clean up the file." },
+        { status: 500 }
+      );
+    }
+
+    if ((count ?? 0) > 0) {
+      // Still referenced: keep it.
+      return NextResponse.json({ removed: false });
+    }
+
+    const { error: removeError } = await supabase.storage
+      .from(RESOURCE_BUCKET)
+      .remove([path]);
+
+    if (removeError) {
+      console.error("Resource upload cleanup error:", removeError);
+      return NextResponse.json(
+        { error: "Unable to clean up the file." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ removed: true });
+  } catch (error) {
+    console.error("Resource upload cleanup unexpected error:", error);
+    return NextResponse.json(
+      { error: "Unable to clean up the file." },
+      { status: 500 }
+    );
+  }
 }

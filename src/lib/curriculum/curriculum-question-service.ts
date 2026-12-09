@@ -125,7 +125,7 @@ export async function getCurriculumQuestions(
   // FETCH CURRICULUM QUESTION MAPPINGS
   // ----------------------------------------------------------
 
-  const mappingQuery = supabase
+  let mappingQuery = supabase
     .from("curriculum_question_topics")
     .select(
       "question_id, topic_id, relevance_score",
@@ -229,9 +229,7 @@ export async function getCurriculumQuestions(
         // No correct_answer/explanation: the answer key is not
         // readable with user keys (migration 20261122000200) and the
         // practice API never sends it; /api/practice/check reveals it.
-        .in("id", chunk)
-        // Drafts (set in the admin console) are never served to learners.
-        .eq("status", "published");
+        .in("id", chunk);
 
       if (chapterNumber !== undefined) {
         questionQuery = questionQuery.eq(

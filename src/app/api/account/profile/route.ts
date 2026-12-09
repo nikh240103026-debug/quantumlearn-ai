@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { maintenancePause } from "@/lib/maintenance";
 import { toSafeHttpUrl } from "@/lib/url-safety";
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,24}$/;
@@ -35,9 +34,6 @@ export async function PATCH(request: Request) {
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-
-  const paused = await maintenancePause(user.id);
-  if (paused) return paused;
 
   const { data: allowed } = await supabase.rpc("consume_account_rate_limit", {
     p_user_id: user.id,
