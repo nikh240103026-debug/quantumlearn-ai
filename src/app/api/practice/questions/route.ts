@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getCurriculumQuestions } from "@/lib/curriculum/curriculum-question-service";
+import { featurePause } from "@/lib/maintenance";
 import { createPracticeSession } from "@/lib/practice-sessions";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
@@ -70,6 +71,14 @@ export async function GET(
   request: NextRequest,
 ) {
   try {
+    // Switched off in /admin/settings.
+    const paused =
+      await featurePause("practiceEnabled");
+
+    if (paused) {
+      return paused;
+    }
+
     const searchParams =
       request.nextUrl.searchParams;
 
@@ -234,6 +243,8 @@ export async function GET(
           updated_at
         `,
       )
+      // Drafts (set in the admin console) are never served to learners.
+      .eq("status", "published")
       .order("chapter_number", {
         ascending: true,
       })
