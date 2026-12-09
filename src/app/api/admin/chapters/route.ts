@@ -1,1134 +1,320 @@
-// fixing deployemeny error
-import { NextRequest, NextResponse } from "next/server";
-import {
-  adminErrorResponse,
-  AdminAuthorizationError,
-  requireAdminApi,
-  writeAdminAuditLog,
-} from "@/lib/admin";
+import { NextResponse, type NextRequest } from "next/server";
+
+import { requireAdminApi, writeAdminAuditLog } from "@/lib/admin";
+import { ApiFailure, UUID, readBody, withAdmin } from "@/lib/api-route";
 
 export const dynamic = "force-dynamic";
 
-const MAX_TITLE_LENGTH = 160;
-const MAX_SLUG_LENGTH = 120;
-const MAX_DESCRIPTION_LENGTH = 5000;
-const MAX_CONTENT_LENGTH = 500000;
+/*
+ * Admin chapters API. A chapter belongs to a lesson.
+ *
+ * Reads and writes use the service-role client after the admin check.
+ * The list leaves out `content`; the editor loads one chapter with `?id=`.
+ */
 
-function cleanString(
-  value: unknown,
-  maxLength: number,
-): string {
-  if (typeof value !== "string") {
-    return "";
-  }
+type Db = Awaited<ReturnType<typeof requireAdminApi>>["adminSupabase"];
 
-  return value.trim().slice(0, maxLength);
-}
+const LIST_FIELDS =
+  "id, lesson_id, title, slug, description, order_index, is_published, created_at, updated_at, lessons ( id, title, slug, course_id )";
+const FULL_FIELDS = "id, lesson_id, title, slug, description, content, order_index, is_published, created_at, updated_at";
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_CONTENT = 500_000;
 
-function normalizeSlug(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, MAX_SLUG_LENGTH);
-}
-
-function parsePositiveInteger(
-  value: unknown,
-): number | null {
-  const number = Number(value);
-
-  if (
-    !Number.isInteger(number) ||
-    number < 1 ||
-    number > 100000
-  ) {
-    return null;
-  }
-
-  return number;
-}
-
-function getClientMetadata(
-  request: NextRequest,
-) {
+function clientMeta(request: Request) {
   return {
-    ipAddress:
-      request.headers
-        .get("x-forwarded-for")
-        ?.split(",")[0]
-        ?.trim() ?? null,
-
-    userAgent:
-      request.headers.get("user-agent") ??
-      null,
+    ipAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
+    userAgent: request.headers.get("user-agent"),
   };
 }
 
-export async function GET(
-  request: NextRequest,
-) {
-  try {
-    const { supabase } =
-      await requireAdminApi();
+/** A search term that is safe inside a PostgREST or() filter. */
+function searchPattern(raw: string | null): string {
+  const text = (raw ?? "").trim().slice(0, 100).replace(/[%_,.()"'\\*:]/g, "_").replace(/\s+/g, " ");
+  return text ? `%${text}%` : "";
+}
 
-    const params =
-      request.nextUrl.searchParams;
+function uuid(value: unknown, message: string): string {
+  if (typeof value !== "string" || !UUID.test(value.trim())) throw new ApiFailure(message, 404);
+  return value.trim();
+}
 
-    const search =
-      params.get("search")?.trim() ?? "";
+function cleanTitle(value: unknown): string {
+  const title = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  if (!title) throw new ApiFailure("Enter a chapter title.", 400);
+  if (title.length > 160) throw new ApiFailure("Chapter title can be up to 160 characters.", 400);
+  return title;
+}
 
-    const lessonId =
-      params.get("lessonId")?.trim() ?? "";
+function cleanSlug(value: unknown): string {
+  const slug = typeof value === "string"
+    ? value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+    : "";
+  if (!slug) throw new ApiFailure("Enter a slug: lowercase letters, numbers and dashes.", 400);
+  if (slug.length > 120) throw new ApiFailure("Slug can be up to 120 characters.", 400);
+  if (!SLUG_PATTERN.test(slug)) throw new ApiFailure("Slug can only use lowercase letters, numbers and dashes.", 400);
+  return slug;
+}
 
-    const published =
-      params.get("published");
+// Long text used to be cut off silently at the limit; say so instead.
+function cleanText(value: unknown, name: string, max: number, trim = true): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") throw new ApiFailure(`${name} must be text.`, 400);
+  if (value.length > max) throw new ApiFailure(`${name} can be up to ${max.toLocaleString("en-IN")} characters.`, 400);
+  const text = trim ? value.trim() : value.replace(/\s+$/, "");
+  return text.trim() ? text : null;
+}
 
-    const pageValue = Number(
-      params.get("page") ?? "1",
-    );
+function cleanOrder(value: unknown): number {
+  const number = Number(value);
+  if (value === "" || value === null || typeof value === "boolean" || !Number.isInteger(number) || number < 1 || number > 100000) {
+    throw new ApiFailure("Order must be a whole number from 1 to 100,000.", 400);
+  }
+  return number;
+}
 
-    const pageSizeValue = Number(
-      params.get("pageSize") ?? "25",
-    );
+function cleanBoolean(value: unknown, name: string): boolean {
+  if (typeof value !== "boolean") throw new ApiFailure(`${name} must be true or false.`, 400);
+  return value;
+}
 
-    const page =
-      Number.isInteger(pageValue) &&
-      pageValue > 0
-        ? pageValue
-        : 1;
+async function assertLesson(db: Db, lessonId: string) {
+  const { data, error } = await db.from("lessons").select("id").eq("id", lessonId).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new ApiFailure("The selected lesson no longer exists.", 404);
+}
 
-    const pageSize =
-      Number.isInteger(pageSizeValue) &&
-      pageSizeValue > 0
-        ? Math.min(pageSizeValue, 100)
-        : 25;
-
-    const from =
-      (page - 1) * pageSize;
-
-    const to =
-      from + pageSize - 1;
-
-    let query = supabase
-      .from("chapters")
-      .select(
-        `
-          id,
-          lesson_id,
-          title,
-          slug,
-          description,
-          content,
-          order_index,
-          is_published,
-          created_at,
-          updated_at,
-          lessons (
-            id,
-            title,
-            slug,
-            course_id
-          )
-        `,
-        {
-          count: "exact",
-        },
-      )
-      .order("lesson_id", {
-        ascending: true,
-      })
-      .order("order_index", {
-        ascending: true,
-      })
-      .range(from, to);
-
-    if (lessonId) {
-      query = query.eq(
-        "lesson_id",
-        lessonId,
-      );
-    }
-
-    if (published === "true") {
-      query = query.eq(
-        "is_published",
-        true,
-      );
-    }
-
-    if (published === "false") {
-      query = query.eq(
-        "is_published",
-        false,
-      );
-    }
-
-    if (search) {
-      // Strip LIKE wildcards and PostgREST `or` syntax characters
-      // (the old "\\$" replacement turned % and _ into "\$" and left
-      // brackets/quotes that broke the filter with a 500).
-      const safeSearch = search
-        .replace(/[%_,.()"'\\*:]/g, " ")
-        .trim();
-
-      query = query.or(
-        `title.ilike.%${safeSearch}%,slug.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`,
-      );
-    }
-
-    const {
-      data,
-      count,
-      error,
-    } = await query;
-
-    if (error) {
-      console.error(
-        "[ADMIN_CHAPTERS_GET]",
-        error,
-      );
-
-      return NextResponse.json(
-        {
-          error:
-            "Unable to load chapters.",
-        },
-        {
-          status: 500,
-        },
-      );
-    }
-
-    return NextResponse.json({
-      chapters: data ?? [],
-      pagination: {
-        page,
-        pageSize,
-        total: count ?? 0,
-        totalPages: Math.ceil(
-          (count ?? 0) / pageSize,
-        ),
-      },
-    });
-  } catch (error) {
-    if (
-      error instanceof
-      AdminAuthorizationError
-    ) {
-      return NextResponse.json(
-        {
-          error: error.message,
-        },
-        {
-          status: error.status,
-        },
-      );
-    }
-
-    // 400 for a malformed JSON body; generic 500 otherwise
-    // (raw error text is logged, not returned).
-    return adminErrorResponse(
-      error,
-      "Something went wrong. Please try again.",
-      "[ADMIN_CHAPTERS_GET]",
+async function assertFree(db: Db, lessonId: string, column: "slug" | "order_index", value: string | number, exceptId?: string) {
+  let query = db.from("chapters").select("id, title").eq("lesson_id", lessonId).eq(column, value).limit(1);
+  if (exceptId) query = query.neq("id", exceptId);
+  const { data, error } = await query;
+  if (error) throw error;
+  if (data?.length) {
+    throw new ApiFailure(
+      column === "slug"
+        ? `"${data[0].title}" already uses this slug in this lesson.`
+        : `Order ${value} is already used by "${data[0].title}" in this lesson.`,
+      409,
     );
   }
 }
 
-export async function POST(
-  request: NextRequest,
-) {
-  try {
-    const {
-      supabase,
-      admin,
-    } = await requireAdminApi();
+async function nextOrder(db: Db, lessonId: string): Promise<number> {
+  const { data, error } = await db
+    .from("chapters")
+    .select("order_index")
+    .eq("lesson_id", lessonId)
+    .order("order_index", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  return (data?.[0]?.order_index ?? 0) + 1;
+}
 
-    const body = await request.json();
+/*
+ * Learner progress is stored per lesson (user_progress has no chapter
+ * column). The old guard filtered user_progress.chapter_id, got a
+ * "column does not exist" error, treated that as "no progress" and so
+ * never blocked anything. Check the chapter's lesson instead.
+ */
+async function lessonProgress(db: Db, lessonId: string): Promise<number> {
+  const { count, error } = await db
+    .from("user_progress")
+    .select("id", { count: "exact", head: true })
+    .eq("lesson_id", lessonId);
+  if (error) throw error;
+  return count ?? 0;
+}
 
-    const lessonId = cleanString(
-      body.lessonId,
-      100,
-    );
+function conflict(error: { code?: string }): never {
+  if (error.code === "23505") throw new ApiFailure("Another chapter in this lesson already uses this slug or order.", 409);
+  throw error;
+}
 
-    const title = cleanString(
-      body.title,
-      MAX_TITLE_LENGTH,
-    );
+export async function GET(request: NextRequest) {
+  return withAdmin("ADMIN_CHAPTERS_GET", async ({ adminSupabase: db }) => {
+    const params = request.nextUrl.searchParams;
 
-    const suppliedSlug = cleanString(
-      body.slug,
-      MAX_SLUG_LENGTH,
-    );
-
-    const slug = normalizeSlug(
-      suppliedSlug || title,
-    );
-
-    const description =
-      cleanString(
-        body.description,
-        MAX_DESCRIPTION_LENGTH,
-      );
-
-    const content =
-      cleanString(
-        body.content,
-        MAX_CONTENT_LENGTH,
-      );
-
-    const orderIndex =
-      parsePositiveInteger(
-        body.orderIndex,
-      );
-
-    const isPublished =
-      body.isPublished === true;
-
-    if (!lessonId) {
-      return NextResponse.json(
-        {
-          error:
-            "Lesson is required.",
-        },
-        {
-          status: 400,
-        },
-      );
+    const oneId = params.get("id");
+    if (oneId) {
+      const id = uuid(oneId, "Chapter not found.");
+      const { data, error } = await db.from("chapters").select(FULL_FIELDS).eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!data) throw new ApiFailure("Chapter not found. It may have been deleted.", 404);
+      return { chapter: data, lessonProgressCount: await lessonProgress(db, data.lesson_id) };
     }
 
-    if (!title) {
-      return NextResponse.json(
-        {
-          error:
-            "Chapter title is required.",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
+    const page = Math.max(1, Math.floor(Number(params.get("page")) || 1));
+    const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params.get("pageSize")) || 25)));
+    const pattern = searchPattern(params.get("search"));
+    const lessonId = params.get("lessonId")?.trim() ?? "";
+    const published = params.get("published");
+    const searchFilter = pattern ? `title.ilike.${pattern},slug.ilike.${pattern},description.ilike.${pattern}` : "";
+    if (lessonId && !UUID.test(lessonId)) throw new ApiFailure("Lesson not found.", 404);
 
-    if (!slug) {
-      return NextResponse.json(
-        {
-          error:
-            "A valid chapter slug is required.",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
+    let query = db.from("chapters").select(LIST_FIELDS, { count: "exact" });
+    if (lessonId) query = query.eq("lesson_id", lessonId);
+    if (published === "true" || published === "false") query = query.eq("is_published", published === "true");
+    if (searchFilter) query = query.or(searchFilter);
 
-    if (orderIndex === null) {
-      return NextResponse.json(
-        {
-          error:
-            "A valid chapter order is required.",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
+    const from = (page - 1) * pageSize;
+    const { data, error, count } = await query
+      .order("lesson_id", { ascending: true })
+      .order("order_index", { ascending: true })
+      .order("id")
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
 
-    const {
-      data: lesson,
-      error: lessonError,
-    } = await supabase
-      .from("lessons")
-      .select(
-        "id, title, slug, course_id, is_published",
-      )
-      .eq("id", lessonId)
-      .maybeSingle();
+    const countFor = async (value: boolean) => {
+      let q = db.from("chapters").select("id", { count: "exact", head: true }).eq("is_published", value);
+      if (lessonId) q = q.eq("lesson_id", lessonId);
+      if (searchFilter) q = q.or(searchFilter);
+      const { count: n, error: e } = await q;
+      if (e) throw e;
+      return n ?? 0;
+    };
+    const [publishedCount, draftCount] = await Promise.all([countFor(true), countFor(false)]);
 
-    if (lessonError) {
-      console.error(
-        "[ADMIN_CHAPTERS_POST_LESSON]",
-        lessonError,
-      );
+    return {
+      chapters: data ?? [],
+      counts: { all: publishedCount + draftCount, published: publishedCount, draft: draftCount },
+      nextOrder: lessonId ? await nextOrder(db, lessonId) : null,
+      pagination: { page, pageSize, total: count ?? 0, totalPages: Math.ceil((count ?? 0) / pageSize) },
+    };
+  });
+}
 
-      return NextResponse.json(
-        {
-          error:
-            "Unable to validate lesson.",
-        },
-        {
-          status: 500,
-        },
-      );
-    }
+export async function POST(request: NextRequest) {
+  return withAdmin("ADMIN_CHAPTERS_POST", async ({ supabase, adminSupabase: db, admin }) => {
+    const body = await readBody(request);
+    const lessonId = uuid(body.lessonId, "Pick a lesson for this chapter.");
+    const title = cleanTitle(body.title);
+    const slug = cleanSlug(body.slug || title);
 
-    if (!lesson) {
-      return NextResponse.json(
-        {
-          error:
-            "Selected lesson does not exist.",
-        },
-        {
-          status: 404,
-        },
-      );
-    }
+    await assertLesson(db, lessonId);
+    await assertFree(db, lessonId, "slug", slug);
+    const orderIndex = body.orderIndex === undefined || body.orderIndex === null || body.orderIndex === ""
+      ? await nextOrder(db, lessonId)
+      : cleanOrder(body.orderIndex);
+    await assertFree(db, lessonId, "order_index", orderIndex);
 
-    const {
-      data: duplicateSlug,
-    } = await supabase
-      .from("chapters")
-      .select("id")
-      .eq("lesson_id", lessonId)
-      .eq("slug", slug)
-      .maybeSingle();
-
-    if (duplicateSlug) {
-      return NextResponse.json(
-        {
-          error:
-            "A chapter with this slug already exists in this lesson.",
-        },
-        {
-          status: 409,
-        },
-      );
-    }
-
-    const {
-      data: duplicateOrder,
-    } = await supabase
-      .from("chapters")
-      .select("id")
-      .eq("lesson_id", lessonId)
-      .eq(
-        "order_index",
-        orderIndex,
-      )
-      .maybeSingle();
-
-    if (duplicateOrder) {
-      return NextResponse.json(
-        {
-          error:
-            "This chapter order is already used in the selected lesson.",
-        },
-        {
-          status: 409,
-        },
-      );
-    }
-
-    const {
-      data: chapter,
-      error,
-    } = await supabase
+    const { data: chapter, error } = await db
       .from("chapters")
       .insert({
         lesson_id: lessonId,
         title,
         slug,
-        description:
-          description || null,
-        content: content || null,
+        description: cleanText(body.description, "Description", 5000),
+        content: cleanText(body.content, "Chapter content", MAX_CONTENT, false),
         order_index: orderIndex,
-        is_published:
-          isPublished,
+        is_published: body.isPublished === undefined ? false : cleanBoolean(body.isPublished, "Published"),
       })
-      .select(
-        `
-          id,
-          lesson_id,
-          title,
-          slug,
-          description,
-          content,
-          order_index,
-          is_published,
-          created_at,
-          updated_at
-        `,
-      )
+      .select(FULL_FIELDS)
       .single();
-
-    if (error) {
-      console.error(
-        "[ADMIN_CHAPTERS_POST]",
-        error,
-      );
-
-      // Unique constraint (e.g. two saves racing past the duplicate
-      // pre-check): a conflict, not a server error.
-      if (error.code === "23505") {
-        return NextResponse.json(
-          {
-            error:
-              "A chapter with this slug or order already exists.",
-          },
-          {
-            status: 409,
-          },
-        );
-      }
-
-      return NextResponse.json(
-        {
-          error:
-            "Unable to create chapter.",
-        },
-        {
-          status: 500,
-        },
-      );
-    }
+    if (error) conflict(error);
 
     await writeAdminAuditLog({
       supabase,
       action: "chapter.created",
       resourceType: "chapter",
-      resourceId: chapter.id,
-      newData: chapter,
-      metadata: {
-        adminUserId: admin.id,
-        lessonId,
-      },
-      ...getClientMetadata(request),
+      resourceId: chapter!.id,
+      newData: { ...chapter!, content: undefined, content_length: chapter!.content?.length ?? 0 },
+      metadata: { adminUserId: admin.id, lessonId },
+      ...clientMeta(request),
     });
 
-    return NextResponse.json(
-      {
-        chapter,
-      },
-      {
-        status: 201,
-      },
-    );
-  } catch (error) {
-    if (
-      error instanceof
-      AdminAuthorizationError
-    ) {
-      return NextResponse.json(
-        {
-          error: error.message,
-        },
-        {
-          status: error.status,
-        },
-      );
-    }
-
-    // 400 for a malformed JSON body; generic 500 otherwise
-    // (raw error text is logged, not returned).
-    return adminErrorResponse(
-      error,
-      "Something went wrong. Please try again.",
-      "[ADMIN_CHAPTERS_POST]",
-    );
-  }
+    return NextResponse.json({ chapter }, { status: 201 });
+  });
 }
 
-export async function PATCH(
-  request: NextRequest,
-) {
-  try {
-    const {
-      supabase,
-      admin,
-    } = await requireAdminApi();
+export async function PATCH(request: NextRequest) {
+  return withAdmin("ADMIN_CHAPTERS_PATCH", async ({ supabase, adminSupabase: db, admin }) => {
+    const body = await readBody(request);
+    const id = uuid(body.id, "Chapter not found.");
 
-    const body = await request.json();
+    const { data: previous, error: lookupError } = await db.from("chapters").select(FULL_FIELDS).eq("id", id).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!previous) throw new ApiFailure("Chapter not found. It may have been deleted.", 404);
 
-    const id = cleanString(
-      body.id,
-      100,
-    );
+    const updates: Record<string, unknown> = {};
+    if (body.lessonId !== undefined) updates.lesson_id = uuid(body.lessonId, "Pick a lesson for this chapter.");
+    if (body.title !== undefined) updates.title = cleanTitle(body.title);
+    if (body.slug !== undefined) updates.slug = cleanSlug(body.slug);
+    if (body.description !== undefined) updates.description = cleanText(body.description, "Description", 5000);
+    if (body.content !== undefined) updates.content = cleanText(body.content, "Chapter content", MAX_CONTENT, false);
+    if (body.orderIndex !== undefined) updates.order_index = cleanOrder(body.orderIndex);
+    if (body.isPublished !== undefined) updates.is_published = cleanBoolean(body.isPublished, "Published");
 
-    if (!id) {
-      return NextResponse.json(
-        {
-          error:
-            "Chapter ID is required.",
-        },
-        {
-          status: 400,
-        },
-      );
+    for (const key of Object.keys(updates)) {
+      if (updates[key] === (previous as Record<string, unknown>)[key]) delete updates[key];
+    }
+    if (!Object.keys(updates).length) return { chapter: previous, unchanged: true };
+
+    const nextLesson = (updates.lesson_id as string | undefined) ?? previous.lesson_id;
+    if (updates.lesson_id !== undefined) await assertLesson(db, nextLesson);
+    if (updates.slug !== undefined || updates.lesson_id !== undefined) {
+      await assertFree(db, nextLesson, "slug", (updates.slug as string | undefined) ?? previous.slug, id);
+    }
+    if (updates.order_index !== undefined || updates.lesson_id !== undefined) {
+      await assertFree(db, nextLesson, "order_index", (updates.order_index as number | undefined) ?? previous.order_index, id);
     }
 
-    const {
-      data: previousChapter,
-      error: lookupError,
-    } = await supabase
-      .from("chapters")
-      .select(
-        `
-          id,
-          lesson_id,
-          title,
-          slug,
-          description,
-          content,
-          order_index,
-          is_published,
-          created_at,
-          updated_at
-        `,
-      )
-      .eq("id", id)
-      .maybeSingle();
+    updates.updated_at = new Date().toISOString();
+    const { data: chapter, error } = await db.from("chapters").update(updates).eq("id", id).select(FULL_FIELDS).maybeSingle();
+    if (error) conflict(error);
+    if (!chapter) throw new ApiFailure("Chapter not found. It may have been deleted.", 404);
 
-    if (lookupError) {
-      console.error(
-        "[ADMIN_CHAPTERS_PATCH_LOOKUP]",
-        lookupError,
-      );
-
-      return NextResponse.json(
-        {
-          error:
-            "Unable to find chapter.",
-        },
-        {
-          status: 500,
-        },
-      );
-    }
-
-    if (!previousChapter) {
-      return NextResponse.json(
-        {
-          error:
-            "Chapter not found.",
-        },
-        {
-          status: 404,
-        },
-      );
-    }
-
-    const updates: Record<
-      string,
-      unknown
-    > = {};
-
-    if (
-      Object.prototype.hasOwnProperty.call(
-        body,
-        "lessonId",
-      )
-    ) {
-      const lessonId = cleanString(
-        body.lessonId,
-        100,
-      );
-
-      if (!lessonId) {
-        return NextResponse.json(
-          {
-            error:
-              "Lesson is required.",
-          },
-          {
-            status: 400,
-          },
-        );
-      }
-
-      const {
-        data: lesson,
-      } = await supabase
-        .from("lessons")
-        .select("id")
-        .eq("id", lessonId)
-        .maybeSingle();
-
-      if (!lesson) {
-        return NextResponse.json(
-          {
-            error:
-              "Selected lesson does not exist.",
-          },
-          {
-            status: 404,
-          },
-        );
-      }
-
-      updates.lesson_id =
-        lessonId;
-    }
-
-    if (
-      Object.prototype.hasOwnProperty.call(
-        body,
-        "title",
-      )
-    ) {
-      const title = cleanString(
-        body.title,
-        MAX_TITLE_LENGTH,
-      );
-
-      if (!title) {
-        return NextResponse.json(
-          {
-            error:
-              "Chapter title cannot be empty.",
-          },
-          {
-            status: 400,
-          },
-        );
-      }
-
-      updates.title = title;
-    }
-
-    if (
-      Object.prototype.hasOwnProperty.call(
-        body,
-        "slug",
-      )
-    ) {
-      const slug =
-        normalizeSlug(
-          cleanString(
-            body.slug,
-            MAX_SLUG_LENGTH,
-          ),
-        );
-
-      if (!slug) {
-        return NextResponse.json(
-          {
-            error:
-              "Chapter slug cannot be empty.",
-          },
-          {
-            status: 400,
-          },
-        );
-      }
-
-      updates.slug = slug;
-    }
-
-    if (
-      Object.prototype.hasOwnProperty.call(
-        body,
-        "description",
-      )
-    ) {
-      updates.description =
-        cleanString(
-          body.description,
-          MAX_DESCRIPTION_LENGTH,
-        ) || null;
-    }
-
-    if (
-      Object.prototype.hasOwnProperty.call(
-        body,
-        "content",
-      )
-    ) {
-      updates.content =
-        cleanString(
-          body.content,
-          MAX_CONTENT_LENGTH,
-        ) || null;
-    }
-
-    if (
-      Object.prototype.hasOwnProperty.call(
-        body,
-        "orderIndex",
-      )
-    ) {
-      const orderIndex =
-        parsePositiveInteger(
-          body.orderIndex,
-        );
-
-      if (orderIndex === null) {
-        return NextResponse.json(
-          {
-            error:
-              "Chapter order must be a positive integer.",
-          },
-          {
-            status: 400,
-          },
-        );
-      }
-
-      updates.order_index =
-        orderIndex;
-    }
-
-    if (
-      Object.prototype.hasOwnProperty.call(
-        body,
-        "isPublished",
-      )
-    ) {
-      if (
-        typeof body.isPublished !==
-        "boolean"
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              "isPublished must be a boolean.",
-          },
-          {
-            status: 400,
-          },
-        );
-      }
-
-      updates.is_published =
-        body.isPublished;
-    }
-
-    if (
-      Object.keys(updates).length ===
-      0
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "No valid changes supplied.",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
-
-    const nextLessonId =
-      (updates.lesson_id as
-        | string
-        | undefined) ??
-      previousChapter.lesson_id;
-
-    const nextSlug =
-      (updates.slug as
-        | string
-        | undefined) ??
-      previousChapter.slug;
-
-    const nextOrder =
-      (updates.order_index as
-        | number
-        | undefined) ??
-      previousChapter.order_index;
-
-    const {
-      data: duplicateSlug,
-    } = await supabase
-      .from("chapters")
-      .select("id")
-      .eq(
-        "lesson_id",
-        nextLessonId,
-      )
-      .eq("slug", nextSlug)
-      .neq("id", id)
-      .maybeSingle();
-
-    if (duplicateSlug) {
-      return NextResponse.json(
-        {
-          error:
-            "Another chapter already uses this slug in the selected lesson.",
-        },
-        {
-          status: 409,
-        },
-      );
-    }
-
-    const {
-      data: duplicateOrder,
-    } = await supabase
-      .from("chapters")
-      .select("id")
-      .eq(
-        "lesson_id",
-        nextLessonId,
-      )
-      .eq(
-        "order_index",
-        nextOrder,
-      )
-      .neq("id", id)
-      .maybeSingle();
-
-    if (duplicateOrder) {
-      return NextResponse.json(
-        {
-          error:
-            "Another chapter already uses this order in the selected lesson.",
-        },
-        {
-          status: 409,
-        },
-      );
-    }
-
-    const {
-      data: chapter,
-      error,
-    } = await supabase
-      .from("chapters")
-      .update(updates)
-      .eq("id", id)
-      .select(
-        `
-          id,
-          lesson_id,
-          title,
-          slug,
-          description,
-          content,
-          order_index,
-          is_published,
-          created_at,
-          updated_at
-        `,
-      )
-      .single();
-
-    if (error) {
-      console.error(
-        "[ADMIN_CHAPTERS_PATCH]",
-        error,
-      );
-
-      // Unique constraint (e.g. two saves racing past the duplicate
-      // pre-check): a conflict, not a server error.
-      if (error.code === "23505") {
-        return NextResponse.json(
-          {
-            error:
-              "A chapter with this slug or order already exists.",
-          },
-          {
-            status: 409,
-          },
-        );
-      }
-
-      return NextResponse.json(
-        {
-          error:
-            "Unable to update chapter.",
-        },
-        {
-          status: 500,
-        },
-      );
-    }
-
+    const keys = Object.keys(updates).filter((k) => k !== "updated_at");
+    const strip = (row: typeof previous) => ({ ...row, content: undefined, content_length: row.content?.length ?? 0 });
     await writeAdminAuditLog({
       supabase,
-      action: "chapter.updated",
+      action: keys.length === 1 && keys[0] === "is_published"
+        ? chapter.is_published ? "chapter.published" : "chapter.unpublished"
+        : "chapter.updated",
       resourceType: "chapter",
       resourceId: id,
-      previousData:
-        previousChapter,
-      newData: chapter,
-      metadata: {
-        adminUserId: admin.id,
-      },
-      ...getClientMetadata(request),
+      previousData: strip(previous),
+      newData: strip(chapter),
+      metadata: { adminUserId: admin.id, changed: keys },
+      ...clientMeta(request),
     });
 
-    return NextResponse.json({
-      chapter,
-    });
-  } catch (error) {
-    if (
-      error instanceof
-      AdminAuthorizationError
-    ) {
-      return NextResponse.json(
-        {
-          error: error.message,
-        },
-        {
-          status: error.status,
-        },
-      );
-    }
-
-    // 400 for a malformed JSON body; generic 500 otherwise
-    // (raw error text is logged, not returned).
-    return adminErrorResponse(
-      error,
-      "Something went wrong. Please try again.",
-      "[ADMIN_CHAPTERS_PATCH]",
-    );
-  }
+    return { chapter };
+  });
 }
 
-export async function DELETE(
-  request: NextRequest,
-) {
-  try {
-    // adminSupabase (service role) is used for the learner-dependency
-    // counts: the admin's own session only sees the admin's own rows
-    // under RLS, so other learners' progress looked like zero and
-    // lessons/chapters with real progress were hard-deleted.
-    const {
-      supabase,
-      adminSupabase,
-      admin,
-    } = await requireAdminApi();
+/*
+ * DELETE { id, force? }
+ *
+ * Blocked while learners have progress in the chapter's lesson, unless
+ * the admin confirms with `force` (the confirm dialog asks them to type
+ * the chapter slug). Progress rows themselves are per lesson and stay.
+ */
+export async function DELETE(request: NextRequest) {
+  return withAdmin("ADMIN_CHAPTERS_DELETE", async ({ supabase, adminSupabase: db, admin }) => {
+    const body = await readBody(request);
+    const id = uuid(body.id, "Chapter not found.");
 
-    const body = await request.json();
-
-    const id = cleanString(
-      body.id,
-      100,
-    );
-
-    if (!id) {
-      return NextResponse.json(
-        {
-          error:
-            "Chapter ID is required.",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
-
-    const {
-      data: chapter,
-      error: lookupError,
-    } = await supabase
+    const { data: chapter, error: lookupError } = await db
       .from("chapters")
-      .select(
-        `
-          id,
-          lesson_id,
-          title,
-          slug,
-          order_index,
-          is_published
-        `,
-      )
+      .select("id, lesson_id, title, slug, order_index, is_published")
       .eq("id", id)
       .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!chapter) throw new ApiFailure("Chapter not found. It may have been deleted.", 404);
 
-    if (lookupError) {
-      console.error(
-        "[ADMIN_CHAPTERS_DELETE_LOOKUP]",
-        lookupError,
-      );
-
+    const progress = await lessonProgress(db, chapter.lesson_id);
+    if (progress > 0 && body.force !== true) {
       return NextResponse.json(
         {
-          error:
-            "Unable to find chapter.",
+          error: `${progress} ${progress === 1 ? "learner has" : "learners have"} progress in this chapter's lesson. Unpublish the chapter instead, or confirm to delete it anyway.`,
+          dependencyCount: progress,
+          canForce: true,
         },
-        {
-          status: 500,
-        },
+        { status: 409 },
       );
     }
 
-    if (!chapter) {
-      return NextResponse.json(
-        {
-          error:
-            "Chapter not found.",
-        },
-        {
-          status: 404,
-        },
-      );
-    }
-
-    const {
-      count: progressCount,
-      error: progressError,
-    } = await adminSupabase
-      .from("user_progress")
-      .select("id", {
-        count: "exact",
-        head: true,
-      })
-      .eq("chapter_id", id);
-
-    // PGRST205: no user_progress table; 42703: no chapter_id column
-    // (progress is tracked per lesson). Neither means "has progress".
-    if (
-      progressError &&
-      progressError.code !==
-        "PGRST205" &&
-      progressError.code !==
-        "42703"
-    ) {
-      console.error(
-        "[ADMIN_CHAPTERS_DELETE_PROGRESS]",
-        progressError,
-      );
-
-      return NextResponse.json(
-        {
-          error:
-            "Unable to verify chapter dependencies.",
-        },
-        {
-          status: 500,
-        },
-      );
-    }
-
-    if (
-      (progressCount ?? 0) > 0
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "This chapter has learner progress and cannot be deleted. Unpublish it instead.",
-          dependencyCount:
-            progressCount ?? 0,
-        },
-        {
-          status: 409,
-        },
-      );
-    }
-
-    const { error } =
-      await supabase
-        .from("chapters")
-        .delete()
-        .eq("id", id);
-
-    if (error) {
-      console.error(
-        "[ADMIN_CHAPTERS_DELETE]",
-        error,
-      );
-
-      return NextResponse.json(
-        {
-          error:
-            "Unable to delete chapter.",
-        },
-        {
-          status: 500,
-        },
-      );
-    }
+    const { error } = await db.from("chapters").delete().eq("id", id);
+    if (error) throw error;
 
     await writeAdminAuditLog({
       supabase,
@@ -1136,36 +322,10 @@ export async function DELETE(
       resourceType: "chapter",
       resourceId: id,
       previousData: chapter,
-      metadata: {
-        adminUserId: admin.id,
-      },
-      ...getClientMetadata(request),
+      metadata: { adminUserId: admin.id, lessonProgress: progress, forced: progress > 0 },
+      ...clientMeta(request),
     });
 
-    return NextResponse.json({
-      success: true,
-    });
-  } catch (error) {
-    if (
-      error instanceof
-      AdminAuthorizationError
-    ) {
-      return NextResponse.json(
-        {
-          error: error.message,
-        },
-        {
-          status: error.status,
-        },
-      );
-    }
-
-    // 400 for a malformed JSON body; generic 500 otherwise
-    // (raw error text is logged, not returned).
-    return adminErrorResponse(
-      error,
-      "Something went wrong. Please try again.",
-      "[ADMIN_CHAPTERS_DELETE]",
-    );
-  }
+    return { success: true };
+  });
 }
