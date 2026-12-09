@@ -1,4 +1,3 @@
-// fixing deployemeny error
 import "server-only";
 
 import { redirect } from "next/navigation";
@@ -250,6 +249,26 @@ export function adminErrorResponse(
     );
   }
 
+  // Database rule violations are the admin's input, not a server fault:
+  // say which rule was hit instead of a generic 500.
+  const code =
+    error && typeof error === "object" && "code" in error
+      ? String((error as { code: unknown }).code)
+      : "";
+  const DB_MESSAGES: Record<string, [string, number]> = {
+    "23505": ["A record with this value already exists.", 409],
+    "23503": ["This record is linked to other records, so it can't be changed or removed this way.", 409],
+    "23514": ["The database doesn't accept that value. Pick one of the listed options.", 400],
+    "23502": ["A required field is empty.", 400],
+    "22P02": ["One of the values has the wrong format.", 400],
+    "22001": ["One of the values is too long.", 400],
+  };
+  if (DB_MESSAGES[code]) {
+    console.warn(logLabel, code, (error as { message?: string }).message);
+    const [message, status] = DB_MESSAGES[code];
+    return NextResponse.json({ error: message }, { status });
+  }
+
   console.error(logLabel, error);
 
   return NextResponse.json(
@@ -332,19 +351,52 @@ export async function writeAdminAuditLog({
       },
     );
 
-  if (error) {
-    // Every caller writes the audit entry AFTER the change has been
-    // committed. Throwing here reported a successful change as a 500,
-    // and the admin's retry then failed (duplicate slug / 404).
-    // Log loudly instead; the change itself already happened.
-    console.error(
-      "[ADMIN_AUDIT_LOG] FAILED to record audit event:",
-      { action, resourceType, resourceId },
-      error,
-    );
+  if (!error) return true;
 
-    return false;
+  /*
+   * The RPC needs auth.uid() from the admin's own session, which isn't
+   * always present (e.g. a session refreshed mid-request). The live
+   * table had no entries at all while admins were editing content, so
+   * fall back to a direct insert with the service role. The admin id
+   * comes from the verified session, never from the request.
+   */
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (user) {
+      const { error: insertError } = await createSupabaseAdminClient()
+        .from("admin_audit_logs")
+        .insert({
+          admin_user_id: user.id,
+          action,
+          resource_type: resourceType,
+          resource_id: resourceId ?? null,
+          previous_data: previousData === undefined ? null : previousData,
+          new_data: newData === undefined ? null : newData,
+          metadata: { ...(metadata ?? {}), via: "fallback" },
+          ip_address: ipAddress ?? null,
+          user_agent: userAgent ?? null,
+        });
+
+      if (!insertError) return true;
+
+      console.error("[ADMIN_AUDIT_LOG] fallback insert failed:", insertError);
+    }
+  } catch (fallbackError) {
+    console.error("[ADMIN_AUDIT_LOG] fallback threw:", fallbackError);
   }
 
-  return true;
+  // Every caller writes the audit entry AFTER the change has been
+  // committed. Throwing here reported a successful change as a 500,
+  // and the admin's retry then failed (duplicate slug / 404).
+  // Log loudly instead; the change itself already happened.
+  console.error(
+    "[ADMIN_AUDIT_LOG] FAILED to record audit event:",
+    { action, resourceType, resourceId },
+    error,
+  );
+
+  return false;
 }
