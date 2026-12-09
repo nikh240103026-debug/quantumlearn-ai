@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { notify } from "@/lib/notifications/notify";
 import { maintenancePause } from "@/lib/maintenance";
+import { queueAdminAlert } from "@/lib/admin-alerts";
 import {
   HIDDEN_QUESTION_MESSAGE,
   HIDDEN_QUESTION_STATUS,
@@ -630,6 +631,12 @@ export async function POST(
         },
       );
     }
+
+    queueAdminAlert("reports", {
+      title: answerId ? "Community answer reported" : "Community question reported",
+      body: `Reason: ${reason}`,
+      url: "/records/communityReports",
+    });
 
     return NextResponse.json({
       ok: true,
