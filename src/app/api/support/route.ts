@@ -1,4 +1,5 @@
 import { ApiFailure, limitRate, readBody, textField, unwrap, withUser } from "@/lib/api-route";
+import { queueAdminAlert } from "@/lib/admin-alerts";
 import { broadcastNotification } from "@/lib/notifications/notify";
 import { SUPPORT_CATEGORIES } from "@/lib/support";
 
@@ -42,6 +43,7 @@ export async function POST(request: Request) {
     });
     await broadcastNotification({ audience: "admins", type: "system", title: "New support request", message: subject, href: "/admin/support" })
       .catch((failure) => console.error("[SUPPORT]", failure));
+    queueAdminAlert("support", { title: "New support request", body: subject, url: `/support/${ticket.id}` });
     return { id: ticket.id };
   }, OPEN);
 }
