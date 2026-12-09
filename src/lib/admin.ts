@@ -3,7 +3,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabaseServerClient, missingSecondFactor } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { signInPath } from "@/lib/return-to";
 
@@ -27,14 +27,9 @@ export async function needsSecondFactor(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   factors: { status: string }[] | undefined,
 ): Promise<boolean> {
-  if (!factors?.some((factor) => factor.status === "verified")) {
-    return false;
-  }
-
-  const { data } =
-    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-
-  return data?.currentLevel !== "aal2";
+  // Reads the level from the verified access token, so it also works for
+  // the admin app's bearer tokens (a bearer client has no session).
+  return missingSecondFactor(supabase, factors);
 }
 
 export async function getAdminUser(): Promise<AdminUser | null> {
