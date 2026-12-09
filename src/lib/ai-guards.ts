@@ -3,6 +3,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 
 import { getAgeStatus, ageBlocks, AGE_MESSAGE } from "@/lib/age-gate";
+import { featurePause, maintenancePause } from "@/lib/maintenance";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
@@ -48,6 +49,11 @@ export async function enforceAiRateLimit(
   userId: string,
   endpoint: string,
 ): Promise<NextResponse | null> {
+  // The AI switch in /admin/settings, then maintenance mode. Checked first,
+  // so a paused request never uses up any of the learner's quota.
+  const paused = (await featurePause("aiTutorEnabled")) ?? (await maintenancePause(userId));
+  if (paused) return paused;
+
   if (ageBlocks(await getAgeStatus(userId))) {
     return NextResponse.json({ error: AGE_MESSAGE }, { status: 403 });
   }
