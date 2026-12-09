@@ -5,7 +5,8 @@ import { SUPPORT_CATEGORIES } from "@/lib/support";
 export const dynamic = "force-dynamic";
 
 // Also for people who can't use the rest of the platform.
-const OPEN = { allowAnyAge: true };
+// Reaching support works for any age and during maintenance.
+const OPEN = { allowAnyAge: true, allowDuringMaintenance: true };
 
 export async function GET() {
   return withUser("SUPPORT", async ({ admin, user }) => ({
