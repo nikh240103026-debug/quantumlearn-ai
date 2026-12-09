@@ -42,6 +42,9 @@ type ServerClient = ReturnType<typeof createCookieClient>;
  *   - verifies the token with Supabase in auth.getUser() (no local trust).
  * Browser requests never send this header, so the website is unaffected.
  */
+// The access token each bearer client was built with (see accessToken()).
+const bearerTokens = new WeakMap<object, string>();
+
 function createBearerClient(token: string): ServerClient {
   const client = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -63,6 +66,7 @@ function createBearerClient(token: string): ServerClient {
   const getUser = client.auth.getUser.bind(client.auth);
   client.auth.getUser = (jwt?: string) => getUser(jwt ?? token);
 
+  bearerTokens.set(client, token);
   return client as unknown as ServerClient;
 }
 
@@ -90,4 +94,38 @@ export async function createSupabaseServerClient(): Promise<ServerClient> {
   }
 
   return createCookieClient(await cookies());
+}
+
+/** The access token behind a server client: the bearer token, or the cookie session's. */
+async function accessToken(client: ServerClient): Promise<string | null> {
+  const bearer = bearerTokens.get(client);
+  if (bearer) return bearer;
+  const { data } = await client.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+/**
+ * The session's assurance level ("aal1" = password only, "aal2" = also
+ * passed two-factor). Read from the token, so only call it after
+ * auth.getUser() has verified that token with Supabase.
+ */
+export async function sessionAssuranceLevel(client: ServerClient): Promise<string | null> {
+  const token = await accessToken(client);
+  const payload = token?.split(".")[1];
+  if (!payload) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { aal?: unknown };
+    return typeof claims.aal === "string" ? claims.aal : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the account has an authenticator app but this session hasn't used it. */
+export async function missingSecondFactor(
+  client: ServerClient,
+  factors: { status: string }[] | undefined,
+): Promise<boolean> {
+  if (!factors?.some((factor) => factor.status === "verified")) return false;
+  return (await sessionAssuranceLevel(client)) !== "aal2";
 }
