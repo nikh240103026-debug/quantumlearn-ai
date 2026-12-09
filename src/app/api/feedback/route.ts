@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { maintenancePause } from "@/lib/maintenance";
+import { queueAdminAlert } from "@/lib/admin-alerts";
 
 const VALID_TYPES = [
   "bug",
@@ -361,6 +362,12 @@ export async function POST(
         },
       );
     }
+
+    queueAdminAlert("feedback", {
+      title: `New ${type === "bug" ? "bug report" : "feedback"}`,
+      body: description.slice(0, 200),
+      url: `/records/feedback/${data.id}`,
+    });
 
     return NextResponse.json(
       {
