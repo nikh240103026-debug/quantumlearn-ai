@@ -191,6 +191,25 @@ export async function requireAdminApi(): Promise<{
     throw new AdminAuthorizationError(
       "Two-factor sign-in is required.",
       403,
+      "mfa_required",
+    );
+  }
+
+  /*
+   * Admin tools reach every account, so they need two-factor sign-in to
+   * be turned on, not just used when it happens to be. The admin app
+   * walks the admin through setting it up (that goes straight to
+   * Supabase Auth, so it can't be blocked by this check).
+   * ADMIN_ALLOW_SINGLE_FACTOR=true switches this off (e.g. local dev).
+   */
+  if (
+    process.env.ADMIN_ALLOW_SINGLE_FACTOR !== "true" &&
+    !user.factors?.some((factor) => factor.status === "verified")
+  ) {
+    throw new AdminAuthorizationError(
+      "Turn on two-factor sign-in before using admin tools.",
+      403,
+      "mfa_enrollment_required",
     );
   }
 
@@ -226,7 +245,7 @@ export function adminErrorResponse(
 ): NextResponse {
   if (error instanceof AdminAuthorizationError) {
     return NextResponse.json(
-      { error: error.message },
+      { error: error.message, ...(error.code && { code: error.code }) },
       { status: error.status },
     );
   }
@@ -279,10 +298,13 @@ export function adminErrorResponse(
 
 export class AdminAuthorizationError extends Error {
   status: 401 | 403;
+  /** Lets the admin app tell "use your code" from "set up two-factor". */
+  code?: "mfa_required" | "mfa_enrollment_required";
 
   constructor(
     message: string,
     status: 401 | 403,
+    code?: "mfa_required" | "mfa_enrollment_required",
   ) {
     super(message);
 
@@ -290,6 +312,7 @@ export class AdminAuthorizationError extends Error {
       "AdminAuthorizationError";
 
     this.status = status;
+    this.code = code;
   }
 }
 
