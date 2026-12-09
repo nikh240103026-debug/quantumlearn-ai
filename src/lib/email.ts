@@ -18,6 +18,8 @@ export async function sendEmail(message: {
   subject: string;
   html: string;
   headers?: Record<string, string>;
+  /** Where replies go (e.g. the support mailbox for admin messages). */
+  replyTo?: string;
 }): Promise<boolean> {
   if (!emailEnabled()) return false;
   try {
@@ -31,6 +33,7 @@ export async function sendEmail(message: {
         subject: message.subject,
         htmlContent: message.html,
         ...(message.headers && { headers: message.headers }),
+        ...(message.replyTo && { replyTo: { email: message.replyTo } }),
       }),
     });
     if (!response.ok) console.error("[EMAIL]", response.status, (await response.text()).slice(0, 300));
