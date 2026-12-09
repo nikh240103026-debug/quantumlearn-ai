@@ -1,4 +1,5 @@
 import { ApiFailure, idField, limitRate, readBody, textField, unwrap, withUser, type ApiContext } from "@/lib/api-route";
+import { queueAdminAlert } from "@/lib/admin-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ export async function POST(request: Request, params: Context) {
       const message = textField(body.message, "Message", 4000);
       await limitRate(context, "support_reply", 20, 3600);
       unwrap(await admin.from("support_messages").insert({ ticket_id: ticket.id, from_staff: false, body: message }));
+      queueAdminAlert("support", { title: "Learner replied to a support request", body: message, url: `/support/${ticket.id}` });
     }
     unwrap(
       await admin
