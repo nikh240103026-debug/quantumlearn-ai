@@ -6,6 +6,7 @@ import { finalTestLimitMessage } from "@/lib/assessment/attemptLimit";
 import { currentPaper } from "@/lib/assessment/draw";
 import { gradeAssessment } from "@/lib/assessment/gradingService";
 import { recordAssessmentAttempt } from "@/lib/certificates/certificate-service";
+import { maintenancePause } from "@/lib/maintenance";
 
 interface RouteParams {
   params: Promise<{
@@ -38,6 +39,9 @@ export async function POST(
       { status: 401 },
     );
   }
+
+  const paused = await maintenancePause(user.id);
+  if (paused) return paused;
 
   const { assessmentId } = await params;
 
