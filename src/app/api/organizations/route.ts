@@ -17,7 +17,7 @@ export async function GET() {
         role: mine.find((row) => row.organization_id === group.id)?.role,
       })),
     };
-  });
+  }, { allowDuringMaintenance: true });
 }
 
 // POST { code, agree }: join.
