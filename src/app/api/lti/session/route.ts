@@ -29,7 +29,7 @@ export async function GET(request: Request) {
       target: launch.target,
       canSendScore: connected && Boolean(launch.lineitem) && launch.target !== "/dashboard" && scoresEnabled(),
     };
-  });
+  }, { allowDuringMaintenance: true });
 }
 
 // POST { id, agree }: connect my account to this LMS user.
