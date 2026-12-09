@@ -322,7 +322,9 @@ export default function QuestionDetailPage() {
                 {question.status ===
                 "answered"
                   ? "Answered"
-                  : "Unanswered"}
+                  : question.status === "hidden"
+                    ? "Hidden by a moderator"
+                    : "Unanswered"}
               </span>
             </div>
 
