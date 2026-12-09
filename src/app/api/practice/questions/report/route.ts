@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { isMissingColumnError } from "@/lib/supabase-errors";
 import { maintenancePause } from "@/lib/maintenance";
+import { queueAdminAlert } from "@/lib/admin-alerts";
 
 const VALID_REASONS = [
   "wrong_answer",
@@ -261,6 +262,12 @@ export async function POST(request: Request) {
         },
       );
     }
+
+    queueAdminAlert("reports", {
+      title: "Practice question reported",
+      body: `Reason: ${reason}`,
+      url: data?.id ? `/records/questionReports/${data.id}` : "/records/questionReports",
+    });
 
     // ---------------------------------------------------------
     // SUCCESS
