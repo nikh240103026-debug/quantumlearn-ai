@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { applyProfilePrivacy } from "@/lib/profile-privacy";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
+import { maintenancePause } from "@/lib/maintenance";
+import { canSeeQuestion, HIDDEN_QUESTION_STATUS } from "@/lib/community-visibility";
 
 type Params = {
   params: Promise<{
@@ -61,7 +63,23 @@ export async function GET(
     );
   }
 
-  if (!question) {
+  // Hidden by a moderator: only its author and admins can open it.
+  const hiddenFromViewer =
+    question?.status === HIDDEN_QUESTION_STATUS &&
+    question.user_id !== user.id &&
+    !canSeeQuestion(
+      question,
+      user.id,
+      (
+        await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", user.id)
+          .maybeSingle()
+      ).data?.role,
+    );
+
+  if (!question || hiddenFromViewer) {
     return NextResponse.json(
       {
         error:
@@ -321,6 +339,9 @@ export async function DELETE(
       },
     );
   }
+
+  const paused = await maintenancePause(user.id);
+  if (paused) return paused;
 
   const { data: deleted, error } =
     await supabase

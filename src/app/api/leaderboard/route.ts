@@ -24,7 +24,7 @@ export async function GET() {
         ...(isAdmin && { userId: row.user_id }),
       })),
     };
-  });
+  }, { allowDuringMaintenance: true });
 }
 
 // POST { nickname }: join or rename.

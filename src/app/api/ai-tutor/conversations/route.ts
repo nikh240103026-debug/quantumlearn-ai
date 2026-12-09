@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { sanitizeAiContext } from "@/lib/ai-guards";
+import { maintenancePause } from "@/lib/maintenance";
 
 type CreateConversationBody = {
   title?: string;
@@ -128,6 +129,9 @@ export async function POST(request: NextRequest) {
         { status: 401 },
       );
     }
+
+    const paused = await maintenancePause(user.id);
+    if (paused) return paused;
 
     let body: CreateConversationBody = {};
 

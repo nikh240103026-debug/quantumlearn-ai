@@ -5,6 +5,10 @@ import {
 import {
   createSupabaseServerClient,
 } from "@/lib/supabase-server";
+import {
+  featurePause,
+  maintenancePause,
+} from "@/lib/maintenance";
 
 import {
   isQuantumBackend,
@@ -137,6 +141,16 @@ export async function POST(
           status: 401,
         },
       );
+    }
+
+    // Admin switch (/admin/settings) and maintenance mode. The in-browser
+    // simulator doesn't come here, so it keeps working.
+    const paused =
+      (await featurePause("quantumLabEnabled")) ??
+      (await maintenancePause(user.id));
+
+    if (paused) {
+      return paused;
     }
 
     /*

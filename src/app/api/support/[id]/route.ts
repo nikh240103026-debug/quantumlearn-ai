@@ -3,7 +3,8 @@ import { ApiFailure, idField, limitRate, readBody, textField, unwrap, withUser, 
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
-const OPEN = { allowAnyAge: true };
+// Reaching support works for any age and during maintenance.
+const OPEN = { allowAnyAge: true, allowDuringMaintenance: true };
 
 async function myTicket({ admin, user }: ApiContext, { params }: Context) {
   const ticket = unwrap(

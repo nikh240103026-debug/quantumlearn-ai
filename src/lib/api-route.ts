@@ -6,6 +6,8 @@ import type { User } from "@supabase/supabase-js";
 import { adminErrorResponse, requireAdminApi } from "@/lib/admin";
 import { getAgeStatus, ageBlocks, AGE_MESSAGE } from "@/lib/age-gate";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
+import { isPausedForRole } from "@/lib/maintenance";
+import { MAINTENANCE_MESSAGE } from "@/lib/platform-settings";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,11 +29,19 @@ export type ApiContext = {
   admin: ReturnType<typeof createSupabaseAdminClient>;
 };
 
-/** Runs a handler for a signed-in user and turns errors into JSON. */
+/**
+ * Runs a handler for a signed-in user and turns errors into JSON.
+ *
+ * Maintenance mode (/admin/settings) pauses every handler for non-admins
+ * unless it passes `allowDuringMaintenance: true`. Route handlers don't
+ * expose the HTTP method here, so every GET handler says so explicitly
+ * (as do account-security actions); a handler that forgets is paused,
+ * never let through.
+ */
 export async function withUser(
   label: string,
   handler: (context: ApiContext) => Promise<unknown>,
-  options: { allowAnyAge?: boolean } = {},
+  options: { allowAnyAge?: boolean; allowDuringMaintenance?: boolean } = {},
 ): Promise<NextResponse> {
   try {
     const supabase = await createSupabaseServerClient();
@@ -50,6 +60,10 @@ export async function withUser(
       .select("role")
       .eq("id", user.id)
       .maybeSingle();
+
+    if (!options.allowDuringMaintenance && (await isPausedForRole(profile?.role))) {
+      throw new ApiFailure(MAINTENANCE_MESSAGE, 503);
+    }
 
     const result = await handler({
       user,

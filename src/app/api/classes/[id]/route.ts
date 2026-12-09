@@ -39,7 +39,7 @@ export async function GET(_request: Request, { params }: Context) {
       })),
       lessons: unwrap(lessons) ?? [],
     };
-  });
+  }, { allowDuringMaintenance: true });
 }
 
 // POST { kind: "lesson" | "assessment", refId, dueOn? } adds an assignment.

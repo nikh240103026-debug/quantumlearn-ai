@@ -1,22 +1,31 @@
-// fixing deployemeny error
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+
+import { adminErrorResponse, requireAdminApi, writeAdminAuditLog } from "@/lib/admin";
+import type { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import {
-  AdminAuthorizationError,
-  requireAdminApi,
-  writeAdminAuditLog,
-} from "@/lib/admin";
-import { createSupabaseAdminClient } from "@/lib/supabase-admin";
+  USER_SORTS,
+  USER_STATUSES,
+  displayName,
+  isUserRole,
+  type DirectoryResponse,
+  type DirectoryUser,
+  type UserRole,
+  type UserSort,
+  type UserStatus,
+} from "@/components/admin/users/types";
 
 export const dynamic = "force-dynamic";
 
-const ALLOWED_ROLES = [
-  "student",
-  "tutor",
-  "researcher",
-  "admin",
-] as const;
+type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 
-type AllowedRole = (typeof ALLOWED_ROLES)[number];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const BATCH = 1000; // PostgREST and GoTrue both return at most 1000 rows per call.
+const MAX_BATCHES = 200; // Safety stop: 200k accounts.
+const MAX_PAGE_SIZE = 100;
+const EXPORT_LIMIT = 5000;
+const DAY = 24 * 60 * 60 * 1000;
+
+const PROFILE_COLUMNS = "id, full_name, username, role, created_at, updated_at, institute, city";
 
 type ProfileRow = {
   id: string;
@@ -25,455 +34,286 @@ type ProfileRow = {
   role: string;
   created_at: string | null;
   updated_at: string | null;
+  institute: string | null;
+  city: string | null;
 };
 
-function isValidRole(value: unknown): value is AllowedRole {
-  return (
-    typeof value === "string" &&
-    ALLOWED_ROLES.includes(value as AllowedRole)
-  );
+type AuthRow = {
+  email: string | null;
+  created_at: string | null;
+  last_sign_in_at: string | null;
+  email_confirmed: boolean;
+  suspended: boolean;
+};
+
+function badRequest(message: string, status = 400) {
+  return NextResponse.json({ error: message }, { status });
 }
 
-function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Unknown error";
+function requestMeta(request: NextRequest) {
+  return {
+    ipAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
+    userAgent: request.headers.get("user-agent"),
+  };
 }
+
+function positiveInt(value: string | null, fallback: number) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
+}
+
+function isBanned(bannedUntil: string | null | undefined) {
+  return !!bannedUntil && Date.parse(bannedUntil) > Date.now();
+}
+
+/* ----------------------------------------------------------------
+   LOADERS
+   Email, sign-in time, confirmation and bans live in auth.users, not
+   profiles, so both are loaded in full and joined here. Filtering,
+   sorting and paging then happen on the joined rows, so a search by
+   email and the totals are always right.
+---------------------------------------------------------------- */
+
+async function loadProfiles(db: AdminClient): Promise<ProfileRow[]> {
+  const rows: ProfileRow[] = [];
+  for (let i = 0; i < MAX_BATCHES; i++) {
+    const { data, error } = await db
+      .from("profiles")
+      .select(PROFILE_COLUMNS)
+      .order("id", { ascending: true })
+      .range(i * BATCH, i * BATCH + BATCH - 1);
+    if (error) throw error;
+    rows.push(...((data ?? []) as ProfileRow[]));
+    if (!data || data.length < BATCH) break;
+  }
+  return rows;
+}
+
+async function loadAuthUsers(db: AdminClient): Promise<Map<string, AuthRow>> {
+  const map = new Map<string, AuthRow>();
+  for (let page = 1; page <= MAX_BATCHES; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: BATCH });
+    // Re-thrown as a plain Error: an AuthError carries its own status,
+    // which would otherwise reach the admin as a confusing 400.
+    if (error) throw new Error(`listUsers failed: ${error.message}`);
+    for (const u of data.users) {
+      map.set(u.id, {
+        email: u.email ?? null,
+        created_at: u.created_at ?? null,
+        last_sign_in_at: u.last_sign_in_at ?? null,
+        email_confirmed: !!(u.email_confirmed_at ?? u.confirmed_at),
+        suspended: isBanned(u.banned_until),
+      });
+    }
+    if (data.users.length < BATCH) break;
+  }
+  return map;
+}
+
+function merge(profiles: ProfileRow[], auth: Map<string, AuthRow>): DirectoryUser[] {
+  return profiles.map((p) => {
+    const a = auth.get(p.id);
+    const suspended = a?.suspended ?? false;
+    const emailConfirmed = a?.email_confirmed ?? false;
+    const status: UserStatus = suspended ? "suspended" : emailConfirmed ? "active" : "unverified";
+    return {
+      id: p.id,
+      full_name: p.full_name,
+      username: p.username,
+      email: a?.email ?? null,
+      role: p.role,
+      created_at: p.created_at ?? a?.created_at ?? null,
+      updated_at: p.updated_at,
+      last_sign_in_at: a?.last_sign_in_at ?? null,
+      email_confirmed: emailConfirmed,
+      suspended,
+      status,
+      institute: p.institute,
+      city: p.city,
+    };
+  });
+}
+
+function compare(sort: UserSort, dir: "asc" | "desc") {
+  const sign = dir === "asc" ? 1 : -1;
+  return (a: DirectoryUser, b: DirectoryUser) => {
+    let result: number;
+    if (sort === "name") {
+      result = displayName(a).localeCompare(displayName(b), "en", { sensitivity: "base" }) * sign;
+    } else {
+      const av = a[sort] ? Date.parse(a[sort] as string) : NaN;
+      const bv = b[sort] ? Date.parse(b[sort] as string) : NaN;
+      // Missing dates (never signed in) always go last.
+      if (Number.isNaN(av) && Number.isNaN(bv)) result = 0;
+      else if (Number.isNaN(av)) return 1;
+      else if (Number.isNaN(bv)) return -1;
+      else result = (av - bv) * sign;
+    }
+    return result || a.id.localeCompare(b.id);
+  };
+}
+
+/* ----------------------------------------------------------------
+   GET /api/admin/users
+   ?search=&role=all|student|tutor|researcher|admin
+   &status=all|active|suspended|unverified
+   &sort=created_at|name|last_sign_in_at&dir=asc|desc
+   &page=1&pageSize=25   (or &export=1 for up to 5000 rows)
+---------------------------------------------------------------- */
 
 export async function GET(request: NextRequest) {
   try {
-    await requireAdminApi();
+    const { supabase, adminSupabase } = await requireAdminApi();
+    const sp = request.nextUrl.searchParams;
 
-    const supabase = createSupabaseAdminClient();
+    const search = (sp.get("search") ?? "").trim().toLowerCase().slice(0, 200);
+    const role = sp.get("role")?.trim() || "all";
+    const status = sp.get("status")?.trim() || "all";
+    const sort = (sp.get("sort")?.trim() || "created_at") as UserSort;
+    const dir = sp.get("dir") === "asc" ? "asc" : "desc";
+    const isExport = sp.get("export") === "1";
 
-    const searchParams = request.nextUrl.searchParams;
-
-    const search = searchParams.get("search")?.trim() ?? "";
-    const role = searchParams.get("role")?.trim() ?? "";
-
-    const pageParam = Number(
-      searchParams.get("page") ?? "1",
-    );
-
-    const pageSizeParam = Number(
-      searchParams.get("pageSize") ?? "25",
-    );
-
-    const page =
-      Number.isFinite(pageParam) && pageParam > 0
-        ? Math.floor(pageParam)
-        : 1;
-
-    const pageSize =
-      Number.isFinite(pageSizeParam) &&
-      pageSizeParam > 0
-        ? Math.min(Math.floor(pageSizeParam), 100)
-        : 25;
-
-    /*
-     * ----------------------------------------------------------
-     * LOAD PROFILES
-     * ----------------------------------------------------------
-     */
-
-    /*
-     * Search is applied in memory below (name, username AND email).
-     * Filtering the DB by name first made email searches return
-     * nothing, since email lives in auth.users, not profiles.
-     *
-     * PostgREST returns at most 1000 rows per request, so profiles
-     * are loaded in pages.
-     */
-    const PROFILE_PAGE_SIZE = 1000;
-
-    const profiles: unknown[] = [];
-    let profilesError: unknown = null;
-
-    for (let offset = 0; ; offset += PROFILE_PAGE_SIZE) {
-      let pageQuery = supabase
-        .from("profiles")
-        .select(
-          `
-            id,
-            full_name,
-            username,
-            role,
-            created_at,
-            updated_at
-          `,
-        )
-        .order("created_at", {
-          ascending: false,
-        })
-        .order("id", {
-          ascending: true,
-        })
-        .range(
-          offset,
-          offset + PROFILE_PAGE_SIZE - 1,
-        );
-
-      if (role && isValidRole(role)) {
-        pageQuery = pageQuery.eq("role", role);
-      }
-
-      const { data, error } = await pageQuery;
-
-      if (error) {
-        profilesError = error;
-        break;
-      }
-
-      profiles.push(...(data ?? []));
-
-      if (!data || data.length < PROFILE_PAGE_SIZE) {
-        break;
-      }
+    if (role !== "all" && !isUserRole(role)) return badRequest("Unknown role filter.");
+    if (status !== "all" && !(USER_STATUSES as readonly string[]).includes(status)) {
+      return badRequest("Unknown status filter.");
     }
+    if (!(USER_SORTS as readonly string[]).includes(sort)) return badRequest("Unknown sort order.");
 
-    if (profilesError) {
-      console.error(
-        "[ADMIN_USERS_GET_PROFILES]",
-        profilesError,
-      );
+    const pageSize = isExport ? EXPORT_LIMIT : Math.min(positiveInt(sp.get("pageSize"), 25), MAX_PAGE_SIZE);
+    const requestedPage = isExport ? 1 : positiveInt(sp.get("page"), 1);
 
-      return NextResponse.json(
-        {
-          error: "Unable to load user profiles.",
-        },
-        {
-          status: 500,
-        },
-      );
-    }
+    const [profiles, auth] = await Promise.all([loadProfiles(adminSupabase), loadAuthUsers(adminSupabase)]);
+    const everyone = merge(profiles, auth);
 
-    const profileRows = (profiles ?? []) as ProfileRow[];
+    const weekAgo = Date.now() - 7 * DAY;
+    const stats: DirectoryResponse["stats"] = {
+      total: everyone.length,
+      admins: everyone.filter((u) => u.role === "admin").length,
+      tutors: everyone.filter((u) => u.role === "tutor").length,
+      newLast7Days: everyone.filter((u) => u.created_at && Date.parse(u.created_at) >= weekAgo).length,
+      suspended: everyone.filter((u) => u.suspended).length,
+      unverified: everyone.filter((u) => !u.email_confirmed).length,
+    };
 
-    /*
-     * ----------------------------------------------------------
-     * LOAD AUTH USERS
-     *
-     * Email belongs to auth.users, NOT profiles.
-     * ----------------------------------------------------------
-     */
-
-    const authUsers: Array<{
-      id: string;
-      email?: string;
-      user_metadata?: Record<string, unknown>;
-      created_at?: string;
-      last_sign_in_at?: string;
-      banned_until?: string;
-    }> = [];
-
-    let authPage = 1;
-
-    while (true) {
-      const {
-        data: authData,
-        error: authError,
-      } = await supabase.auth.admin.listUsers({
-        page: authPage,
-        perPage: 1000,
-      });
-
-      if (authError) {
-        console.error(
-          "[ADMIN_USERS_GET_AUTH]",
-          authError,
-        );
-
-        return NextResponse.json(
-          {
-            error: "Unable to load authentication users.",
-          },
-          {
-            status: 500,
-          },
-        );
-      }
-
-      authUsers.push(
-        ...(authData.users ?? []).map((user) => ({
-          id: user.id,
-          email: user.email,
-          user_metadata:
-            user.user_metadata ?? {},
-          created_at: user.created_at,
-          last_sign_in_at:
-            user.last_sign_in_at ?? undefined,
-          banned_until: user.banned_until,
-        })),
-      );
-
-      if (
-        !authData.users ||
-        authData.users.length < 1000
-      ) {
-        break;
-      }
-
-      authPage += 1;
-    }
-
-    const authMap = new Map(
-      authUsers.map((user) => [
-        user.id,
-        user,
-      ]),
-    );
-
-    /*
-     * ----------------------------------------------------------
-     * MERGE PROFILE + AUTH DATA
-     * ----------------------------------------------------------
-     */
-
-    let users = profileRows.map((profile) => {
-      const authUser = authMap.get(profile.id);
-
-      return {
-        id: profile.id,
-        full_name: profile.full_name,
-        username: profile.username,
-        email: authUser?.email ?? null,
-        role: profile.role,
-        created_at:
-          profile.created_at ??
-          authUser?.created_at ??
-          null,
-        updated_at: profile.updated_at,
-        last_sign_in_at:
-          authUser?.last_sign_in_at ?? null,
-        suspended:
-          !!authUser?.banned_until &&
-          Date.parse(authUser.banned_until) > Date.now(),
-      };
-    });
-
-    /*
-     * ----------------------------------------------------------
-     * SEARCH EMAIL TOO
-     * ----------------------------------------------------------
-     */
-
+    // Search + status first; the role tabs count what is left.
+    let matched = everyone;
     if (search) {
-      const normalizedSearch =
-        search.toLowerCase();
+      matched = matched.filter(
+        (u) =>
+          u.id === search ||
+          u.full_name?.toLowerCase().includes(search) ||
+          u.username?.toLowerCase().includes(search) ||
+          u.email?.toLowerCase().includes(search),
+      );
+    }
+    if (status !== "all") matched = matched.filter((u) => u.status === status);
 
-      users = users.filter((user) => {
-        return (
-          user.full_name
-            ?.toLowerCase()
-            .includes(normalizedSearch) ||
-          user.username
-            ?.toLowerCase()
-            .includes(normalizedSearch) ||
-          user.email
-            ?.toLowerCase()
-            .includes(normalizedSearch)
-        );
+    const roleCounts = { all: matched.length, student: 0, tutor: 0, researcher: 0, admin: 0 } as DirectoryResponse["roleCounts"];
+    for (const u of matched) if (isUserRole(u.role)) roleCounts[u.role as UserRole] += 1;
+
+    if (role !== "all") matched = matched.filter((u) => u.role === role);
+    matched.sort(compare(sort, dir));
+
+    const total = matched.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    // Asking for a page past the end (e.g. after a filter shrank the list)
+    // returns the last page instead of an empty one.
+    const page = Math.min(requestedPage, totalPages);
+    const users = matched.slice((page - 1) * pageSize, page * pageSize);
+
+    if (isExport) {
+      // Exports contain email addresses, so they are audited.
+      await writeAdminAuditLog({
+        supabase,
+        action: "users.exported",
+        resourceType: "users",
+        metadata: { search: search || null, role, status, rows: users.length },
+        ...requestMeta(request),
       });
     }
 
-    /*
-     * ----------------------------------------------------------
-     * PAGINATION
-     * ----------------------------------------------------------
-     */
-
-    const total = users.length;
-
-    const from =
-      (page - 1) * pageSize;
-
-    const paginatedUsers = users.slice(
-      from,
-      from + pageSize,
-    );
-
-    return NextResponse.json({
-      users: paginatedUsers,
-      pagination: {
-        page,
-        pageSize,
-        total,
-        totalPages:
-          total === 0
-            ? 0
-            : Math.ceil(total / pageSize),
-      },
-    });
+    const body: DirectoryResponse = {
+      users,
+      pagination: { page, pageSize, total, totalPages },
+      roleCounts,
+      stats,
+      ...(isExport && total > EXPORT_LIMIT ? { truncated: true } : {}),
+    };
+    return NextResponse.json(body);
   } catch (error) {
-    if (
-      error instanceof AdminAuthorizationError
-    ) {
-      return NextResponse.json(
-        {
-          error: error.message,
-        },
-        {
-          status: error.status,
-        },
-      );
-    }
-
-    console.error(
-      "[ADMIN_USERS_GET]",
-      error,
-    );
-
-    return NextResponse.json(
-      {
-        error: "Internal server error.",
-      },
-      {
-        status: 500,
-      },
-    );
+    return adminErrorResponse(error, "Unable to load users.", "[ADMIN_USERS_GET]");
   }
 }
 
-export async function PATCH(
-  request: NextRequest,
-) {
-  try {
-    const { supabase, admin } =
-      await requireAdminApi();
+/* ----------------------------------------------------------------
+   PATCH /api/admin/users   { userId, role }
+---------------------------------------------------------------- */
 
+export async function PATCH(request: NextRequest) {
+  try {
+    const { supabase, adminSupabase, admin } = await requireAdminApi();
     const body = await request.json();
 
-    const userId =
-      typeof body.userId === "string"
-        ? body.userId.trim()
-        : "";
+    const userId = typeof body?.userId === "string" ? body.userId.trim() : "";
+    const nextRole = body?.role;
 
-    const nextRole = body.role;
+    if (!UUID.test(userId)) return badRequest("Pick a valid user.");
+    if (!isUserRole(nextRole)) return badRequest("Pick one of the listed roles.");
 
-    if (!userId) {
-      return NextResponse.json(
-        {
-          error: "User ID is required.",
-        },
-        {
-          status: 400,
-        },
-      );
+    if (userId === admin.id && nextRole !== "admin") {
+      return badRequest("You can't remove your own admin role. Ask another admin to do it.");
     }
 
-    if (!isValidRole(nextRole)) {
-      return NextResponse.json(
-        {
-          error: "Invalid role.",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
-
-    if (
-      userId === admin.id &&
-      nextRole !== "admin"
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "You cannot remove your own admin role.",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
-
-    const {
-      data: existingUser,
-      error: existingUserError,
-    } = await supabase
+    const { data: existing, error: lookupError } = await adminSupabase
       .from("profiles")
-      .select(
-        `
-          id,
-          full_name,
-          username,
-          role,
-          created_at,
-          updated_at
-        `,
-      )
+      .select(PROFILE_COLUMNS)
       .eq("id", userId)
       .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!existing) return badRequest("User not found.", 404);
 
-    if (existingUserError) {
-      console.error(
-        "[ADMIN_USERS_PATCH_LOOKUP]",
-        existingUserError,
-      );
-
-      return NextResponse.json(
-        {
-          error: "Unable to find the user.",
-        },
-        {
-          status: 500,
-        },
-      );
+    if (existing.role === nextRole) {
+      return NextResponse.json({ user: existing, changed: false });
     }
 
-    if (!existingUser) {
-      return NextResponse.json(
-        {
-          error: "User not found.",
-        },
-        {
-          status: 404,
-        },
-      );
+    if (existing.role === "admin") {
+      const { count, error } = await adminSupabase
+        .from("profiles")
+        .select("id", { count: "exact", head: true })
+        .eq("role", "admin");
+      if (error) throw error;
+      if ((count ?? 0) <= 1) {
+        return badRequest("This is the only admin. Make someone else an admin first.", 409);
+      }
     }
 
-    if (existingUser.role === nextRole) {
-      return NextResponse.json({
-        user: existingUser,
-        changed: false,
-      });
+    if (nextRole === "admin") {
+      const { data: authData, error } = await adminSupabase.auth.admin.getUserById(userId);
+      if (error || !authData.user) return badRequest("This account no longer exists.", 404);
+      if (isBanned(authData.user.banned_until)) {
+        return badRequest("This account is suspended. Restore it before making them an admin.", 409);
+      }
     }
 
-    const {
-      data: updatedUser,
-      error: updateError,
-    } = await supabase
+    const { data: updated, error: updateError } = await adminSupabase
       .from("profiles")
-      .update({
-        role: nextRole,
-        updated_at:
-          new Date().toISOString(),
-      })
+      .update({ role: nextRole, updated_at: new Date().toISOString() })
       .eq("id", userId)
-      .select(
-        `
-          id,
-          full_name,
-          username,
-          role,
-          created_at,
-          updated_at
-        `,
-      )
+      .select(PROFILE_COLUMNS)
       .single();
+    if (updateError) throw updateError;
 
-    if (updateError) {
-      console.error(
-        "[ADMIN_USERS_PATCH_UPDATE]",
-        updateError,
-      );
-
-      return NextResponse.json(
-        {
-          error: "Unable to update user role.",
-        },
-        {
-          status: 500,
-        },
-      );
+    // Two admins demoting each other at the same moment could both pass
+    // the check above. Re-check and undo if nobody is left.
+    if (existing.role === "admin") {
+      const { count } = await adminSupabase
+        .from("profiles")
+        .select("id", { count: "exact", head: true })
+        .eq("role", "admin");
+      if (count === 0) {
+        await adminSupabase.from("profiles").update({ role: "admin" }).eq("id", userId);
+        return badRequest("This is the only admin. Make someone else an admin first.", 409);
+      }
     }
 
     await writeAdminAuditLog({
@@ -481,55 +321,14 @@ export async function PATCH(
       action: "user.role_changed",
       resourceType: "user",
       resourceId: userId,
-      previousData: {
-        role: existingUser.role,
-      },
-      newData: {
-        role: updatedUser.role,
-      },
-      metadata: {
-        changedBy: admin.id,
-      },
-      ipAddress:
-        request.headers
-          .get("x-forwarded-for")
-          ?.split(",")[0]
-          ?.trim() ?? null,
-      userAgent:
-        request.headers.get("user-agent") ??
-        null,
+      previousData: { role: existing.role },
+      newData: { role: updated.role },
+      metadata: { changedBy: admin.id },
+      ...requestMeta(request),
     });
 
-    return NextResponse.json({
-      user: updatedUser,
-      changed: true,
-    });
+    return NextResponse.json({ user: updated, changed: true });
   } catch (error) {
-    if (
-      error instanceof AdminAuthorizationError
-    ) {
-      return NextResponse.json(
-        {
-          error: error.message,
-        },
-        {
-          status: error.status,
-        },
-      );
-    }
-
-    console.error(
-      "[ADMIN_USERS_PATCH]",
-      error,
-    );
-
-    return NextResponse.json(
-      {
-        error: getErrorMessage(error),
-      },
-      {
-        status: 500,
-      },
-    );
+    return adminErrorResponse(error, "Unable to change the role.", "[ADMIN_USERS_PATCH]");
   }
 }

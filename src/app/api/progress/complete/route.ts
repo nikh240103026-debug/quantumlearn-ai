@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { maintenancePause } from "@/lib/maintenance";
 import { notify } from "@/lib/notifications/notify";
 import {
   isValidTimeZone,
@@ -38,6 +39,9 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
+
+  const paused = await maintenancePause(user.id);
+  if (paused) return paused;
 
   let lessonId: unknown;
 

@@ -28,8 +28,8 @@ The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is depl
 - `lib/supabase-admin.ts`: service role, bypasses RLS, `server-only`. Use for cross-user reads and anything RLS deliberately hides; never import into client code.
 
 **API routes** (`src/app/api/**/route.ts`) should go through `lib/api-route.ts`:
-- `withUser(label, handler)` — 401 if signed out, 403 if the 18+ age gate blocks (`lib/age-gate.ts`; pass `{ allowAnyAge: true }` to skip), loads `role`, gives `{ user, role, supabase, admin }`, and turns thrown `ApiFailure(message, status)` into JSON. Other errors are logged under `label` and return a generic 500.
-- `withAdmin` / `requireAdminApi` (`lib/admin.ts`) — admin role plus aal2 if the admin enrolled 2FA. Admin pages call `requireAdmin()`; write audit entries with `writeAdminAuditLog`.
+- `withUser(label, handler)` — 401 if signed out, 403 if the 18+ age gate blocks (`lib/age-gate.ts`; pass `{ allowAnyAge: true }` to skip), 503 for non-admins while maintenance mode is on unless the handler passes `{ allowDuringMaintenance: true }` (every GET handler must), loads `role`, gives `{ user, role, supabase, admin }`, and turns thrown `ApiFailure(message, status)` into JSON. Other errors are logged under `label` and return a generic 500.
+- `withAdmin` / `requireAdminApi` (`lib/admin.ts`) — admin role plus aal2 if the admin enrolled 2FA. Admin pages call `requireAdmin()`; write audit entries with `writeAdminAuditLog`. After the admin check, admin APIs read and write with the service role. Simple admin lists (feedback, reports, announcements, certificates, question bank…) are declared once in `lib/admin-resources.ts` (searchable/sortable columns, writable fields with allowed values, actions) and served by `/api/admin/resource/[resource]` + `components/admin/ResourceManager.tsx`.
 - Validation helpers: `readBody`, `textField`, `idField`, `wholeNumber`, `httpsField`, `unwrap`; rate limits via the `consume_account_rate_limit` RPC (`limitRate`).
 - Every AI endpoint calls `enforceAiRateLimit` (`lib/ai-guards.ts`: age check, burst + daily limits, Plus allowance) before calling Gemini through `lib/gemini.ts` `askGemini` (model from `GEMINI_TUTOR_MODEL`). Treat lesson/user text in prompts as untrusted data (`untrustedDataBlock`).
 
@@ -42,6 +42,8 @@ The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is depl
 
 **Database migrations** are `supabase/migrations/<timestamp>_name.sql` (timestamps are sequence numbers and may be future-dated). There is no Supabase CLI setup: the owner runs them by hand in the SQL editor, so a feature whose migration hasn't been run must not ship. Write them idempotent (`create … if not exists`, `drop policy if exists` then `create policy`), enable RLS, `revoke` from anon/authenticated then grant only what's needed. Paid content and suspended accounts are enforced with restrictive RLS policies.
 
+**Platform switches.** `/admin/settings` writes `platform_settings`; `lib/platform-settings.ts` reads them (15 s cache, defaults if unreadable). Maintenance pauses learner writes (`withUser`, or `maintenancePause` from `lib/maintenance.ts` in routes that don't use it); AI, Quantum Lab server runs and practice each have an off switch (`featurePause`); sign-ups can be closed on `/signup`. Only offer a switch in the admin UI if something enforces it.
+
 **Feature flags by env.** Missing config turns a feature off rather than erroring: Google sign-in (`NEXT_PUBLIC_GOOGLE_AUTH_ENABLED`), college SAML SSO (`NEXT_PUBLIC_SSO_ENABLED`), email (`BREVO_API_KEY` + `EMAIL_FROM`), the study-reminders cron (`CRON_SECRET`; schedule in `vercel.json`), and LTI score sending (`LTI_PRIVATE_KEY`; without it `/api/lti/jwks` lists no keys, but launches still work). Core env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `QUANTUM_API_URL`, `NEXT_PUBLIC_SITE_URL`.
 
 **Security headers/CSP** are set in `next.config.ts`. A new external origin (scripts, frames, fetch targets) must be added there or it will be blocked in production.
@@ -50,7 +52,7 @@ The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is depl
 
 ## Conventions
 
-- New UI uses fill and spacing, not border lines: see `components/ui/Plain.tsx` (`card`, `primary`, `PlainPage`, `Problem`, `Empty`). Older admin components in `components/admin/AdminUI.tsx` still use borders.
+- New UI uses fill and spacing, not border lines: see `components/ui/Plain.tsx` (`card`, `primary`, `PlainPage`, `Problem`, `Empty`). The admin console builds only from `components/admin/AdminUI.tsx` (borderless too; toasts and confirm dialogs via `useAdminFeedback`, never `window.confirm`).
 - User-facing text is plain, short English. API error messages are shown to users as-is, so write them for learners.
 - Site-wide contact/operator details live in `src/lib/site.ts` and must match `../quantumlearn-mobile/src/lib/site.ts`.
 - When an API route changes shape, check the mobile app's callers (`../quantumlearn-mobile/src/lib/*-api.ts`).

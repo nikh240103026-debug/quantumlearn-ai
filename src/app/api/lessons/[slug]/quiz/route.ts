@@ -19,7 +19,7 @@ export async function GET(_request: Request, { params }: Context) {
     const { slug } = await params;
     await findLesson(context, slug);
     return { questions: getLessonQuiz(slug).map(({ id, question, options }) => ({ id, question, options })) };
-  });
+  }, { allowDuringMaintenance: true });
 }
 
 // POST { answers: { [questionId]: "A" } }: grade, explain and remember the score.

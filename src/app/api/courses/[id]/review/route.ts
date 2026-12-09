@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getAgeStatus, ageBlocks, AGE_MESSAGE } from "@/lib/age-gate";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { maintenancePause } from "@/lib/maintenance";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -86,6 +87,9 @@ export async function GET(_request: Request, context: Context) {
 export async function PUT(request: Request, context: Context) {
   const { supabase, user, courseId } = await identify(context);
   if (!user) return fail("Please sign in first.", 401);
+
+  const paused = await maintenancePause(user.id);
+  if (paused) return paused;
   if (!courseId) return fail("Course not found.", 404);
 
   if (ageBlocks(await getAgeStatus(user.id))) return fail(AGE_MESSAGE, 403);
@@ -147,6 +151,9 @@ export async function PUT(request: Request, context: Context) {
 export async function DELETE(_request: Request, context: Context) {
   const { user, courseId } = await identify(context);
   if (!user) return fail("Please sign in first.", 401);
+
+  const paused = await maintenancePause(user.id);
+  if (paused) return paused;
   if (!courseId) return fail("Course not found.", 404);
 
   // A hidden review is kept, so deleting and reposting can't undo moderation.

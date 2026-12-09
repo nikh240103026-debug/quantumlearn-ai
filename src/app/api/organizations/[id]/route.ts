@@ -43,7 +43,7 @@ export async function GET(request: Request, { params }: Context) {
       await admin.from("organizations").select("name, join_code, seats, license_until").eq("id", id).single(),
     );
     return { ...group, members };
-  });
+  }, { allowDuringMaintenance: true });
 }
 
 // DELETE: leave. DELETE ?user=id (managers): remove a student.

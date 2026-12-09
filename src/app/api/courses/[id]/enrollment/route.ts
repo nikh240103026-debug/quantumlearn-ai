@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { maintenancePause } from "@/lib/maintenance";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,6 +15,9 @@ async function handle({ params }: Context, enroll: boolean) {
   } = await supabase.auth.getUser();
 
   if (!user) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+
+  const paused = await maintenancePause(user.id);
+  if (paused) return paused;
 
   const { id } = await params;
   if (!UUID.test(id)) return NextResponse.json({ error: "Course not found." }, { status: 404 });

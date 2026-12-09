@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { AdminPage } from "@/components/admin/AdminUI";
+import { AdminPage, useAdminFeedback } from "@/components/admin/AdminUI";
 import { card, Empty, input, primary, Problem, secondary } from "@/components/ui/Plain";
 import { useApi } from "@/components/ui/useApi";
 
@@ -27,6 +27,7 @@ type Change = (url: string, method: string, body?: unknown) => Promise<boolean>;
 
 export default function ContentTrustPage() {
   const { data, problem, busy, change } = useApi<Trust>(API);
+  const { confirm } = useAdminFeedback();
   const [lessonId, setLessonId] = useState("");
   const [place, setPlace] = useState("");
   const [description, setDescription] = useState("");
@@ -79,7 +80,7 @@ export default function ContentTrustPage() {
                 {data.corrections.map((item) => (
                   <li key={item.id} className="flex items-start justify-between gap-4 rounded-xl bg-white/[.04] p-4 text-sm text-white/75">
                     <span className="min-w-0 break-words">{item.corrected_on} · {item.place}: {item.description}</span>
-                    <button type="button" className={secondary} disabled={busy} onClick={() => window.confirm("Delete this correction?") && void change(`${API}?id=${item.id}`, "DELETE")}>Delete</button>
+                    <button type="button" className={secondary} disabled={busy} onClick={async () => { if (await confirm({ title: "Delete this correction?", message: "It disappears from the public corrections page.", confirmLabel: "Delete", tone: "danger" })) void change(`${API}?id=${item.id}`, "DELETE"); }}>Delete</button>
                   </li>
                 ))}
               </ul>

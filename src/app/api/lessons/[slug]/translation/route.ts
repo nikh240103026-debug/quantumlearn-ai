@@ -63,5 +63,5 @@ Rules:
     if (error) console.error("[TRANSLATION] cache:", error);
 
     return { body, part, parts: parts.length };
-  });
+  }, { allowDuringMaintenance: true });
 }

@@ -12,6 +12,7 @@ import {
   getCurriculumProgress,
   getOverallCurriculumProgress,
 } from "@/lib/curriculum/curriculum-recommendation-service";
+import { featurePause, maintenancePause } from "@/lib/maintenance";
 
 // Upper bound on questions in one practice result.
 const MAX_QUESTIONS = 100;
@@ -37,6 +38,9 @@ export async function POST(request: Request) {
         { status: 401 },
       );
     }
+
+    const paused = (await featurePause("practiceEnabled")) ?? (await maintenancePause(user.id));
+    if (paused) return paused;
 
     // ==========================================================
     // READ REQUEST
