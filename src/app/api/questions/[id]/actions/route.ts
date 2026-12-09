@@ -3,6 +3,11 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { notify } from "@/lib/notifications/notify";
+import { maintenancePause } from "@/lib/maintenance";
+import {
+  HIDDEN_QUESTION_MESSAGE,
+  HIDDEN_QUESTION_STATUS,
+} from "@/lib/community-visibility";
 
 type Params = {
   params: Promise<{
@@ -32,6 +37,49 @@ export async function POST(
         status: 401,
       },
     );
+  }
+
+  const paused = await maintenancePause(user.id);
+  if (paused) return paused;
+
+  // A question a moderator hid can't be answered, voted on, accepted
+  // (which could mark it answered again) or reported by learners.
+  const { data: target } =
+    await createSupabaseAdminClient()
+      .from("community_questions")
+      .select("user_id, status")
+      .eq("id", id)
+      .maybeSingle();
+
+  if (
+    target?.status ===
+    HIDDEN_QUESTION_STATUS
+  ) {
+    const { data: viewer } =
+      await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+
+    if (viewer?.role !== "admin") {
+      return target.user_id ===
+        user.id
+        ? NextResponse.json(
+            {
+              error:
+                HIDDEN_QUESTION_MESSAGE,
+            },
+            { status: 403 },
+          )
+        : NextResponse.json(
+            {
+              error:
+                "Question not found.",
+            },
+            { status: 404 },
+          );
+    }
   }
 
   let body: Record<
