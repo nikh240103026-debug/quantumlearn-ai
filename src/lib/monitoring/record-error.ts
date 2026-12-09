@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 
 import { redactText, safePath } from "@/lib/monitoring/redact";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
+import { alertAdminsOfError } from "@/lib/admin-alerts";
 
 type ErrorReport = {
   source: "client" | "server" | "mobile";
@@ -48,6 +49,7 @@ export async function recordAppError(input: ErrorReport): Promise<void> {
       .abortSignal(AbortSignal.timeout(3000));
 
     if (error) console.error("[MONITORING] record failed:", error.message);
+    else if (report.source === "server") alertAdminsOfError(report.message, report.path);
   } catch (failure) {
     console.error("[MONITORING] record failed:", failure);
   }
