@@ -41,7 +41,7 @@ export async function GET(request: Request) {
       courses: unwrap(courses) ?? [],
       projects: unwrap(projects) ?? [],
     };
-  });
+  }, { allowDuringMaintenance: true });
 }
 
 // POST { courseId, title, url, description }: submit or resubmit.
