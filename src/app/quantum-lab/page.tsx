@@ -2,7 +2,8 @@ import QuantumCircuitSimulator from "@/components/quantum-lab/QuantumCircuitSimu
 
 export default function QuantumLabPage() {
   return (
-    <main className="min-h-screen w-full bg-[#111418]">
+    // This lab has its own fixed dark colours, so it stays dark in light mode.
+    <main className="ql-always-dark min-h-screen w-full bg-[#111418]">
       <QuantumCircuitSimulator />
     </main>
   );
