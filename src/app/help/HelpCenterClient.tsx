@@ -211,10 +211,13 @@ const articles: HelpArticle[] = [
     description:
       "Quantum Lab lets you visually build and experiment with quantum circuits.",
     content: [
-      "Open Quantum Lab from the navigation menu.",
-      "Select the number of qubits required for your circuit.",
-      "Add supported quantum gates to the circuit.",
-      "Run the circuit using the available simulator and inspect the results.",
+      "Open Quantum Lab from the navigation menu, or start from the Library (25 ready-made algorithms) or Challenges (exercises that are checked automatically).",
+      "Set the number of qubits (up to 12), then drag gates from the palette onto a wire, or click a gate and then click the wire.",
+      "Select a gate to edit its angles, add controls (one control turns X into a CNOT, two into a Toffoli) or make it depend on a measured bit.",
+      "Click the column numbers to step through the circuit, and use the Outcomes, State, Bloch, Observables and Unitary tabs to see what each step does.",
+      "Press Run to sample shots on the QuantumLearn Simulator (runs in the page, no sign-in), or choose Qiskit Aer, Cirq, PennyLane or qBraid (sign-in needed). Turn on Noise to see how real hardware behaves.",
+      "Use Files to download, share a link, save to your account or import OpenQASM, and the Code tab for Qiskit, Cirq and PennyLane code or SVG, PNG and LaTeX diagrams.",
+      "Teachers: build the model solution, open Challenges and choose \"turn the current circuit into an assignment link\". Students who open the link get the task with automatic checking.",
     ],
   },
   {
@@ -226,8 +229,25 @@ const articles: HelpArticle[] = [
     content: [
       "Check that the gates are placed on the intended qubits.",
       "Verify that the circuit contains the expected measurement operations.",
-      "Run the circuit again if the simulator uses probabilistic measurement.",
+      "Measured counts vary from run to run; the blue bars show the exact probabilities and the green bars the sampled frequencies. More shots bring them closer.",
+      "If Noise is on, results are expected to differ from the ideal circuit.",
+      "Qubit 0 is the leftmost bit in every result (Qiskit itself prints qubit 0 on the right).",
       "If the result appears technically incorrect, report the issue through Feedback.",
+    ],
+  },
+  {
+    id: "quantum-lab-limits",
+    category: "quantum_lab",
+    title: "What are the Quantum Lab's limits?",
+    description:
+      "The lab simulates quantum computers in your browser and on our servers, so a few limits apply. It warns you when you reach one.",
+    content: [
+      "Up to 12 qubits, 200 columns and 5,000 operations once blocks are expanded. Each extra qubit doubles the memory a simulator needs.",
+      "Your work autosaves in this browser only. Use Files to save it to your account or download it.",
+      "The QuantumLearn Simulator runs in the web page and needs no account. Qiskit Aer, Cirq, PennyLane and qBraid run on our servers and need you to be signed in.",
+      "Noise is exact up to 8 qubits in the QuantumLearn Simulator (estimated above that) and is also available on Qiskit Aer (up to 12 qubits) and on Cirq and PennyLane (best up to 8 qubits). qBraid only runs ideal circuits that measure at the end.",
+      "The Unitary tab and exact eigenvalues work up to 6 qubits. Cloud runs stop after 2 minutes, so start with fewer shots for big circuits.",
+      "Open Limits & tips in the lab for the full list, the reasons and what to do instead.",
     ],
   },
   {
@@ -275,7 +295,7 @@ const articles: HelpArticle[] = [
     description:
       "Earn a certificate by completing a course or passing an assessment, then share it with a verifiable link.",
     content: [
-      "Certificate of Completion: complete every lesson of a course.",
+      "Certificate of Completion: complete every lesson of a course and pass its final test. You can take the final test up to 3 times a day.",
       "Certificate of Achievement: pass an assessment. Your best passing score is printed on it.",
       "Add your full name in Settings → Profile first — it is printed on the certificate and can't be changed after issue.",
       "Open Certificates from the Learn menu and select Claim certificate. You can then download a PDF, print it, or add it to your LinkedIn profile.",
