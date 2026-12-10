@@ -118,7 +118,7 @@ function EditorialForm({ lessonId, row, busy, change }: { lessonId: string; row?
       ))}
       <label className="block text-xs text-white/60">
         Last reviewed
-        <input type="date" className={`${input} mt-1 [color-scheme:dark]`} value={values.reviewed_on} onChange={(e) => set("reviewed_on", e.target.value)} />
+        <input type="date" className={`${input} mt-1`} value={values.reviewed_on} onChange={(e) => set("reviewed_on", e.target.value)} />
       </label>
       <textarea aria-label="Sources, one per line" className={`${input} min-h-28`} value={values.sources} onChange={(e) => set("sources", e.target.value)} placeholder="Sources, one per line" maxLength={4000} />
       <button className={primary} disabled={busy}>Save</button>
