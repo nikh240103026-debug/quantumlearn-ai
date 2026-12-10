@@ -1,6 +1,7 @@
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
+import { paidBy, validWebhook, type PaymentLink } from "@/lib/billing";
 import { isMeetingHost, sessionCalendar, sessionPhase } from "@/lib/live-classes";
 import { lineItemOf, scoresUrl, targetOf, verifyIdToken, type LtiClaims } from "@/lib/lti";
 import { toCsv } from "@/lib/safe-csv";
@@ -70,6 +71,27 @@ describe("LTI launch tokens", () => {
     expect(item("http://lms.example/1")).toBeNull();
     expect(item("https://127.0.0.1/1")).toBeNull();
     expect(item("https://lms.example/1", [])).toBeNull();
+  });
+});
+
+describe("payments", () => {
+  const order = { id: "o", link_id: "plink", amount_paise: 5000 };
+  const link: PaymentLink = {
+    id: "plink", short_url: "", status: "paid", amount: 5000, amount_paid: 5000, currency: "INR", reference_id: "o",
+    payments: [{ payment_id: "pay", status: "captured", amount: 5000 }],
+  };
+  it("accepts only a full payment of this order", () => {
+    expect(paidBy(link, order)).toBe("pay");
+    for (const change of [{ status: "created" }, { amount_paid: 100 }, { amount: 100 }, { currency: "USD" }, { reference_id: "x" }, { id: "x" }, { payments: null }]) {
+      expect(paidBy({ ...link, ...change }, order)).toBeNull();
+    }
+  });
+  it("checks webhook signatures", () => {
+    process.env.RAZORPAY_WEBHOOK_SECRET = "s";
+    const signature = createHmac("sha256", "s").update("{}").digest("hex");
+    expect([validWebhook("{}", signature), validWebhook("{ }", signature), validWebhook("{}", "x"), validWebhook("{}", null)]).toEqual([true, false, false, false]);
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    expect(validWebhook("{}", signature)).toBe(false);
   });
 });
 
