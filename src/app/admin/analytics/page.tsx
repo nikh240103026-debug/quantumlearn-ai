@@ -304,7 +304,7 @@ export default function AdminAnalyticsPage() {
             <StatCard label="AI tutor questions" value={m.aiQuestions.current ?? "—"} sub={<Change pair={m.aiQuestions} days={n} />} href="/admin/ai-tutor" />
             <StatCard label="Quantum Lab runs" value={m.labRuns.current ?? "—"} sub={<Change pair={m.labRuns} days={n} />} href="/admin/quantum-lab" />
             <StatCard label="Certificates issued" value={m.certificates.current ?? "—"} sub={<Change pair={m.certificates} days={n} />} href="/admin/certificates" />
-            <StatCard label="Revenue" value={rupees(m.revenuePaise.current)} sub={<Change pair={m.revenuePaise} days={n} money />} />
+            <StatCard label="Revenue" value={rupees(m.revenuePaise.current)} sub={<Change pair={m.revenuePaise} days={n} money />} href="/admin/payments" />
           </StatGrid>
 
           <Section
