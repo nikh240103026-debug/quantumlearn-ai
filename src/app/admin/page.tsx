@@ -151,6 +151,7 @@ export default function AdminDashboardPage() {
               value={rupees(k.revenuePaise)}
               sub={k.paidOrders === null ? undefined : `${formatNumber(k.paidOrders)} paid order${k.paidOrders === 1 ? "" : "s"}`}
               icon={<CreditCard className="h-4 w-4" />}
+              href="/admin/payments"
             />
           </StatGrid>
 
