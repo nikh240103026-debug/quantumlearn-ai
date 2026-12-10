@@ -16,8 +16,10 @@ export default function FloatingAITutor() {
   // On the watch page it would cover the notes.
   // The coding workspaces have their own assistant, and the launcher
   // would cover the editor's status bar and the assistant's Send button.
+  // Sign-in pages stay focused on the form.
   if (
     pathname === "/ai-tutor" ||
+    /^\/(login|signup|forgot-password|reset-password|two-factor|sso)(\/|$)/.test(pathname ?? "") ||
     /^\/videos\/[^/]+\/[^/]+/.test(pathname ?? "") ||
     /^\/coding(\/(tutorials|challenges|assistant)(\/.*)?)?$/.test(pathname ?? "")
   ) {
