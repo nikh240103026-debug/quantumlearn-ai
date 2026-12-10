@@ -322,11 +322,12 @@ export function UserDetailView({ data }: { data: UserDetailData }) {
 
             {(data.orders.length > 0 || (c.orders ?? 0) > 0) && (
               <>
-                <SubHeading count={c.orders}>Orders</SubHeading>
+                <SubHeading count={c.orders} href="/admin/payments">Orders</SubHeading>
                 <List empty="No orders.">
                   {data.orders.map((o) => (
                     <Row
                       key={o.id}
+                      href="/admin/payments"
                       title={o.title}
                       meta={o.paid_at ? `Paid ${formatDate(o.paid_at)}` : `Created ${formatDate(o.created_at)}`}
                       right={
