@@ -114,7 +114,7 @@ export function CertificateDocument({
   const nameSize = nameLength > 40 ? 3.2 : nameLength > 26 ? 4.1 : 5.2;
 
   return (
-    <div className={`${printable ? "ql-cert-container " : ""}w-full`} style={{ containerType: "inline-size" }}>
+    <div className={`${printable ? "ql-cert-container " : ""}ql-always-light w-full`} style={{ containerType: "inline-size" }}>
       <article
         className={`${printable ? "ql-print-area " : ""}relative w-full overflow-hidden bg-sheet text-ink [print-color-adjust:exact] [-webkit-print-color-adjust:exact]`}
         style={{ aspectRatio: "297 / 210" }}
