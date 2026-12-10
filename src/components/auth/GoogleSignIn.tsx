@@ -8,13 +8,13 @@ import { AFTER_SIGN_IN, takeNextFromUrl } from "@/lib/return-to";
 
 // Off until the Google provider is configured in Supabase; otherwise the
 // button would send people to an error page.
-const ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
+export const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
 
-export function GoogleSignIn({ className = "" }: { className?: string }) {
+export function GoogleSignIn({ className = "", showTerms = true }: { className?: string; showTerms?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
 
-  if (!ENABLED) return null;
+  if (!GOOGLE_ENABLED) return null;
 
   async function signIn() {
     setBusy(true);
@@ -45,7 +45,7 @@ export function GoogleSignIn({ className = "" }: { className?: string }) {
         type="button"
         onClick={() => void signIn()}
         disabled={busy}
-        className="flex w-full items-center justify-center gap-3 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-200 focus-visible:bg-slate-200 disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-3 rounded-xl bg-white px-5 py-3.5 text-[15px] font-semibold text-slate-900 transition hover:bg-slate-200 focus-visible:bg-slate-200 active:scale-[.99] disabled:opacity-60"
       >
         <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
           <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z" />
@@ -55,11 +55,13 @@ export function GoogleSignIn({ className = "" }: { className?: string }) {
         </svg>
         {busy ? "Opening Google…" : "Continue with Google"}
       </button>
-      <p className="mt-2 text-center text-[11px] leading-5 text-white/45">
-        By continuing you agree to the{" "}
-        <Link href="/terms" className="text-white/70 hover:text-white">Terms</Link> and{" "}
-        <Link href="/privacy" className="text-white/70 hover:text-white">Privacy Policy</Link>.
-      </p>
+      {showTerms && (
+        <p className="mt-2 text-center text-[11px] leading-5 text-white/45">
+          By continuing you agree to the{" "}
+          <Link href="/terms" className="text-white/70 hover:text-white">Terms</Link> and{" "}
+          <Link href="/privacy" className="text-white/70 hover:text-white">Privacy Policy</Link>.
+        </p>
+      )}
       {failure && <p role="alert" className="mt-2 text-center text-xs text-red-200">{failure}</p>}
     </div>
   );
