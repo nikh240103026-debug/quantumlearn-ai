@@ -437,7 +437,8 @@ export function Navbar() {
     setNotificationsOpen(false);
 
     const { error } =
-      await supabase.auth.signOut();
+      // This device only; Settings has "sign out everywhere".
+      await supabase.auth.signOut({ scope: "local" });
 
     if (error) {
       console.error(
