@@ -85,7 +85,7 @@ export default function ClassPage() {
             {data.lessons.map((lesson) => <option key={lesson.id} value={`lesson|${lesson.id}`}>Lesson: {lesson.title}</option>)}
             {tests.data?.data.map((test) => <option key={test.id} value={`assessment|${test.id}`}>{test.title}</option>)}
           </select>
-          <input type="date" aria-label="Due date (optional)" className={`${input} [color-scheme:dark]`} value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+          <input type="date" aria-label="Due date (optional)" className={`${input}`} value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
           <button className={primary} disabled={busy}>Assign</button>
         </form>
       </section>
