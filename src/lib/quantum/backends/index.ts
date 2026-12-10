@@ -6,9 +6,9 @@ import type {
 export const QUANTUM_BACKENDS: BackendInfo[] = [
   {
     id: "local",
-    name: "QuantumLearn Local",
+    name: "QuantumLearn Simulator",
     description:
-      "Built-in browser-compatible QuantumLearn simulator.",
+      "Runs inside this web page: instant results, no sign-in needed.",
     type: "local",
     available: true,
   },
@@ -17,7 +17,7 @@ export const QUANTUM_BACKENDS: BackendInfo[] = [
     id: "qiskit-aer",
     name: "Qiskit Aer",
     description:
-      "Qiskit Aer high-performance simulator.",
+      "IBM's Qiskit Aer simulator on our servers. Exact noise for larger circuits.",
     type: "framework",
     available: true,
   },
@@ -26,7 +26,7 @@ export const QUANTUM_BACKENDS: BackendInfo[] = [
     id: "pennylane",
     name: "PennyLane",
     description:
-      "PennyLane quantum simulator.",
+      "Xanadu's PennyLane simulator on our servers.",
     type: "framework",
     available: true,
   },
@@ -35,7 +35,7 @@ export const QUANTUM_BACKENDS: BackendInfo[] = [
     id: "cirq",
     name: "Cirq",
     description:
-      "Google Cirq quantum simulator.",
+      "Google's Cirq simulator on our servers.",
     type: "framework",
     available: true,
   },
@@ -44,7 +44,7 @@ export const QUANTUM_BACKENDS: BackendInfo[] = [
     id: "qbraid",
     name: "qBraid QIR Simulator",
     description:
-      "qBraid QIR Simulator using OpenQASM 3.",
+      "qBraid's cloud QIR simulator. Ideal circuits only: no noise, measurements at the end.",
     type: "cloud",
     available: true,
   },
