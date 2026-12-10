@@ -321,6 +321,9 @@ class ExecutionRequest(BaseModel):
         dict[str, Any]
     ]
 
+    # Optional noise model (see CIRCUIT_FORMAT.md); validated by the engine.
+    noise: dict[str, Any] | None = None
+
 
 # ============================================================
 # CODE EXECUTION REQUEST MODEL
