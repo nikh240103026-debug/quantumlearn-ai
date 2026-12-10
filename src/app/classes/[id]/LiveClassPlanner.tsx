@@ -59,7 +59,7 @@ export function LiveClassPlanner({ classId, learners }: { classId: string; learn
       >
         <input aria-label="Live class title" className={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" maxLength={120} required />
         <input aria-label="Meeting link" type="url" className={input} value={link} onChange={(e) => setLink(e.target.value)} placeholder="Google Meet, Zoom, Teams, Webex or Jitsi link" maxLength={500} required />
-        <input aria-label="Starts at" type="datetime-local" className={`${input} [color-scheme:dark]`} value={start} onChange={(e) => setStart(e.target.value)} required />
+        <input aria-label="Starts at" type="datetime-local" className={`${input}`} value={start} onChange={(e) => setStart(e.target.value)} required />
         <input aria-label="Minutes" type="number" min={10} max={480} className={input} value={minutes} onChange={(e) => setMinutes(e.target.value)} required />
         <button className={`${primary} sm:col-span-2`} disabled={busy}>Schedule and tell learners</button>
       </form>
