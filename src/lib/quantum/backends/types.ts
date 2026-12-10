@@ -1,5 +1,6 @@
 import type {
-  CircuitGate,
+  NoiseModel,
+  PrimitiveOp,
 } from "@/lib/quantum/types";
 
 export type QuantumBackend =
@@ -12,8 +13,10 @@ export type QuantumBackend =
 export type BackendExecutionRequest = {
   backend: QuantumBackend;
   qubits: number;
-  circuit: CircuitGate[];
+  /** Flattened v2 circuit (see quantum-api/CIRCUIT_FORMAT.md). */
+  circuit: PrimitiveOp[];
   shots: number;
+  noise?: NoiseModel | null;
 };
 
 export type ComplexResult = {
@@ -57,6 +60,15 @@ export type BackendExecutionResult = {
   qasm?: string;
 
   qbraidStatus?: string;
+
+  /** M / RESET / conditions were simulated as branches. */
+  measurementCollapse?: boolean;
+
+  /** A noise model was applied (statevector is then null). */
+  noisy?: boolean;
+
+  /** Probabilities were estimated from shots rather than computed exactly. */
+  approximateProbabilities?: boolean;
 };
 
 export type BackendInfo = {
