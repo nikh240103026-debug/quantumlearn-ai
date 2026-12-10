@@ -198,6 +198,7 @@ export async function GET() {
       { key: "questionReports", label: "Question reports", description: "Practice questions flagged as wrong", href: "/admin/question-reports" },
       { key: "communityReports", label: "Community reports", description: "Posts flagged by learners", href: "/admin/community-reports" },
       { key: "reports", label: "Content reports", description: "Reported lessons and content", href: "/admin/reports" },
+      { key: "commentReports", label: "Reported lecture comments", description: "Masterclass comments flagged by learners", href: "/admin/masterclass" },
       { key: "errors", label: "Unresolved errors", description: "App errors not yet marked fixed", href: "/admin/errors" },
     ];
 
