@@ -5,10 +5,10 @@ import type { User } from "@supabase/supabase-js";
 
 import { adminErrorResponse, requireAdminApi } from "@/lib/admin";
 import { getAgeStatus, ageBlocks, AGE_MESSAGE } from "@/lib/age-gate";
-import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { isPausedForRole } from "@/lib/maintenance";
 import { MAINTENANCE_MESSAGE } from "@/lib/platform-settings";
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
+import { createSupabaseServerClient, missingSecondFactor } from "@/lib/supabase-server";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -41,7 +41,7 @@ export type ApiContext = {
 export async function withUser(
   label: string,
   handler: (context: ApiContext) => Promise<unknown>,
-  options: { allowAnyAge?: boolean; allowDuringMaintenance?: boolean } = {},
+  options: { allowAnyAge?: boolean; allowSingleFactor?: boolean; allowDuringMaintenance?: boolean } = {},
 ): Promise<NextResponse> {
   try {
     const supabase = await createSupabaseServerClient();
@@ -50,6 +50,11 @@ export async function withUser(
     } = await supabase.auth.getUser();
 
     if (!user) throw new ApiFailure("Please sign in first.", 401);
+
+    // Accounts with two-factor on must have entered their code this session.
+    if (!options.allowSingleFactor && (await missingSecondFactor(supabase, user.factors))) {
+      throw new ApiFailure("Enter your two-factor code first.", 403);
+    }
 
     if (!options.allowAnyAge && ageBlocks(await getAgeStatus(user.id))) {
       throw new ApiFailure(AGE_MESSAGE, 403);
