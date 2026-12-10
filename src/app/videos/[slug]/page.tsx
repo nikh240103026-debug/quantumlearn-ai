@@ -18,7 +18,7 @@ export default async function PlaylistPage({ params }: Props) {
   return (
     <main className="min-h-screen bg-[#05070d] text-white">
       <div className="mx-auto grid max-w-[1500px] items-start gap-8 px-4 pb-24 pt-6 sm:px-6 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-8">
-        <aside className="rounded-3xl bg-gradient-to-b from-blue-600 via-indigo-900 to-[#0b0f1c] p-6 lg:sticky lg:top-[96px]">
+        <aside className="ql-always-dark rounded-3xl text-white bg-gradient-to-b from-blue-600 via-indigo-900 to-[#0b0f1c] p-6 lg:sticky lg:top-[96px]">
           <Link href="/roadmap#videos" className="inline-flex items-center gap-2 text-sm text-white/85 transition hover:text-white">
             <ArrowLeft size={16} /> All chapters
           </Link>
