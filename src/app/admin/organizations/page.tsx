@@ -44,7 +44,7 @@ export default function AdminOrganizationsPage() {
         <form key={`new-${creating}`} className={`${card} grid gap-3 sm:grid-cols-4`} onSubmit={(e) => void submit(e, URL, "POST")}>
           <input name="name" aria-label="Organization name" className={input} placeholder="Name" maxLength={120} required />
           <input name="seats" aria-label="Places" type="number" min={1} className={input} placeholder="Places" required />
-          <input name="licenseUntil" aria-label="Plus until (optional)" type="date" className={`${input} [color-scheme:dark]`} />
+          <input name="licenseUntil" aria-label="Plus until (optional)" type="date" className={`${input}`} />
           <button className={primary} disabled={busy}>Add</button>
         </form>
         {data?.organizations.length === 0 && <Empty>No organizations yet.</Empty>}
@@ -59,7 +59,7 @@ export default function AdminOrganizationsPage() {
             </div>
             <form className="mt-4 grid gap-3 sm:grid-cols-3" onSubmit={(e) => void submit(e, URL, "PATCH", { id: group.id })} key={`${group.seats}-${group.license_until}`}>
               <input name="seats" aria-label={`Places for ${group.name}`} type="number" min={1} defaultValue={group.seats} className={input} required />
-              <input name="licenseUntil" aria-label={`Plus until for ${group.name}`} type="date" defaultValue={group.license_until?.slice(0, 10) ?? ""} className={`${input} [color-scheme:dark]`} />
+              <input name="licenseUntil" aria-label={`Plus until for ${group.name}`} type="date" defaultValue={group.license_until?.slice(0, 10) ?? ""} className={`${input}`} />
               <button className={secondary} disabled={busy}>Save</button>
             </form>
             <form className="mt-3 grid gap-3 sm:grid-cols-[2fr_1fr]" onSubmit={(e) => void submit(e, URL, "PATCH", { id: group.id })}>
