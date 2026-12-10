@@ -57,6 +57,7 @@ The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is depl
 ## Conventions
 
 - New UI uses fill and spacing, not border lines: see `components/ui/Plain.tsx` (`card`, `primary`, `PlainPage`, `Problem`, `Empty`). The admin console builds only from `components/admin/AdminUI.tsx` (borderless too; toasts and confirm dialogs via `useAdminFeedback`, never `window.confirm`).
+- Light/dark follows the visitor's system setting, in `src/app/theme.css` (CSS only, `light-dark()`): the palette flips inside "dark-drawn" and "light-drawn" areas, so write a page in one theme and don't use `dark:` variants. Reuse the page/card fills listed there (a new hex fill needs a line in that file); add `ql-always-dark` / `ql-always-light` for photos, video, certificates. Check new pages in both modes.
 - User-facing text is plain, short English. API error messages are shown to users as-is, so write them for learners.
 - Site-wide contact/operator details live in `src/lib/site.ts` and must match `../quantumlearn-mobile/src/lib/site.ts`.
 - When an API route changes shape, check the mobile app's callers (`../quantumlearn-mobile/src/lib/*-api.ts`).
