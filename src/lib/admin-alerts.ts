@@ -22,6 +22,7 @@ export const ADMIN_ALERT_KINDS = {
   feedback: "New feedback and bug reports",
   reports: "Reports on questions, answers and comments",
   errors: "Error spikes (at most every 30 minutes)",
+  payments: "Payments received",
 } as const;
 
 export type AdminAlertKind = keyof typeof ADMIN_ALERT_KINDS;
