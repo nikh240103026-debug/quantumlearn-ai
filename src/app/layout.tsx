@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
+import "./theme.css";
 import { Navbar } from "@/components/layout/Navbar";
 import { PageLoadingBar } from "@/components/layout/PageLoadingBar";
 import { CommandPalette } from "@/components/layout/CommandPalette";
@@ -72,7 +73,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#05070d",
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#05070d" },
+  ],
 };
 
 export default function RootLayout({
