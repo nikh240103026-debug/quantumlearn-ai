@@ -6,6 +6,10 @@
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-serif: var(--font-newsreader), ui-serif, Georgia, "Times New Roman", serif;
 
+}
+
+/* Not inline: theme.css changes these in dark mode. */
+@theme {
   /* Exam "paper & ink" palette */
   --color-paper: #f3f1ea;
   --color-sheet: #fffdf8;
