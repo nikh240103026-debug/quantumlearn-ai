@@ -43,7 +43,7 @@ export function AuthShell({ variant = "signin", children }: { variant?: Variant;
       <div className="mx-auto grid min-h-[calc(100dvh-73px)] max-w-[1440px] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
         {/* Brand panel */}
         {/* Sticky, so it stays in view next to the long sign-up form. */}
-        <aside className="relative hidden overflow-hidden lg:sticky lg:top-[89px] lg:m-4 lg:flex lg:h-[calc(100dvh-105px)] lg:min-h-[560px] lg:self-start lg:rounded-[28px]">
+        <aside className="ql-always-dark relative hidden overflow-hidden text-white lg:sticky lg:top-[89px] lg:m-4 lg:flex lg:h-[calc(100dvh-105px)] lg:min-h-[560px] lg:self-start lg:rounded-[28px]">
           <Image
             src="/images/quantum-computer.jpg"
             alt=""
