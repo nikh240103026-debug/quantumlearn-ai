@@ -61,7 +61,7 @@ export function ExamShell({
       className="ql-paper fixed inset-0 z-[80] flex flex-col overscroll-contain text-ink"
     >
       {/* Exam bar */}
-      <header className="relative z-10 flex h-16 shrink-0 items-center gap-4 border-b border-black/80 bg-ink px-4 text-white sm:px-6">
+      <header className="ql-always-light relative z-10 flex h-16 shrink-0 items-center gap-4 border-b border-black/80 bg-ink px-4 text-white sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/images/quantumlearn-logo.png" alt="" className="h-7 w-7 shrink-0 object-contain invert" />
