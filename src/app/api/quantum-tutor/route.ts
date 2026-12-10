@@ -47,6 +47,7 @@ type QuantumTutorRequest = {
   circuit?: unknown;
   state?: unknown;
   probabilities?: unknown;
+  labContext?: unknown;
   code?: unknown;
 };
 
@@ -422,9 +423,17 @@ export async function POST(
         ? body.probabilities
         : [];
 
-    // The Lab allows at most 5 qubits (32 amplitudes) and a bounded
-    // circuit, so real simulator data is small. Reject anything that
-    // would inflate the prompt (and the Gemini bill).
+    // Extra Lab v2 context (Bloch vectors, parameters, noise model).
+    const labContext =
+      body.labContext &&
+      typeof body.labContext === "object" &&
+      !Array.isArray(body.labContext)
+        ? body.labContext
+        : null;
+
+    // The Lab sends a compact summary (at most 16 amplitudes and
+    // outcomes, 120 operations), so real simulator data is small.
+    // Reject anything that would inflate the prompt (and the Gemini bill).
     const simulatorJson =
       boundedJson(
         {
@@ -432,6 +441,7 @@ export async function POST(
           circuit,
           state,
           probabilities,
+          labContext,
         },
         MAX_SIMULATOR_JSON_LENGTH,
       );
@@ -481,7 +491,7 @@ Teaching rules:
 4. Explain the effect of gates on the supplied quantum state.
 5. Explain probabilities using the supplied probability distribution.
 6. Explain measurements when relevant.
-7. If the circuit contains CNOT, CZ, or SWAP, explain the control/target relationship.
+7. Controlled gates list their control qubits; explain the control/target relationship. Blocks (QFT, Diffuser, Oracle, custom gates) may be inverted (†). "onlyIf" means the gate is classically conditioned on a measured bit.
 8. Never invent gates that are not present in the supplied circuit.
 9. Never invent quantum-state values.
 10. If the supplied simulator state is insufficient to answer something, explicitly say so.
@@ -492,12 +502,13 @@ Teaching rules:
 15. If the learner asks why something happened, connect the answer directly to their current circuit.
 
 ${untrustedDataBlock(
-  "Current Quantum Lab context (qubits, circuit, state vector, measurement probabilities)",
+  "Current Quantum Lab context (qubits, circuit, up to 16 largest amplitudes, most likely outcomes, per-qubit Bloch vectors, parameters, noise model). Qubit 0 is the leftmost bit.",
   safeJson({
     qubits,
     circuit,
     state,
     probabilities,
+    labContext,
   }),
 )}
 ${
