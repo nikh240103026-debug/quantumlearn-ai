@@ -18,6 +18,7 @@ export async function loadAttention(): Promise<Attention> {
     communityReports: db.from("community_reports").select("id", head).eq("status", "pending"),
     questionReports: db.from("practice_question_reports").select("id", head).eq("status", "open"),
     errors: db.from("app_errors").select("id", head).is("resolved_at", null),
+    commentReports: db.from("masterclass_comment_reports").select("comment_id", head),
   };
   const entries = await Promise.all(
     Object.entries(queries).map(async ([key, query]) => {
