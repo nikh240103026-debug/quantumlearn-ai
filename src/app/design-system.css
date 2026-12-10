@@ -722,3 +722,341 @@
     transition: none;
   }
 }
+
+/* =========================================================
+   CODING WORKSPACE (/coding/*)
+   Brand fill, editor surface and Python token colours.
+   ========================================================= */
+
+.qc-brand {
+  background: linear-gradient(100deg, var(--ql-blue) 0%, var(--ql-violet) 55%, var(--ql-cyan) 100%);
+}
+
+.qc-brand-text {
+  background: linear-gradient(100deg, #93c5fd 0%, #c4b5fd 50%, #67e8f9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Primary action: gradient that shifts slightly on hover. */
+.qc-run {
+  background: linear-gradient(100deg, #2563eb 0%, #7c3aed 60%, #0891b2 100%);
+  background-size: 160% 100%;
+  background-position: 0% 0;
+  transition: background-position 0.5s var(--ql-ease), filter 0.2s, transform 0.15s;
+}
+
+.qc-run:hover:not(:disabled) {
+  background-position: 100% 0;
+}
+
+.qc-run:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Thin gradient progress line used while code runs. */
+.qc-running-line {
+  background: linear-gradient(90deg, transparent, var(--ql-blue), var(--ql-violet), var(--ql-cyan), transparent);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: qc-sweep 1.4s var(--ql-ease) infinite;
+}
+
+@keyframes qc-sweep {
+  from { background-position: -50% 0; }
+  to { background-position: 150% 0; }
+}
+
+.qc-editor {
+  --qc-fs: 13px;
+  --qc-lh: 24px;
+  font-size: var(--qc-fs);
+  line-height: var(--qc-lh);
+  tab-size: 4;
+  font-variant-ligatures: none;
+}
+
+.qc-editor textarea {
+  caret-color: #a5b4fc;
+  -webkit-text-fill-color: transparent;
+}
+
+.qc-editor textarea:focus-visible {
+  outline: none;
+}
+
+.qc-editor textarea::selection {
+  background: rgba(129, 140, 248, 0.3);
+  -webkit-text-fill-color: transparent;
+}
+
+.qc-editor textarea::placeholder {
+  -webkit-text-fill-color: rgba(148, 163, 184, 0.5);
+}
+
+.qc-kw { color: #c4b5fd; }
+.qc-const { color: #f0abfc; }
+.qc-str { color: #86efac; }
+.qc-num { color: #fdba74; }
+.qc-com { color: #64748b; font-style: italic; }
+.qc-fn { color: #7dd3fc; }
+.qc-attr { color: #cbd5e1; }
+.qc-builtin { color: #67e8f9; }
+.qc-cls { color: #fcd34d; }
+.qc-dec { color: #f9a8d4; }
+.qc-op { color: #94a3b8; }
+
+.qc-toast {
+  animation: qc-toast-in 0.35s var(--ql-ease) both;
+}
+
+@keyframes qc-toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qc-running-line,
+  .qc-toast {
+    animation: none;
+  }
+  .qc-run {
+    transition: none;
+  }
+}
+
+/* =========================================================
+   SITE NAVIGATION (components/layout/Navbar + nav/*)
+   ========================================================= */
+
+.ql-nav-brand {
+  background: linear-gradient(100deg, #2563eb 0%, #7c3aed 60%, #0891b2 100%);
+}
+
+.ql-nav-cta {
+  background: linear-gradient(100deg, #2563eb 0%, #7c3aed 60%, #0891b2 100%);
+  background-size: 170% 100%;
+  background-position: 0% 0;
+  transition: background-position 0.5s var(--ql-ease), transform 0.15s, box-shadow 0.3s;
+  box-shadow: 0 10px 28px -12px rgba(124, 58, 237, 0.8);
+}
+
+.ql-nav-cta:hover {
+  background-position: 100% 0;
+  box-shadow: 0 12px 32px -10px rgba(124, 58, 237, 0.95);
+}
+
+.ql-nav-cta:active {
+  transform: translateY(1px);
+}
+
+.ql-nav-wordmark {
+  background: linear-gradient(100deg, #93c5fd, #c4b5fd 55%, #67e8f9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Logo "superposition": two tinted copies split apart on hover, then
+   collapse back into one when the pointer leaves. */
+.ql-nav-logo {
+  filter: invert(1);
+  transition: filter 0.45s var(--ql-ease), transform 0.45s var(--ql-ease);
+}
+
+.ql-nav-home:hover .ql-nav-logo,
+.ql-nav-home:focus-visible .ql-nav-logo {
+  filter: invert(1) drop-shadow(-2.5px 0 0 rgba(255, 180, 60, 0.9)) drop-shadow(2.5px 0 0 rgba(80, 255, 230, 0.85));
+  transform: rotate(-8deg) scale(1.04);
+}
+
+/* Shared header surface; gets denser once the page scrolls. */
+/* Solid at the top: behind it is only the light page background. Once
+   content scrolls underneath, it turns slightly glassy. */
+.ql-nav-bar {
+  background: rgb(5, 7, 13);
+  transition: background-color 0.3s, box-shadow 0.3s;
+}
+
+.ql-nav-bar[data-scrolled="true"] {
+  background: rgba(5, 7, 13, 0.86);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: 0 14px 40px -24px rgba(0, 0, 0, 0.95);
+}
+
+/* Reading progress: only while scrolling, then fades away. */
+.ql-nav-progress {
+  transform: scaleX(var(--nav-progress, 0));
+  transform-origin: left;
+  opacity: 0;
+  transition: opacity 0.6s;
+  background: linear-gradient(90deg, var(--ql-blue), var(--ql-violet), var(--ql-cyan));
+}
+
+.ql-nav-bar[data-scrolling="true"] .ql-nav-progress {
+  opacity: 0.9;
+  transition: opacity 0.15s;
+}
+
+/* The pill that glides behind the hovered top-level item. */
+.ql-nav-pill {
+  transition:
+    transform 0.38s var(--ql-ease),
+    width 0.38s var(--ql-ease),
+    opacity 0.2s;
+}
+
+/* The one menu panel that changes shape between sections. */
+.ql-nav-panel {
+  transition:
+    transform 0.38s var(--ql-ease),
+    width 0.38s var(--ql-ease),
+    height 0.38s var(--ql-ease);
+}
+
+.ql-nav-panel[data-fresh="true"] {
+  transition: none;
+  animation: ql-nav-panel-in 0.28s var(--ql-ease) both;
+}
+
+@keyframes ql-nav-panel-in {
+  from { opacity: 0; transform: var(--panel-x) translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: var(--panel-x) translateY(0) scale(1); }
+}
+
+.ql-nav-from-right { animation: ql-nav-from-right 0.38s var(--ql-ease) both; }
+.ql-nav-from-left { animation: ql-nav-from-left 0.38s var(--ql-ease) both; }
+
+@keyframes ql-nav-from-right {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ql-nav-from-left {
+  from { opacity: 0; transform: translateX(-28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.ql-nav-avatar {
+  background: conic-gradient(from 210deg, #3b82f6, #8b5cf6, #22d3ee, #3b82f6);
+}
+
+.ql-nav-ping {
+  animation: ql-nav-ping 1.2s var(--ql-ease) 1;
+}
+
+@keyframes ql-nav-ping {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.35); }
+  60% { transform: scale(0.95); }
+  100% { transform: scale(1); }
+}
+
+.ql-nav-pop {
+  animation: ql-nav-pop 0.22s var(--ql-ease) both;
+  transform-origin: top right;
+}
+
+@keyframes ql-nav-pop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Phone menu */
+.ql-nav-sheet {
+  animation: ql-nav-sheet 0.35s var(--ql-ease) both;
+}
+
+@keyframes ql-nav-sheet {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ql-nav-rise {
+  animation: ql-nav-rise 0.5s var(--ql-ease) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+@keyframes ql-nav-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Hamburger that folds into an X */
+.ql-nav-burger span {
+  transition: transform 0.35s var(--ql-ease), opacity 0.2s;
+}
+
+.ql-nav-burger[aria-expanded="true"] span:nth-child(1) { transform: translateY(5px) rotate(45deg); }
+.ql-nav-burger[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+.ql-nav-burger[aria-expanded="true"] span:nth-child(3) { transform: translateY(-5px) rotate(-45deg); }
+
+/* Feature previews inside the panels */
+.ql-nav-photon {
+  animation: ql-nav-photon 2.4s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  filter: drop-shadow(0 0 3px #fff);
+}
+
+@keyframes ql-nav-photon {
+  0% { transform: translateX(0); opacity: 0; }
+  10% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateX(172px); opacity: 0; }
+}
+
+.ql-nav-caret {
+  display: inline-block;
+  width: 6px;
+  height: 12px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: #a5b4fc;
+  animation: ql-blink 1s steps(2, start) infinite;
+}
+
+.ql-nav-bubble {
+  animation: ql-nav-bubble 2.6s var(--ql-ease) infinite;
+}
+
+@keyframes ql-nav-bubble {
+  0%, 25% { background: rgba(255, 255, 255, 0.07); box-shadow: none; }
+  40%, 85% { background: #10b981; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2); }
+  100% { background: rgba(255, 255, 255, 0.07); box-shadow: none; }
+}
+
+.ql-nav-wave {
+  animation: ql-nav-wave 1.1s ease-in-out infinite alternate;
+  transform-origin: bottom;
+}
+
+@keyframes ql-nav-wave {
+  from { transform: scaleY(0.35); }
+  to { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ql-nav-panel,
+  .ql-nav-pill,
+  .ql-nav-logo,
+  .ql-nav-burger span {
+    transition: none;
+  }
+  .ql-nav-panel[data-fresh="true"],
+  .ql-nav-from-right,
+  .ql-nav-from-left,
+  .ql-nav-sheet,
+  .ql-nav-rise,
+  .ql-nav-pop,
+  .ql-nav-ping,
+  .ql-nav-photon,
+  .ql-nav-bubble,
+  .ql-nav-wave,
+  .ql-nav-caret {
+    animation: none;
+  }
+  .ql-nav-progress {
+    display: none;
+  }
+}
