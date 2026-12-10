@@ -82,7 +82,7 @@ export function WatchRoom({ userId, lesson, videos, videoId, saved }: Props) {
         </nav>
 
         <section className="order-1 min-h-0 min-w-0 lg:order-2 lg:overflow-y-auto">
-          <div ref={mount} className="aspect-video min-h-[200px] w-full overflow-hidden rounded-2xl bg-black" />
+          <div ref={mount} className="ql-always-dark aspect-video min-h-[200px] w-full overflow-hidden rounded-2xl bg-black" />
           <h1 className="mt-4 px-1 text-lg font-semibold leading-7 sm:text-xl">{video.title}</h1>
           <p className="mt-1 px-1 text-sm text-white/70">
             {video.channel} ·{" "}
