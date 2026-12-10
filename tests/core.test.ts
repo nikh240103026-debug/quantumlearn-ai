@@ -14,6 +14,7 @@ import { LESSON_QUIZZES } from "@/data/lessonQuizzes";
 import { splitMarkdown } from "@/lib/languages";
 import { getLessonQuiz, gradeLessonQuiz } from "@/lib/lesson-quiz";
 import { sortTopics } from "@/lib/progress-report";
+import { accuracyQuestions, parseAnswer } from "@/lib/tutor-accuracy";
 import { ageProblem } from "@/lib/age";
 import { nextReview } from "@/lib/flashcards";
 import { redactText, safePath } from "@/lib/monitoring/redact";
@@ -113,6 +114,10 @@ describe("lesson quizzes", () => {
     expect(getLessonQuiz("constructor")).toEqual([]);
   });
 
+  it("spreads the right answers over the letters", () => {
+    const letters = new Set(accuracyQuestions().map((q) => q.correct));
+    expect([...letters].sort()).toEqual(["A", "B", "C", "D"]);
+  });
 });
 
 it("sorts topics and skips those with too few answers", () => {
@@ -131,6 +136,12 @@ it("splits lessons for translation without losing text or breaking blocks", () =
     expect((part.match(/```/g) ?? []).length % 2).toBe(0);
     expect((part.match(/\$\$/g) ?? []).length % 2).toBe(0);
   }
+});
+
+it("reads the tutor's final answer", () => {
+  expect(parseAnswer("B looks right.\nANSWER: C")).toBe("C");
+  expect(parseAnswer("ANSWER: A\nNo, wait.\n**ANSWER: (d)**")).toBe("D");
+  expect(parseAnswer("I am not sure")).toBeNull();
 });
 
 it("has a consistent glossary", () => {
