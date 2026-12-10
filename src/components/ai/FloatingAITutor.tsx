@@ -66,16 +66,16 @@ export default function FloatingAITutor() {
     <div className="fixed bottom-5 right-5 z-[60]">
       {/* Expanded launcher */}
       {open && (
-        <div className="mb-3 w-[280px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-950">
-          <div className="border-b border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-3 w-[280px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+          <div className="border-b border-slate-200 bg-slate-50 p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
                   <Sparkles size={19} />
                 </div>
 
                 <div>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                  <p className="text-sm font-semibold text-slate-900">
                     QuantumLearn AI
                   </p>
                   <p className="text-xs text-slate-500">
@@ -88,7 +88,7 @@ export default function FloatingAITutor() {
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close AI Tutor launcher"
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-200 hover:text-slate-700"
               >
                 <X size={16} />
               </button>
@@ -96,7 +96,7 @@ export default function FloatingAITutor() {
           </div>
 
           <div className="p-4">
-            <p className="text-sm leading-5 text-slate-600 dark:text-slate-300">
+            <p className="text-sm leading-5 text-slate-600">
               Need help understanding a quantum concept, solving a
               problem, or deciding what to learn next?
             </p>
@@ -105,7 +105,7 @@ export default function FloatingAITutor() {
               type="button"
               onClick={openTutor}
               disabled={opening}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {opening ? (
                 "Opening Tutor..."
@@ -126,9 +126,9 @@ export default function FloatingAITutor() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open AI Tutor"
-          className="group flex items-center gap-2 rounded-full bg-slate-950 px-4 py-3 text-sm font-semibold text-white shadow-xl ring-1 ring-slate-900/10 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-800 hover:shadow-2xl dark:bg-white dark:text-slate-950 dark:ring-white/10 dark:hover:bg-slate-200"
+          className="group flex items-center gap-2 rounded-full bg-slate-950 px-4 py-3 text-sm font-semibold text-white shadow-xl ring-1 ring-slate-900/10 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-800 hover:shadow-2xl"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 dark:bg-slate-900/10">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10">
             <MessageCircle size={17} />
           </span>
 
