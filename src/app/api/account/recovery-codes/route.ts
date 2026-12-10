@@ -75,7 +75,7 @@ export async function PUT(request: Request) {
         href: "/settings",
       });
     },
-    // Account security works during maintenance too.
-    { allowAnyAge: true, allowDuringMaintenance: true },
+    // Used on /two-factor, before the code is entered.
+    { allowAnyAge: true, allowSingleFactor: true, allowDuringMaintenance: true },
   );
 }
