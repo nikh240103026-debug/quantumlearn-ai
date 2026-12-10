@@ -6,8 +6,9 @@ import { LessonNotes } from "@/components/learning/LessonNotes";
 import { LessonQuiz } from "@/components/learning/LessonQuiz";
 import { LessonTranslation } from "@/components/learning/LessonTranslation";
 import { getLessonQuiz } from "@/lib/lesson-quiz";
+import { labLinksForLesson } from "@/lib/quantum/lesson-lab-links";
 import Link from "next/link";
-import { MessageCircle, PlayCircle } from "lucide-react";
+import { FlaskConical, MessageCircle, PlayCircle } from "lucide-react";
 import { LESSON_VIDEOS } from "@/data/lessonVideos";
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
@@ -189,6 +190,21 @@ export default async function LessonPage({
             <Link href={`/videos/${encodeURIComponent(lesson.slug)}`} className="mb-8 inline-flex items-center gap-2 rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500">
               <PlayCircle size={18} /> Video lectures
             </Link>
+          )}
+
+          {labLinksForLesson(lesson.slug, lesson.title).length > 0 && (
+            <div className="mb-8 flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-slate-700">Try it in the Quantum Lab:</span>
+              {labLinksForLesson(lesson.slug, lesson.title).map((link) => (
+                <Link
+                  key={link.id}
+                  href={link.href}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700"
+                >
+                  <FlaskConical size={15} /> {link.name}
+                </Link>
+              ))}
+            </div>
           )}
 
           <LessonExperience
