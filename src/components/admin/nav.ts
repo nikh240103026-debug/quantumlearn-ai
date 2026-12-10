@@ -48,6 +48,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { label: "Chapters", href: "/admin/chapters", icon: "Network" },
       { label: "Lessons", href: "/admin/lessons", icon: "BookOpen" },
       { label: "Resources", href: "/admin/resources", icon: "FolderOpen", keywords: "files pdf downloads" },
+      { label: "Masterclass", href: "/admin/masterclass", icon: "PlayCircle", attention: "commentReports", keywords: "videos comments" },
       { label: "Question bank", href: "/admin/question-bank", icon: "FileQuestion", keywords: "practice questions mcq" },
       { label: "Lesson sources", href: "/admin/content-trust", icon: "ClipboardList", keywords: "editorial citations corrections" },
       { label: "Certificates", href: "/admin/certificates", icon: "Award", keywords: "revoke verify" },
@@ -70,8 +71,13 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { label: "Announcements", href: "/admin/announcements", icon: "Megaphone", keywords: "broadcast news" },
       { label: "Notifications", href: "/admin/notifications", icon: "Bell", keywords: "push send" },
       { label: "AI Tutor", href: "/admin/ai-tutor", icon: "Bot", keywords: "conversations gemini chat" },
+      { label: "Tutor accuracy", href: "/admin/tutor-accuracy", icon: "Bot", keywords: "evaluation quality" },
       { label: "Quantum Lab", href: "/admin/quantum-lab", icon: "FlaskConical", keywords: "circuits simulator runs" },
     ],
+  },
+  {
+    label: "Business",
+    items: [{ label: "Payments", href: "/admin/payments", icon: "CreditCard", keywords: "orders razorpay refunds products" }],
   },
   {
     label: "System",
