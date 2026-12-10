@@ -255,7 +255,7 @@ export function HeroVideo() {
       role="region"
       aria-label={VIDEO_TITLE}
       data-active={active}
-      className={`ql-hero-video group relative isolate aspect-video w-full overflow-hidden bg-black shadow-[0_30px_120px_-20px_rgba(59,130,246,0.45)] ${
+      className={`ql-hero-video ql-always-dark group relative isolate aspect-video w-full overflow-hidden bg-black shadow-[0_30px_120px_-20px_rgba(59,130,246,0.45)] ${
         fullscreen ? "" : "rounded-2xl sm:rounded-3xl"
       }`}
       onPointerMove={(event) => {
