@@ -18,7 +18,7 @@ npx vitest run tests/core.test.ts          # one file
 npx vitest run tests/core.test.ts -t "name" # one test by name
 ```
 
-The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is deployed separately (Docker on Render).
+The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is deployed separately (on Render). `cd quantum-api && python test_engine.py` checks every engine against a numpy reference.
 
 ## Architecture
 
@@ -40,7 +40,7 @@ The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is depl
 - Code (`src/data/`): assessments and final tests (`assessments.ts`, `finalTest*.ts`; `finalForCourse` links a course to its final test), lesson quizzes, lesson videos, glossary, masterclass syllabus, resources. The repo is public: never commit unlisted video ids or paid-course answer keys. Answer keys stay server-side; grading happens in API routes (`lib/assessment/*`), never in the client.
 - Certificates: `lib/certificates/*`; a course certificate needs all lessons plus the course's final test if it has one.
 
-**Quantum Lab.** `lib/quantum/` is a plain-TS simulator/engine (also copied into the mobile app — keep it framework-free). Convention: **qubit 0 is the leftmost / most significant bit**. The lab UI (`components/quantum-lab/`) runs this simulator in the browser; server backends (Qiskit Aer, PennyLane, Cirq, ...) go through `/api/quantum-lab/execute` → `lib/quantum/backends/python-runner.ts` → `QUANTUM_API_URL` (header `QUANTUM_API_KEY`).
+**Quantum Lab.** `lib/quantum/` is a plain-TS simulator/engine (also copied into the mobile app — keep it framework-free). Convention: **qubit 0 is the leftmost / most significant bit**. The lab UI (`components/quantum-lab/`) simulates in a web worker; server backends (Qiskit Aer, PennyLane, Cirq, qBraid) go through `/api/quantum-lab/execute` → `lib/quantum/backends/python-runner.ts` → `QUANTUM_API_URL` (header `QUANTUM_API_KEY`). The circuit JSON contract is `quantum-api/CIRCUIT_FORMAT.md`: the engine must be live on Render before the web sends anything new, because an older engine ignores unknown fields and returns wrong results.
 
 **Database migrations** are `supabase/migrations/<timestamp>_name.sql` (timestamps are sequence numbers and may be future-dated). There is no Supabase CLI setup: the owner runs them by hand in the SQL editor, so a feature whose migration hasn't been run must not ship. Write them idempotent (`create … if not exists`, `drop policy if exists` then `create policy`), enable RLS, `revoke` from anon/authenticated then grant only what's needed. Paid content and suspended accounts are enforced with restrictive RLS policies.
 
