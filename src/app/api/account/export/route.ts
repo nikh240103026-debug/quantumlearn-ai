@@ -38,6 +38,8 @@ const TABLES: [string, string][] = [
   ["ai_activity", "user_id"],
   ["quantum_lab_activity", "user_id"],
   ["quantum_lab_projects", "user_id"],
+  ["quantum_lab_circuits", "user_id"],
+  ["quantum_lab_challenge_progress", "user_id"],
   ["resource_saves", "user_id"],
   ["feedback", "user_id"],
   ["dashboard_notifications", "user_id"],
