@@ -69,6 +69,11 @@ export function rememberReturnPath(path: string) {
   }
 }
 
+/** Where an emailed sign-up confirmation link should land (back to their page). */
+export function emailLinkRedirect(): string {
+  return `${window.location.origin}/auth/callback?next=${encodeURIComponent(readReturnPath() ?? AFTER_SIGN_IN)}`;
+}
+
 /**
  * On /login and /signup: an explicit ?next= wins over the remembered page.
  * Returns the path the sign-in should come back to (or null).
