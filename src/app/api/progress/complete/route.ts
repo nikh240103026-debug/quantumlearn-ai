@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { maintenancePause } from "@/lib/maintenance";
+import { getFinalTestForCourse } from "@/lib/assessment/assessmentService";
 import { notify } from "@/lib/notifications/notify";
 import {
   isValidTimeZone,
   localDateKey,
   TIMEZONE_COOKIE,
 } from "@/lib/local-date";
+import { maintenancePause } from "@/lib/maintenance";
 
 /*
  * POST /api/progress/complete  { lessonId }
@@ -232,12 +233,22 @@ export async function POST(request: Request) {
   const wasAlreadyComplete = wasCompletedBefore;
 
   if (courseComplete && !wasAlreadyComplete) {
+    const { data: course } = await supabase
+      .from("courses")
+      .select("slug")
+      .eq("id", lesson.course_id)
+      .maybeSingle();
+    const finalTest = course ? getFinalTestForCourse(course.slug) : undefined;
+
     await notify({
       userId: user.id,
       type: "course_completion",
       title: "Course completed 🎉",
       message:
-        "You've completed every lesson in this course. Your certificate is ready to claim.",
+        finalTest
+          ? "You've completed every lesson. Pass the final test to earn your certificate."
+          : "You've completed every lesson in this course. Your certificate is ready to claim.",
+      // /certificates links to the test, or to the claim if it's already passed.
       href: "/certificates",
     });
   }
