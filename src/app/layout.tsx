@@ -41,6 +41,22 @@ export const metadata: Metadata = {
   },
   description: site.description,
   applicationName: site.name,
+  // Each page's own address, so copies reached through other links or
+  // tracking parameters are counted as one page.
+  alternates: { canonical: "./" },
+  // Let search engines and assistants show full snippets and large previews.
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large", "max-video-preview": -1 },
+  },
+  // Proves ownership to Google Search Console and Bing Webmaster Tools.
+  // Paste the codes they give you into these environment variables.
+  verification: {
+    ...(process.env.GOOGLE_SITE_VERIFICATION && { google: process.env.GOOGLE_SITE_VERIFICATION }),
+    ...(process.env.BING_SITE_VERIFICATION && { other: { "msvalidate.01": process.env.BING_SITE_VERIFICATION } }),
+  },
+  category: "education",
   keywords: [
     "quantum computing",
     "learn quantum computing",
@@ -51,6 +67,10 @@ export const metadata: Metadata = {
     "AI tutor",
     "qubits",
     "quantum algorithms",
+    "quantum computing course",
+    "quantum circuit simulator online",
+    "Bloch sphere",
+    "quantum computing for beginners",
   ],
   openGraph: {
     type: "website",
@@ -58,13 +78,13 @@ export const metadata: Metadata = {
     title: `${site.name} — ${site.tagline}`,
     description: site.description,
     url: "/",
-    images: [{ url: "/images/quantumlearn-logo.png", alt: site.name }],
+    locale: "en_IN",
   },
+  // The preview image comes from app/opengraph-image.tsx.
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: `${site.name} — ${site.tagline}`,
     description: site.description,
-    images: ["/images/quantumlearn-logo.png"],
   },
   icons: {
     icon: "/favicon.ico",
@@ -101,11 +121,29 @@ export default function RootLayout({
         {/* Tells search engines the YouTube channel belongs to this site. */}
         <JsonLd
           data={{
-            "@type": "Organization",
-            name: site.name,
-            url: site.url,
-            logo: `${site.url}/images/quantumlearn-logo.png`,
-            sameAs: [site.youtubeChannel],
+            "@graph": [
+              {
+                "@type": ["Organization", "EducationalOrganization"],
+                "@id": `${site.url}/#organization`,
+                name: site.name,
+                alternateName: site.shortName,
+                url: site.url,
+                logo: `${site.url}/images/quantumlearn-logo.png`,
+                description: site.description,
+                sameAs: [site.youtubeChannel],
+                contactPoint: { "@type": "ContactPoint", contactType: "customer support", url: `${site.url}/contact`, availableLanguage: "English" },
+              },
+              {
+                "@type": "WebSite",
+                "@id": `${site.url}/#website`,
+                name: site.name,
+                alternateName: site.shortName,
+                url: site.url,
+                description: site.description,
+                inLanguage: "en",
+                publisher: { "@id": `${site.url}/#organization` },
+              },
+            ],
           }}
         />
 
