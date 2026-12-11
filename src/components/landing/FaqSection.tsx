@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { SectionIntro } from "@/components/landing/SectionIntro";
 import { site } from "@/lib/site";
 
-const FAQS = [
+export const FAQS = [
   {
     q: "Do I need a physics or math background?",
     a: "No. Chapter 1 covers the complex numbers, linear algebra and probability you need, and the AI tutor can slow down and re-derive anything step by step. Comfort with high-school algebra is enough to start.",
@@ -26,7 +26,7 @@ const FAQS = [
   },
   {
     q: "How do I delete my account?",
-    a: "Go to Settings → Delete Account and confirm. Your account is deleted straight away — you do not need to email anyone.",
+    a: "Go to Settings → Your data, press Delete account, enter your password and confirm. Your account is deleted straight away — you do not need to email anyone.",
   },
 ];
 
