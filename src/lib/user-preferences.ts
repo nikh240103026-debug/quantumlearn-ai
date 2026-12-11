@@ -1,5 +1,6 @@
 import "server-only";
 
+import { languageName } from "@/lib/languages";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 /*
@@ -15,6 +16,8 @@ type SupabaseServerClient = Awaited<
 export type AiTutorPreferences = {
   response_style: "concise" | "balanced" | "detailed";
   show_follow_up_suggestions: boolean;
+  /** Language code, or "en". */
+  language: string;
 };
 
 export type LearningPreferences = {
@@ -26,6 +29,7 @@ export type LearningPreferences = {
 const DEFAULT_AI: AiTutorPreferences = {
   response_style: "balanced",
   show_follow_up_suggestions: true,
+  language: "en",
 };
 
 const DEFAULT_LEARNING: LearningPreferences = {
@@ -75,6 +79,7 @@ export async function getAiTutorPreferences(
       typeof raw.show_follow_up_suggestions === "boolean"
         ? raw.show_follow_up_suggestions
         : DEFAULT_AI.show_follow_up_suggestions,
+    language: languageName(raw.language) ? String(raw.language) : DEFAULT_AI.language,
   };
 }
 
@@ -124,9 +129,14 @@ export function aiPreferencesInstruction(
     ? "End with one or two short suggestions for what to explore next."
     : "Do not add follow-up suggestions or 'next steps' at the end.";
 
+  const language = languageName(preferences.language);
+
   return [
     "Learner preferences (from their settings):",
     `- ${style}`,
     `- ${followUps}`,
+    ...(language
+      ? [`- Reply in ${language}. Keep code, LaTeX and quantum notation unchanged, and give the English term in parentheses the first time a technical term appears.`]
+      : []),
   ].join("\n");
 }
