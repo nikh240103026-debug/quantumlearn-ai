@@ -3,6 +3,7 @@ import type { MetadataRoute } from "next";
 import { GLOSSARY } from "@/data/glossary";
 import { getPublicCourses } from "@/lib/public-lessons";
 import { site } from "@/lib/site";
+import { HELP_GUIDES, HELP_UPDATED } from "@/data/help";
 
 // Not built in advance: a paused database must not fail a deploy.
 export const dynamic = "force-dynamic";
@@ -51,6 +52,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...[...PUBLIC_PATHS, ...GLOSSARY.map((term) => `/glossary/${term.slug}`)].map((path) => ({
       url: `${site.url}${path}`,
     })),
+    ...HELP_GUIDES.map((guide) => ({ url: `${site.url}/help/${guide.slug}`, lastModified: HELP_UPDATED })),
     ...lessons,
   ];
 }
