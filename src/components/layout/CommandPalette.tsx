@@ -28,6 +28,8 @@ import {
   SearchCheck,
 } from "lucide-react";
 
+import { HELP_GUIDES } from "@/data/help";
+
 export const OPEN_COMMAND_PALETTE_EVENT = "ql:open-command-palette";
 
 /** Call from any button to open the palette. */
@@ -74,6 +76,8 @@ const COMMANDS: Command[] = [
   { group: "Company", label: "Terms of Service", href: "/terms", icon: FileText, keywords: "legal" },
   { group: "Company", label: "Security", href: "/security", icon: ShieldCheck, keywords: "vulnerability report" },
   { group: "Company", label: "Verify a certificate", href: "/verify", icon: SearchCheck, keywords: "check certificate number genuine employer" },
+  // Every Help Centre guide, so "change password" or "certificate" finds its steps.
+  ...HELP_GUIDES.map((guide) => ({ group: "Help", label: guide.title, href: `/help/${guide.slug}`, icon: HelpCircle, keywords: guide.keywords })),
 ];
 
 export function CommandPalette() {
@@ -87,7 +91,8 @@ export function CommandPalette() {
 
   const results = useMemo(() => {
     const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    if (!terms.length) return COMMANDS;
+    // Help guides appear only when searched for, so the opening list stays short.
+    if (!terms.length) return COMMANDS.filter((command) => command.group !== "Help");
     return COMMANDS.filter((command) => {
       const haystack = `${command.label} ${command.group} ${command.keywords ?? ""} ${command.href}`.toLowerCase();
       return terms.every((term) => haystack.includes(term));
