@@ -10,7 +10,8 @@ import { labLinksForLesson } from "@/lib/quantum/lesson-lab-links";
 import Link from "next/link";
 import { FlaskConical, MessageCircle, PlayCircle } from "lucide-react";
 import { LESSON_VIDEOS } from "@/data/lessonVideos";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { getAgeStatus, ageBlocks } from "@/lib/age-gate";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -45,6 +46,10 @@ export default async function LessonPage({
 
   if (!user) {
     notFound();
+  }
+
+  if (ageBlocks(await getAgeStatus(user.id))) {
+    redirect("/age-check");
   }
 
   // --------------------------------------------------
@@ -133,7 +138,7 @@ export default async function LessonPage({
 
           <Link
             href="/dashboard"
-            className="group relative inline-flex items-center gap-2 py-2 text-sm font-medium text-[#111318]/55 transition-colors duration-300 hover:text-blue-600"
+            className="group relative inline-flex items-center gap-2 py-2 text-sm font-medium text-[#111318]/70 transition-colors duration-300 hover:text-blue-600"
           >
             <ArrowLeft
               size={16}
@@ -170,7 +175,7 @@ export default async function LessonPage({
 
             {/* Duration */}
 
-            <div className="mt-7 flex items-center gap-2 text-sm font-medium text-[#111318]/45">
+            <div className="mt-7 flex items-center gap-2 text-sm font-medium text-[#111318]/70">
               <Clock size={16} />
               <span>{lesson.duration_minutes} minutes</span>
             </div>
@@ -423,7 +428,7 @@ export default async function LessonPage({
                     ),
 
                     del: ({ children }) => (
-                      <del className="text-[#111318]/40">
+                      <del className="text-[#111318]/70">
                         {children}
                       </del>
                     ),
@@ -477,7 +482,7 @@ export default async function LessonPage({
           <div className="mt-14 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
             <Link
               href="/dashboard"
-              className="group relative inline-flex w-fit items-center gap-2 py-2 text-sm font-semibold text-[#111318]/55 transition-colors duration-300 hover:text-blue-600"
+              className="group relative inline-flex w-fit items-center gap-2 py-2 text-sm font-semibold text-[#111318]/70 transition-colors duration-300 hover:text-blue-600"
             >
               <ArrowLeft
                 size={16}
@@ -508,7 +513,7 @@ export default async function LessonPage({
                 href={`/learn/${previousLesson.slug}`}
                 className="group relative block py-5 text-left transition-all duration-300 hover:text-blue-600"
               >
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#111318]/45 transition-colors duration-300 group-hover:text-blue-600">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#111318]/70 transition-colors duration-300 group-hover:text-blue-600">
                   <ArrowLeft
                     size={16}
                     className="transition-transform duration-300 group-hover:-translate-x-1"
@@ -521,7 +526,7 @@ export default async function LessonPage({
                   {previousLesson.title}
                 </p>
 
-                <p className="mt-1 text-xs text-[#111318]/40">
+                <p className="mt-1 text-xs text-[#111318]/70">
                   Lesson {previousLesson.order_index}
                 </p>
 
@@ -538,7 +543,7 @@ export default async function LessonPage({
                 href={`/learn/${nextLesson.slug}`}
                 className="group relative block py-5 text-left transition-all duration-300 sm:text-right"
               >
-                <div className="flex items-center justify-start gap-2 text-sm font-semibold text-[#111318]/45 transition-colors duration-300 group-hover:text-blue-600 sm:justify-end">
+                <div className="flex items-center justify-start gap-2 text-sm font-semibold text-[#111318]/70 transition-colors duration-300 group-hover:text-blue-600 sm:justify-end">
                   <span>Next Lesson</span>
 
                   <ArrowRight
@@ -551,7 +556,7 @@ export default async function LessonPage({
                   {nextLesson.title}
                 </p>
 
-                <p className="mt-1 text-xs text-[#111318]/40">
+                <p className="mt-1 text-xs text-[#111318]/70">
                   Lesson {nextLesson.order_index}
                 </p>
 
@@ -565,7 +570,7 @@ export default async function LessonPage({
                   <span>Course Complete</span>
                 </div>
 
-                <p className="mt-1 text-xs text-[#111318]/40">
+                <p className="mt-1 text-xs text-[#111318]/70">
                   You have reached the final lesson.
                 </p>
               </div>
