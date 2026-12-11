@@ -2,6 +2,7 @@ import { createHash, randomInt } from "node:crypto";
 
 import { ApiFailure, limitRate, readBody, textField, unwrap, withUser } from "@/lib/api-route";
 import { notify } from "@/lib/notifications/notify";
+import { recordActivity } from "@/lib/account/load";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ const hash = (userId: string, code: string) =>
   createHash("sha256").update(`${userId}:${normalise(code)}`).digest("hex");
 
 // POST: replace my recovery codes. Needs a session that used two-factor.
-export async function POST() {
+export async function POST(request: Request) {
   return withUser(
     "RECOVERY_CODES",
     async (context) => {
@@ -32,6 +33,7 @@ export async function POST() {
           .from("mfa_recovery_codes")
           .insert(codes.map((code) => ({ user_id: user.id, code_hash: hash(user.id, code) }))),
       );
+      await recordActivity(context, request, "recovery_codes_created");
       return { codes: codes.map((code) => code.match(/.{4}/g)!.join("-")) };
     },
     // Account security works during maintenance too.
@@ -72,7 +74,7 @@ export async function PUT(request: Request) {
         type: "security",
         title: "Two-factor sign-in was turned off",
         message: "A recovery code was used. If this wasn't you, change your password now.",
-        href: "/settings",
+        href: "/settings#security",
       });
     },
     // Used on /two-factor, before the code is entered.
