@@ -68,7 +68,7 @@ export default function SecurityPage() {
       <ul>
         <li>Use a unique password you don&apos;t use on other sites.</li>
         <li>We will never ask for your password by email or chat.</li>
-        <li>Sign out on shared devices, and review your details in <Link href="/settings">Settings → Security</Link>.</li>
+        <li>Sign out on shared devices, and review your details in <Link href="/settings#security">Your account → Sign-in &amp; security</Link>.</li>
       </ul>
 
       <h2 id="disclosure">Report a vulnerability</h2>
