@@ -760,9 +760,10 @@ export function Navbar() {
             onPointerEnter={(event) => event.pointerType === "mouse" && stayOpen()}
             onPointerLeave={leaveSoon}
           >
+            {/* Not "ql-nav-panel": its opening animation moves by --panel-x,
+                which this box would inherit and be pushed right a second time. */}
             <div
-              data-fresh={panel.fresh}
-              className="ql-nav-panel overflow-hidden rounded-2xl bg-[#0b101c] shadow-[0_40px_90px_-30px_rgba(0,0,0,.95)]"
+              className="ql-nav-panel-body overflow-hidden rounded-2xl bg-[#0b101c] shadow-[0_40px_90px_-30px_rgba(0,0,0,.95)]"
               style={{ height: panelHeight ?? undefined }}
             >
               <div ref={measurePanel}>
