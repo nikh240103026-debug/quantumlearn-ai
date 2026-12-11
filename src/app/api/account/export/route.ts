@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { limitRate, withUser } from "@/lib/api-route";
+import { recordActivity } from "@/lib/account/load";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -54,10 +55,11 @@ const TABLES: [string, string][] = [
 ];
 
 // GET: everything we hold about the signed-in user, as a JSON file.
-export async function GET() {
+export async function GET(request: Request) {
   return withUser("ACCOUNT_EXPORT", async (context) => {
     const { admin, user } = context;
     await limitRate(context, "account_export", 5, 86400);
+    await recordActivity(context, request, "data_exported");
 
     const unavailable: string[] = [];
 
