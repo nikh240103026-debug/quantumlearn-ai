@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Bot, Lightbulb, RotateCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bot, Lightbulb, Pause, Play, RotateCw } from "lucide-react";
 import { SpotlightGroup } from "@/components/fx/SpotlightGroup";
 import {
   CONCEPTS,
   CURATED,
+  ERAS,
   FACTS,
   MILESTONES,
   SHELVES,
   type CuratedResource,
+  type Milestone,
   type ShelfId,
 } from "@/data/quantumResources";
 
@@ -346,10 +348,52 @@ export function CuratedCollection({ query }: { query: string }) {
 /* Timeline                                                            */
 /* ------------------------------------------------------------------ */
 
+const STORY_STEP_MS = 9000;
+
+function milestoneTutorHref(item: Milestone) {
+  const reason = `Teach me about the ${item.year} milestone "${item.title}" in the history of quantum computing (${item.who}). Explain what happened, the idea behind it in simple steps, and why it still matters.`;
+  return `/ai-tutor?source=resource&topic=${encodeURIComponent(item.title)}&reason=${encodeURIComponent(reason)}`;
+}
+
 export function MilestoneTimeline() {
-  const [active, setActive] = useState(MILESTONES.length - 1);
+  const last = MILESTONES.length - 1;
+  const [active, setActive] = useState(last);
+  const [playing, setPlaying] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const dots = useRef<Array<HTMLLIElement | null>>([]);
+
   const milestone = MILESTONES[active];
-  const progress = MILESTONES.length > 1 ? (active / (MILESTONES.length - 1)) * 100 : 100;
+  const era = ERAS.find((item) => item.id === milestone.era);
+  const next = active < last ? MILESTONES[active + 1] : null;
+  const progress = last > 0 ? (active / last) * 100 : 100;
+
+  /** Any choice made by hand stops the story. */
+  const go = (index: number) => {
+    setPlaying(false);
+    setActive(Math.max(0, Math.min(last, index)));
+  };
+
+  // Story mode: walk forward one milestone at a time, then stop at the end.
+  useEffect(() => {
+    if (!playing || active >= last) return;
+    const timer = window.setTimeout(() => {
+      setActive(active + 1);
+      if (active + 1 >= last) setPlaying(false);
+    }, STORY_STEP_MS);
+    return () => window.clearTimeout(timer);
+  }, [playing, active, last]);
+
+  // Keep the chosen year in view when the track is wider than the screen.
+  useEffect(() => {
+    const box = scroller.current;
+    const dot = dots.current[active];
+    if (!box || !dot || box.scrollWidth <= box.clientWidth) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.scrollTo({ left: dot.offsetLeft - box.clientWidth / 2 + dot.offsetWidth / 2, behavior: reduce ? "auto" : "smooth" });
+  }, [active]);
+
+  const roundButton =
+    "flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-white/70 transition-colors hover:border-white/35 hover:text-white disabled:opacity-30";
 
   return (
     <section className="relative overflow-hidden border-t border-white/[0.07] bg-[#070a12]">
@@ -359,33 +403,69 @@ export function MilestoneTimeline() {
           index="03"
           eyebrow="Timeline"
           title="Forty years, from thought experiment to chips."
+          description="Step through the story one milestone at a time: what happened, who did it, and why it still matters."
           right={
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setActive((value) => Math.max(0, value - 1))}
-                disabled={active === 0}
-                aria-label="Earlier milestone"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-white/70 transition-colors hover:border-white/35 hover:text-white disabled:opacity-30"
+                onClick={() => {
+                  if (playing) return setPlaying(false);
+                  if (active >= last) setActive(0);
+                  setPlaying(true);
+                }}
+                aria-label={playing ? "Pause the story" : "Play the story from here"}
+                title={playing ? "Pause the story" : "Play the story"}
+                className={`${roundButton} ${playing ? "border-blue-400/60 bg-blue-500/15 text-white" : ""}`}
               >
+                {playing ? <Pause size={15} /> : <Play size={15} />}
+              </button>
+              <button type="button" onClick={() => go(active - 1)} disabled={active === 0} aria-label="Earlier milestone" className={roundButton}>
                 <ArrowLeft size={16} />
               </button>
-              <button
-                type="button"
-                onClick={() => setActive((value) => Math.min(MILESTONES.length - 1, value + 1))}
-                disabled={active === MILESTONES.length - 1}
-                aria-label="Later milestone"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-white/70 transition-colors hover:border-white/35 hover:text-white disabled:opacity-30"
-              >
+              <button type="button" onClick={() => go(active + 1)} disabled={active === last} aria-label="Later milestone" className={roundButton}>
                 <ArrowRight size={16} />
               </button>
             </div>
           }
         />
 
+        {/* Eras */}
+        <div aria-label="Jump to an era" className="mt-10 flex gap-2 overflow-x-auto pb-1">
+          {ERAS.map((item) => {
+            const current = item.id === milestone.era;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={current}
+                onClick={() => go(MILESTONES.findIndex((entry) => entry.era === item.id))}
+                className={`relative shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition-all ${
+                  current
+                    ? "border-blue-400/60 bg-blue-500/15 text-white shadow-[0_0_30px_-8px_rgba(59,130,246,0.8)]"
+                    : "border-white/10 bg-white/[0.03] text-white/55 hover:border-white/25 hover:text-white"
+                }`}
+              >
+                {item.label}
+                <span className={`ml-2 font-mono text-[11px] ${current ? "text-blue-200" : "text-white/30"}`}>{item.range}</span>
+              </button>
+            );
+          })}
+        </div>
+        {era && <p className="mt-4 text-sm text-white/45">{era.blurb}</p>}
+
         {/* Track */}
-        <div className="mt-14 overflow-x-auto pb-4">
-          <div className="relative min-w-[760px]">
+        <div
+          ref={scroller}
+          className="mt-10 overflow-x-auto pb-4 pt-2"
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            const target = Math.max(0, Math.min(last, active + (event.key === "ArrowRight" ? 1 : -1)));
+            go(target);
+            dots.current[target]?.querySelector("button")?.focus({ preventScroll: true });
+          }}
+        >
+          <div className="relative min-w-[1040px] px-2">
             <div className="absolute left-0 right-0 top-[9px] h-px bg-white/10" />
             <div
               className="absolute left-0 top-[9px] h-px bg-gradient-to-r from-blue-500 via-violet-500 to-cyan-400 shadow-[0_0_12px_rgba(96,165,250,0.8)] transition-[width] duration-700 ease-out"
@@ -395,12 +475,20 @@ export function MilestoneTimeline() {
               {MILESTONES.map((item, index) => {
                 const reached = index <= active;
                 return (
-                  <li key={item.year} className="flex flex-col items-center">
+                  <li
+                    key={`${item.year}-${item.title}`}
+                    ref={(node) => {
+                      dots.current[index] = node;
+                    }}
+                    className="flex flex-col items-center"
+                  >
                     <button
                       type="button"
-                      onClick={() => setActive(index)}
+                      onClick={() => go(index)}
+                      title={`${item.year} · ${item.title}`}
                       aria-label={`${item.year}: ${item.title}`}
                       aria-current={index === active ? "step" : undefined}
+                      tabIndex={index === active ? 0 : -1}
                       className="group flex flex-col items-center"
                     >
                       <span
@@ -424,21 +512,80 @@ export function MilestoneTimeline() {
         </div>
 
         {/* Detail */}
-        <div key={active} className="ql-enter mt-8 grid gap-6 rounded-2xl border border-white/10 bg-[#0a0e18]/80 p-6 backdrop-blur-md sm:grid-cols-[auto_1fr] sm:items-center sm:p-8" style={{ animationDuration: "0.45s" }}>
-          <p className="ql-text-gradient font-mono text-6xl font-semibold leading-none sm:text-7xl">{milestone.year}</p>
+        <div key={active} className="ql-enter mt-8 grid gap-6 rounded-2xl border border-white/10 bg-[#0a0e18]/80 p-6 backdrop-blur-md sm:grid-cols-[auto_1fr] sm:p-8" style={{ animationDuration: "0.45s" }}>
           <div>
+            <p className="ql-text-gradient font-mono text-6xl font-semibold leading-none sm:text-7xl">{milestone.year}</p>
+            <p className="mt-4 font-mono text-[11px] uppercase tracking-[0.18em] text-white/35">
+              {String(active + 1).padStart(2, "0")} / {String(MILESTONES.length).padStart(2, "0")}
+              {era && <span className="text-blue-300/80"> · {era.label}</span>}
+            </p>
+          </div>
+
+          <div aria-live="polite">
             <h3 className="text-2xl font-semibold tracking-tight text-white">{milestone.title}</h3>
             <p className="mt-2 max-w-2xl text-base leading-7 text-white/60">{milestone.body}</p>
-            {milestone.href && (
-              <a
-                href={milestone.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-blue-300 hover:text-blue-200"
+
+            <div className="mt-5 max-w-2xl rounded-xl bg-white/[0.04] px-4 py-3.5">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-blue-200/80">Why it matters</p>
+              <p className="mt-1.5 text-[15px] leading-7 text-white/80">{milestone.why}</p>
+            </div>
+
+            <dl className="mt-3 grid max-w-2xl gap-3 sm:grid-cols-3">
+              <div className="rounded-xl bg-white/[0.04] px-4 py-3.5">
+                <dt className="font-mono text-[11px] uppercase tracking-[0.18em] text-white/35">Who</dt>
+                <dd className="mt-1.5 text-sm leading-6 text-white/80">{milestone.who}</dd>
+              </div>
+              <div className="rounded-xl bg-white/[0.04] px-4 py-3.5">
+                <dt className="font-mono text-[11px] uppercase tracking-[0.18em] text-white/35">Where</dt>
+                <dd className="mt-1.5 text-sm leading-6 text-white/80">{milestone.where}</dd>
+              </div>
+              <div className="rounded-xl bg-white/[0.04] px-4 py-3.5">
+                <dt className="sr-only">Key number</dt>
+                <dd>
+                  <span className="block font-mono text-2xl font-semibold leading-none text-cyan-200">{milestone.figure.value}</span>
+                  <span className="mt-1.5 block text-xs leading-5 text-white/50">{milestone.figure.label}</span>
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
+              {milestone.href && (
+                <a
+                  href={milestone.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-300 hover:text-blue-200"
+                >
+                  {milestone.hrefLabel ?? "Read the original"}
+                  <ArrowUpRight size={14} />
+                </a>
+              )}
+              {milestone.explore && (
+                <Link href={milestone.explore.href} className="inline-flex items-center gap-1.5 text-sm font-semibold text-cyan-300 hover:text-cyan-200">
+                  {milestone.explore.label}
+                  <ArrowRight size={14} />
+                </Link>
+              )}
+              <Link href={milestoneTutorHref(milestone)} className="inline-flex items-center gap-1.5 text-sm font-semibold text-violet-300 hover:text-violet-200">
+                <Bot size={14} />
+                Ask the AI tutor
+              </Link>
+            </div>
+
+            {next && (
+              <button
+                type="button"
+                onClick={() => go(active + 1)}
+                className="group mt-6 flex w-full max-w-2xl items-center justify-between gap-4 rounded-xl bg-white/[0.04] px-4 py-3 text-left transition-colors hover:bg-white/[0.07]"
               >
-                Read the original
-                <ArrowUpRight size={14} />
-              </a>
+                <span className="min-w-0">
+                  <span className="block font-mono text-[11px] uppercase tracking-[0.18em] text-white/35">What came next</span>
+                  <span className="mt-1 block truncate text-sm font-semibold text-white/85">
+                    <span className="font-mono text-blue-200">{next.year}</span> · {next.title}
+                  </span>
+                </span>
+                <ArrowRight size={16} className="shrink-0 text-white/50 transition-transform group-hover:translate-x-1 group-hover:text-white" />
+              </button>
             )}
           </div>
         </div>
