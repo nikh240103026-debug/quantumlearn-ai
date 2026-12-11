@@ -636,7 +636,7 @@ export default async function RoadmapPage() {
         <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
           <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-3xl">
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-300">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-300">
                 <Sparkles size={14} />
                 Personalized Learning Roadmap
               </div>
@@ -756,7 +756,7 @@ export default async function RoadmapPage() {
               </p>
             </div>
 
-            <div className="shrink-0 rounded-xl border border-blue-500/20 bg-blue-500/5 px-4 py-3">
+            <div className="shrink-0 rounded-xl bg-blue-500/5 px-4 py-3">
               <p className="text-xs text-slate-400">
                 Overall curriculum
               </p>
@@ -781,9 +781,9 @@ export default async function RoadmapPage() {
                     key={module.id}
                     className={`rounded-2xl border p-5 transition ${
                       isCurrent
-                        ? "border-blue-500/30 bg-blue-500/5"
+                        ? "border-transparent bg-blue-500/5"
                         : isComplete
-                          ? "border-emerald-500/15 bg-slate-900/70"
+                          ? "border-transparent bg-slate-900/70"
                           : "border-slate-800 bg-slate-900/50"
                     }`}
                   >
@@ -900,7 +900,7 @@ export default async function RoadmapPage() {
 
       {recommendedTopic && (
         <section className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
-          <div className="rounded-2xl border border-purple-500/20 bg-gradient-to-br from-purple-500/10 via-slate-900 to-slate-900 p-5 sm:p-6">
+          <div className="rounded-2xl bg-gradient-to-br from-purple-500/10 via-slate-900 to-slate-900 p-5 sm:p-6">
             <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex gap-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-purple-500/10 text-purple-300">
@@ -964,7 +964,7 @@ export default async function RoadmapPage() {
       ======================================================== */}
 
       <section className="border-b border-slate-800 bg-slate-950">
-        <div className="mx-auto mt-8 grid max-w-7xl grid-cols-2 gap-px border-x border-slate-800 bg-slate-800 sm:grid-cols-4">
+        <div className="mx-auto mt-8 grid max-w-7xl grid-cols-2 sm:grid-cols-4">
           <div className="bg-slate-950 px-5 py-6">
             <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
               <BookOpen size={14} />
@@ -1038,7 +1038,7 @@ export default async function RoadmapPage() {
       ======================================================== */}
 
       <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="rounded-2xl border border-blue-500/20 bg-gradient-to-br from-blue-500/10 via-slate-900 to-slate-900 p-5 sm:p-6">
+        <div className="rounded-2xl bg-gradient-to-br from-blue-500/10 via-slate-900 to-slate-900 p-5 sm:p-6">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex gap-4">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-300">
@@ -1151,9 +1151,9 @@ export default async function RoadmapPage() {
                   <div
                     className={`overflow-hidden rounded-2xl border transition ${
                       isCurrent
-                        ? "border-blue-500/30 bg-slate-900 shadow-xl shadow-blue-950/20"
+                        ? "border-transparent bg-slate-900 shadow-xl shadow-blue-950/20"
                         : isCompleted
-                          ? "border-emerald-500/15 bg-slate-900/70"
+                          ? "border-transparent bg-slate-900/70"
                           : "border-slate-800 bg-slate-900/40"
                     }`}
                   >
