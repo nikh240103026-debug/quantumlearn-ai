@@ -916,6 +916,10 @@
     height 0.38s var(--ql-ease);
 }
 
+.ql-nav-panel-body {
+  transition: height 0.38s var(--ql-ease);
+}
+
 .ql-nav-panel[data-fresh="true"] {
   transition: none;
   animation: ql-nav-panel-in 0.28s var(--ql-ease) both;
@@ -1038,6 +1042,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ql-nav-panel,
+  .ql-nav-panel-body,
   .ql-nav-pill,
   .ql-nav-logo,
   .ql-nav-burger span {
