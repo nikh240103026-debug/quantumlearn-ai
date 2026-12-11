@@ -100,11 +100,11 @@ export async function createNotification(
   const preferenceKey = preferenceKeyByType[input.type];
 
   /*
-   * Security notifications are important account events.
-   * They remain enabled unless the security preference is
-   * explicitly disabled.
+   * Security notices (password changed, device signed out…) are how
+   * a person finds out their account was taken over, so they can't
+   * be switched off.
    */
-  if (!preferences[preferenceKey]) {
+  if (input.type !== "security" && !preferences[preferenceKey]) {
     return {
       created: false,
       skipped: true,
