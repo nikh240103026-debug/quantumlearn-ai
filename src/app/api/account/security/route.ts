@@ -86,7 +86,7 @@ const { data, error } = await supabase
 )
 .eq("user_id", user.id)
 .order("created_at", { ascending: false })
-.limit(30);
+.limit(50);
 
 if (error) {
 console.error("[SECURITY EVENTS GET]", error);
@@ -232,6 +232,33 @@ href: "/settings",
 const { ip, userAgent } = requestMeta(request);
 
 let metadata = sanitizeMetadata(body.metadata);
+
+// "action" names what happened in the activity list. The server writes most
+// of them itself; the browser may only report turning two-factor on or off,
+// and only when the account's factors agree.
+if (eventType === "security_activity") {
+const hasFactor = Boolean(user.factors?.some((factor) => factor.status === "verified"));
+const action = metadata.action;
+if (action === "two_factor_enabled" && hasFactor) {
+metadata = { action };
+} else if (action === "two_factor_disabled" && !hasFactor) {
+metadata = { action };
+} else {
+delete metadata.action;
+}
+
+if (typeof metadata.action === "string") {
+await notify({
+userId: user.id,
+type: "security",
+title: metadata.action === "two_factor_enabled" ? "Two-factor sign-in is on" : "Two-factor sign-in was turned off",
+message: metadata.action === "two_factor_enabled"
+  ? "Signing in now needs a code from your authenticator app."
+  : "If this wasn't you, change your password and turn it back on.",
+href: "/settings#security",
+});
+}
+}
 
 /*
 
