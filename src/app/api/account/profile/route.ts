@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { maintenancePause } from "@/lib/maintenance";
+import { ageProblem } from "@/lib/age";
 import { toSafeHttpUrl } from "@/lib/url-safety";
+import { maintenancePause } from "@/lib/maintenance";
+import { GROUP_BY_COLUMN, mergeSettings, settingsProblem } from "@/lib/account/settings";
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,24}$/;
 const ALLOWED_LEVELS = new Set(["beginner", "basic", "intermediate", "advanced"]);
+const MAX_LENGTH: Record<string, number> = { full_name: 80, city: 80, institute: 120, branch: 120, phone: 20, learning_goal: 160, bio: 500, avatar_url: 500 };
+const FIELD_NAMES: Record<string, string> = { full_name: "Your name", city: "City", institute: "Institution", branch: "Field of study", phone: "Phone", learning_goal: "Learning goal", bio: "Bio", avatar_url: "Photo" };
 const ALLOWED_GENDERS = new Set(["male", "female", "non_binary", "prefer_not_to_say"]);
 
 export async function GET() {
@@ -67,11 +71,32 @@ export async function PATCH(request: Request) {
     }
   }
 
-  // The avatar is rendered as an image for other users: http(s) only.
+  for (const [field, max] of Object.entries(MAX_LENGTH)) {
+    const value = updates[field];
+    if (typeof value === "string" && value.length > max) {
+      return NextResponse.json({ error: `${FIELD_NAMES[field]} can be up to ${max} characters.` }, { status: 400 });
+    }
+  }
+
+  if ("full_name" in updates && !updates.full_name) {
+    return NextResponse.json({ error: "Enter your name." }, { status: 400 });
+  }
+
+  if (typeof updates.learning_level === "string" && !ALLOWED_LEVELS.has(updates.learning_level)) {
+    return NextResponse.json({ error: "Choose a level from the list." }, { status: 400 });
+  }
+
+  if (typeof updates.phone === "string" && !/^[+()\d\s-]{6,20}$/.test(updates.phone)) {
+    return NextResponse.json({ error: "Enter a valid phone number." }, { status: 400 });
+  }
+
+  // The photo is shown to other people, so it must be a file this person
+  // uploaded to our own storage: never a link to somewhere else.
   if (typeof updates.avatar_url === "string") {
     const safeAvatar = toSafeHttpUrl(updates.avatar_url);
-    if (!safeAvatar) {
-      return NextResponse.json({ error: "Avatar must be a valid http(s) image URL." }, { status: 400 });
+    const ownFolder = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${user.id}/`;
+    if (!safeAvatar || !safeAvatar.startsWith(ownFolder)) {
+      return NextResponse.json({ error: "Upload your photo from this page." }, { status: 400 });
     }
     updates.avatar_url = safeAvatar;
   }
@@ -99,14 +124,12 @@ export async function PATCH(request: Request) {
     updates.quantum_experience = body.quantum_experience;
   }
 
-  // An empty age field means "not set", not 0 (which failed the
-  // 13-100 check and blocked every profile save for users with no age).
-  if ("age" in body && (body.age === "" || body.age === null)) {
-    updates.age = null;
-  } else if ("age" in body) {
+  // An empty age field changes nothing.
+  if ("age" in body && body.age !== "" && body.age !== null) {
     const age = Number(body.age);
-    if (!Number.isInteger(age) || age < 13 || age > 100) {
-      return NextResponse.json({ error: "Age must be between 13 and 100." }, { status: 400 });
+    const problem = ageProblem(age);
+    if (problem) {
+      return NextResponse.json({ error: problem }, { status: 400 });
     }
     updates.age = age;
   }
@@ -141,14 +164,37 @@ export async function PATCH(request: Request) {
     result.profile = data;
   }
 
-  const settingsPayload = ["notification_preferences", "learning_preferences", "ai_tutor_preferences", "privacy_settings"]
-    .filter((key) => key in body)
-    .reduce<Record<string, unknown>>((acc, key) => {
-      acc[key] = body[key];
-      return acc;
-    }, {});
+  const settingsColumns = Object.keys(GROUP_BY_COLUMN).filter((key) => key in body);
+  const settingsPayload: Record<string, unknown> = {};
 
-  if (Object.keys(settingsPayload).length > 0) {
+  if (settingsColumns.length > 0) {
+    for (const column of settingsColumns) {
+      const problem = settingsProblem(GROUP_BY_COLUMN[column], body[column]);
+      if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+    }
+
+    // Lay the valid parts over what is stored: unknown keys from the client
+    // are dropped, and values this request didn't mention are kept.
+    const { data: stored, error: storedError } = await supabase
+      .from("account_settings")
+      .select(settingsColumns.join(", "))
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (storedError) {
+      console.error("[ACCOUNT SETTINGS READ]", storedError);
+      return NextResponse.json({ error: "Unable to save your settings." }, { status: 500 });
+    }
+
+    for (const column of settingsColumns) {
+      settingsPayload[column] = mergeSettings(
+        GROUP_BY_COLUMN[column],
+        (stored as Record<string, unknown> | null)?.[column],
+        body[column],
+      );
+    }
+
+
     const { data, error } = await supabase
       .from("account_settings")
       .upsert({ user_id: user.id, ...settingsPayload, updated_at: new Date().toISOString() })
