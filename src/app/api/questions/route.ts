@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { getAgeStatus, ageBlocks, AGE_MESSAGE } from "@/lib/age-gate";
+
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { applyProfilePrivacy } from "@/lib/profile-privacy";
 import { toSafeHttpUrl } from "@/lib/url-safety";
@@ -356,6 +358,10 @@ export async function POST(
 
   const paused = await maintenancePause(user.id);
   if (paused) return paused;
+
+  if (ageBlocks(await getAgeStatus(user.id))) {
+    return NextResponse.json({ error: AGE_MESSAGE }, { status: 403 });
+  }
 
   let body: Record<
     string,
