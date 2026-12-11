@@ -1,0 +1,88 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { Check } from "lucide-react";
+
+import type { AccountOrder } from "@/lib/account/types";
+
+import { useAccount } from "./context";
+import { Badge, Card, fullDate, linkButton, Row } from "./ui";
+
+const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(paise / 100);
+
+const STATUS: Record<AccountOrder["status"], { label: string; tone: "good" | "warn" | "muted" }> = {
+  paid: { label: "Paid", tone: "good" },
+  created: { label: "Not paid", tone: "warn" },
+  refunded: { label: "Refunded", tone: "muted" },
+};
+
+const PAGE = 6;
+
+export function BillingSection() {
+  const { account } = useAccount();
+  const { plus, plusUntil, orders } = account.billing;
+  const [shown, setShown] = useState(PAGE);
+
+  const paid = orders.filter((order) => order.status === "paid");
+  const spent = paid.reduce((total, order) => total + order.amount_paise, 0);
+
+  return (
+    <>
+      <section className={`rounded-2xl p-5 sm:p-6 ${plus ? "bg-blue-500/15" : "bg-white/[.04]"}`}>
+        <div className="flex flex-wrap items-start justify-between gap-5">
+          <div className="max-w-xl">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">Your plan</p>
+            <h3 className="mt-2 flex flex-wrap items-center gap-3 text-3xl font-semibold tracking-tight">
+              {plus ? "Plus" : "Free"}
+              {plus && <Badge tone="good"><Check size={12} strokeWidth={3} />Active</Badge>}
+            </h3>
+            <p className="mt-2 text-sm leading-6 text-white/60">
+              {plus
+                ? plusUntil
+                  ? `Your higher daily AI limit lasts until ${fullDate(plusUntil)}. It ends by itself: nothing renews and no card is kept.`
+                  : "You have a higher daily AI limit."
+                : "You're on the free plan. Plus gives you a higher daily AI limit. Nothing renews by itself."}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <Card
+        title="Payments"
+        description={paid.length > 0 ? `${paid.length} ${paid.length === 1 ? "payment" : "payments"}, ${money(spent)} in total. Every payment is a one-time purchase.` : "Every payment is a one-time purchase. We never store your card."}
+      >
+        {orders.length === 0 ? (
+          <p className="rounded-xl bg-white/[.03] px-4 py-8 text-center text-sm text-white/50">No payments yet.</p>
+        ) : (
+          <ul className="space-y-2">
+            {orders.slice(0, shown).map((order) => (
+              <li key={order.id}>
+                <Row>
+                  <div className="min-w-0 flex-1 basis-56">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                      {order.title}
+                      <Badge tone={STATUS[order.status].tone}>{STATUS[order.status].label}</Badge>
+                    </p>
+                    <p className="mt-0.5 text-xs text-white/50">
+                      {money(order.amount_paise)} · {fullDate(order.paid_at ?? order.created_at)}
+                      {order.status === "paid" && order.access_until && ` · access until ${fullDate(order.access_until)}`}
+                    </p>
+                  </div>
+                </Row>
+              </li>
+            ))}
+          </ul>
+        )}
+        {orders.length > shown && (
+          <button type="button" className={`${linkButton} mt-4`} onClick={() => setShown((count) => count + PAGE)}>Show more</button>
+        )}
+      </Card>
+
+      <p className="px-1 text-xs leading-5 text-white/40">
+        Questions about a payment or a refund? <Link href="/support" className="font-semibold text-blue-300 hover:text-blue-200">Contact support</Link>. Prices and refunds are covered in our{" "}
+        <Link href="/terms" className="font-semibold text-blue-300 hover:text-blue-200">Terms</Link>.
+      </p>
+    </>
+  );
+}
