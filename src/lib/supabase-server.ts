@@ -110,14 +110,25 @@ async function accessToken(client: ServerClient): Promise<string | null> {
  * auth.getUser() has verified that token with Supabase.
  */
 export async function sessionAssuranceLevel(client: ServerClient): Promise<string | null> {
+  const { aal } = await tokenClaims(client);
+  return typeof aal === "string" ? aal : null;
+}
+
+/** The id of the session (device sign-in) this request belongs to. Same rule as above. */
+export async function currentSessionId(client: ServerClient): Promise<string | null> {
+  const { session_id } = await tokenClaims(client);
+  return typeof session_id === "string" ? session_id : null;
+}
+
+async function tokenClaims(client: ServerClient): Promise<Record<string, unknown>> {
   const token = await accessToken(client);
   const payload = token?.split(".")[1];
-  if (!payload) return null;
+  if (!payload) return {};
   try {
-    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { aal?: unknown };
-    return typeof claims.aal === "string" ? claims.aal : null;
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    return claims && typeof claims === "object" ? (claims as Record<string, unknown>) : {};
   } catch {
-    return null;
+    return {};
   }
 }
 
