@@ -8,7 +8,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Pending = { id: string; qr: string; secret: string };
 
-export function TwoFactorPanel() {
+export function TwoFactorPanel({ onChange }: { onChange?: (on: boolean) => void } = {}) {
   const [factorId, setFactorId] = useState<string | null | undefined>(undefined);
   const [pending, setPending] = useState<Pending | null>(null);
   const [code, setCode] = useState("");
@@ -60,6 +60,7 @@ export function TwoFactorPanel() {
     setFactorId(pending!.id);
     setPending(null);
     setCode("");
+    onChange?.(true);
   }
 
   async function turnOff() {
@@ -70,6 +71,7 @@ export function TwoFactorPanel() {
     if (error) throw error;
     setFactorId(null);
     setCode("");
+    onChange?.(false);
   }
 
   const codeInput = (
