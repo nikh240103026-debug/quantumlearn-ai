@@ -1,47 +1,40 @@
-import { NextResponse } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { createSupabaseAdminClient } from "@/lib/supabase-admin";
+import { ApiFailure, limitRate, readBody, withUser } from "@/lib/api-route";
+import { confirmPassword } from "@/lib/account/verify";
 
+export const dynamic = "force-dynamic";
+
+const PHRASE = "DELETE MY ACCOUNT";
+
+// DELETE { confirmation, password }: close my account for good.
 export async function DELETE(request: Request) {
-  const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  return withUser(
+    "ACCOUNT_DELETE",
+    async (context) => {
+      const { admin, user } = context;
+      const body = await readBody(request).catch(() => ({}) as Record<string, unknown>);
 
-  if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+      // Checked first, so typos don't use up the daily attempts.
+      if (body.confirmation !== PHRASE) throw new ApiFailure(`Please type ${PHRASE} to confirm.`, 400);
 
-  // Check the confirmation text first, so typos don't use up the
-  // daily deletion attempts.
-  let body: { confirmation?: unknown } = {};
-  try { body = await request.json(); } catch {}
+      // Three a day, and fail closed if the limit can't be checked.
+      try {
+        await limitRate(context, "account_delete", 3, 86400);
+      } catch (error) {
+        if (error instanceof ApiFailure) throw new ApiFailure("Too many deletion attempts. Please try again tomorrow.", 429);
+        console.error("[ACCOUNT_DELETE] rate limit check failed", error);
+        throw new ApiFailure("Unable to process the request right now. Please try again later.", 503);
+      }
 
-  if (body.confirmation !== "DELETE MY ACCOUNT") {
-    return NextResponse.json({ error: "Please type DELETE MY ACCOUNT to confirm." }, { status: 400 });
-  }
+      // An unattended browser must not be enough to erase an account.
+      await confirmPassword(context, body.password);
 
-  const { data: allowed, error: rateLimitError } = await supabase.rpc("consume_account_rate_limit", {
-    p_user_id: user.id,
-    p_action: "account_delete",
-    p_limit: 3,
-    p_window_seconds: 86400,
-  });
-  // Fail closed for an irreversible action if the limit can't be checked.
-  if (rateLimitError) {
-    console.error("[ACCOUNT DELETE] rate limit check failed", rateLimitError);
-    return NextResponse.json({ error: "Unable to process the request right now. Please try again later." }, { status: 503 });
-  }
-  if (allowed === false) return NextResponse.json({ error: "Too many deletion attempts. Please try again later." }, { status: 429 });
-
-  try {
-    const admin = createSupabaseAdminClient();
-    const { error } = await admin.auth.admin.deleteUser(user.id);
-
-    if (error) {
-      console.error("[ACCOUNT DELETE]", error);
-      return NextResponse.json({ error: "Unable to delete your account." }, { status: 500 });
-    }
-
-    return NextResponse.json({ ok: true });
-  } catch (error) {
-    console.error("[ACCOUNT DELETE] unexpected", error);
-    return NextResponse.json({ error: "Account deletion is not configured on the server." }, { status: 500 });
-  }
+      const { error } = await admin.auth.admin.deleteUser(user.id);
+      if (error) {
+        console.error("[ACCOUNT_DELETE]", error);
+        throw new ApiFailure("Unable to delete your account. Please try again or contact support.", 500);
+      }
+    },
+    // Leaving must always be possible: under-age accounts and maintenance included.
+    { allowAnyAge: true, allowDuringMaintenance: true },
+  );
 }
