@@ -16,9 +16,9 @@ export const site = {
   youtubeChannel: "https://www.youtube.com/@QuantumLearn_ai",
 
   // Contact mailboxes
-  supportEmail: "support@quantumlearn.ai",
-  privacyEmail: "privacy@quantumlearn.ai",
-  securityEmail: "security@quantumlearn.ai",
+  supportEmail: "ai.quantumlearn@gmail.com",
+  privacyEmail: "ai.quantumlearn@gmail.com",
+  securityEmail: "ai.quantumlearn@gmail.com",
 
   // Legal
   legalName: "QuantumLearn AI",
