@@ -1,4 +1,5 @@
 import ast
+import hmac
 import logging
 import os
 import shutil
@@ -16,6 +17,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+import process_sandbox
 from engine import EngineInputError, execute
 
 
@@ -90,7 +92,10 @@ MAX_TEMP_FILES = 100
 # security boundary is a throwaway Docker container with no network,
 # a read-only filesystem, no capabilities and strict resource limits.
 #
-# If Docker is unavailable, execution is REFUSED (fail closed).
+# Without Docker (e.g. on Render), process_sandbox.py is used instead: a
+# separate unprivileged user with a seccomp filter and no network.
+#
+# If neither is available, execution is REFUSED (fail closed).
 # For local development only, ALLOW_UNSANDBOXED_CODE_EXECUTION=true
 # runs code directly on this machine. Never set it in production.
 
@@ -356,7 +361,10 @@ def verify_api_key(
 
     if (
         QUANTUM_API_KEY
-        and x_api_key != QUANTUM_API_KEY
+        and not hmac.compare_digest(
+            (x_api_key or "").encode(),
+            QUANTUM_API_KEY.encode(),
+        )
     ):
         raise HTTPException(
             status_code=401,
@@ -1081,7 +1089,29 @@ def health():
             "healthy",
         "service":
             "quantum-engine",
+        # Whether submitted code can run, and what protects it.
+        "codeExecution":
+            CODE_EXECUTION_MODE or "checking",
     }
+
+
+CODE_EXECUTION_MODE: str | None = None
+
+
+@app.on_event("startup")
+def check_code_execution() -> None:
+    global CODE_EXECUTION_MODE
+
+    if docker_is_available():
+        CODE_EXECUTION_MODE = "docker"
+    elif process_sandbox.available():
+        CODE_EXECUTION_MODE = "process"
+    elif ALLOW_UNSANDBOXED_CODE_EXECUTION:
+        CODE_EXECUTION_MODE = "unsandboxed"
+    else:
+        CODE_EXECUTION_MODE = "disabled"
+
+    logger.info("Code execution: %s", CODE_EXECUTION_MODE)
 
 
 # ============================================================
@@ -1176,6 +1206,48 @@ def execute_quantum(
 # PYTHON QUANTUM CODING EXECUTION
 # ============================================================
 
+def execute_in_process_sandbox(code: str) -> dict[str, Any]:
+    started_at = time.perf_counter()
+
+    try:
+        result = process_sandbox.run(code, CODE_TIMEOUT_SECONDS)
+    except process_sandbox.SandboxBusy:
+        raise HTTPException(
+            status_code=503,
+            detail="The code runner is busy. Please try again in a moment.",
+        ) from None
+    except Exception:
+        logger.exception("Process sandbox failed.")
+        return {
+            "success": False,
+            "output": "",
+            "error": "Unable to execute the submitted program.",
+            "executionTime": round((time.perf_counter() - started_at) * 1000, 2),
+        }
+
+    execution_time = round((time.perf_counter() - started_at) * 1000, 2)
+    output = result.stdout[:MAX_OUTPUT_LENGTH]
+    error = result.stderr[:MAX_OUTPUT_LENGTH]
+
+    if result.timed_out:
+        error = (
+            "Execution timed out. Your program must finish within "
+            f"{CODE_TIMEOUT_SECONDS} seconds."
+        )
+    elif result.returncode != 0 and not error:
+        error = "Python program exited with an error."
+
+    success = not result.timed_out and result.returncode == 0
+
+    return {
+        "success": success,
+        "output": output
+        or ("Program executed successfully with no output." if success else ""),
+        "error": error,
+        "executionTime": execution_time,
+    }
+
+
 @app.post("/execute-code")
 def execute_code(
     payload: CodeExecutionRequest,
@@ -1200,6 +1272,9 @@ def execute_code(
         )
 
     use_docker = docker_is_available()
+
+    if not use_docker and process_sandbox.available():
+        return execute_in_process_sandbox(code)
 
     if (
         not use_docker
