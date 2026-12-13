@@ -1,17 +1,18 @@
 import { LessonCompleteButton } from "@/components/learning/LessonCompleteButton";
 import { LessonExperience } from "@/components/learning/LessonExperience";
 import { LessonSources } from "@/components/learning/LessonSources";
-import { SuggestFlashcards } from "@/components/learning/SuggestFlashcards";
-import { LessonNotes } from "@/components/learning/LessonNotes";
+import { LESSON_VIDEOS } from "@/data/lessonVideos";
 import { LessonQuiz } from "@/components/learning/LessonQuiz";
 import { LessonTranslation } from "@/components/learning/LessonTranslation";
+import { SuggestFlashcards } from "@/components/learning/SuggestFlashcards";
 import { getLessonQuiz } from "@/lib/lesson-quiz";
 import { labLinksForLesson } from "@/lib/quantum/lesson-lab-links";
+import { LessonNotes } from "@/components/learning/LessonNotes";
 import Link from "next/link";
-import { FlaskConical, MessageCircle, PlayCircle } from "lucide-react";
-import { LESSON_VIDEOS } from "@/data/lessonVideos";
+import { FlaskConical, MessageCircle } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { getAgeStatus, ageBlocks } from "@/lib/age-gate";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -25,6 +26,7 @@ import {
   CheckCircle2,
   Clock,
   Info,
+  PlayCircle,
 } from "lucide-react";
 
 interface LessonPageProps {
@@ -66,6 +68,14 @@ export default async function LessonPage({
     .single();
 
   if (!lesson) {
+    // A published lesson of a paid course this learner hasn't bought.
+    const { data: hidden } = await createSupabaseAdminClient()
+      .from("lessons")
+      .select("id")
+      .eq("slug", slug)
+      .eq("is_published", true)
+      .maybeSingle();
+    if (hidden) redirect("/pricing");
     notFound();
   }
 
@@ -80,8 +90,6 @@ export default async function LessonPage({
     .eq("lesson_id", lesson.id)
     .maybeSingle();
 
-  const quiz = getLessonQuiz(lesson.slug).map(({ id, question, options }) => ({ id, question, options }));
-
   const { data: editorial } = await supabase
     .from("lesson_editorial")
     .select("author, reviewer, reviewer_title, reviewed_on, sources, youtube_id")
@@ -89,6 +97,8 @@ export default async function LessonPage({
     .maybeSingle();
 
   const hasVideos = Boolean(editorial?.youtube_id || LESSON_VIDEOS[lesson.slug]);
+
+  const quiz = getLessonQuiz(lesson.slug).map(({ id, question, options }) => ({ id, question, options }));
 
   // Hidden if notes can't be read, so an empty box can't overwrite a saved note.
   const { data: note, error: noteError } = await supabase
