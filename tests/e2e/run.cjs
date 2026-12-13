@@ -124,7 +124,7 @@ test("public pages load without page errors or policy violations", async ({ anon
   const problems = [];
   anonymous.on("pageerror", (e) => problems.push(e.message));
   anonymous.on("console", (m) => /Content Security Policy/i.test(m.text()) && problems.push(m.text()));
-  for (const p of ["/", "/login", "/signup", "/about", "/help", "/status", "/accessibility", "/corrections", "/privacy", "/terms", "/quantum-lab", "/coding", "/practice", "/resources", "/lessons", "/lessons/entanglement", "/glossary", "/glossary/qubit", "/quantum-computer"]) {
+  for (const p of ["/", "/login", "/signup", "/about", "/help", "/status", "/accessibility", "/corrections", "/privacy", "/terms", "/quantum-lab", "/coding", "/practice", "/resources", "/lessons", "/lessons/entanglement", "/glossary", "/glossary/qubit", "/quantum-computer", "/masterclass"]) {
     const r = await anonymous.goto(B + p);
     equal([p, r.status()], [p, 200]);
     await anonymous.waitForTimeout(300);
@@ -146,8 +146,17 @@ test("flashcards can be reviewed and added", async ({ page }) => {
 
 test("chapter videos open from the roadmap and notes save with their time", async ({ page }) => {
   await page.goto(B + "/roadmap");
-  // Chapter plates open in a new tab.
+  // Both plate rows open in a new tab.
   equal(await page.getAttribute("#videos a[href='/videos/entanglement']", "target"), "_blank");
+  // One premium plate per module, in bronze, gold and platinum batches.
+  const premium = page.locator("#masterclass a[href='/masterclass?module=1#module-1']");
+  equal(await premium.getAttribute("target"), "_blank");
+  equal(await premium.textContent().then((t) => t.includes("Getting started and the maths toolkit") && t.includes("10 of 10 videos")), true);
+  equal(await page.locator("#masterclass a[href^='/masterclass?module=']").count(), 14);
+  equal(await page.locator("#masterclass a[href='/masterclass?module=6#module-6'] >> text=Coming soon").count(), 1);
+  for (const batch of ["Beginner batch", "Intermediate batch", "Advanced batch"]) equal(await page.locator(`#masterclass >> text=${batch}`).count(), 1);
+  equal(await page.getAttribute("#masterclass a[href='/masterclass']", "target"), "_blank");
+  equal(await page.locator("#masterclass >> text=Quantum Lab Masterclass").count(), 1);
   const [tab] = await Promise.all([page.context().waitForEvent("page"), page.click("#videos a[href='/videos/entanglement']")]);
   await tab.waitForURL("**/videos/entanglement");
   await tab.close();
@@ -532,6 +541,198 @@ test("error reports need this site or a signed-in app", async () => {
   equal(await send({ origin: "https://evil.example" }), 403);
   equal(await send({ origin: B }), 204);
   equal(await send({ authorization: `Bearer ${token("aal1")}` }), 204);
+});
+
+test("the Masterclass lists all lectures and plays one with chapters, quiz and lab", async ({ anonymous, page }) => {
+  await anonymous.goto(B + "/masterclass");
+  equal(await anonymous.locator("a[href^='/masterclass/L']").count() >= 150, true);
+  await anonymous.waitForSelector("text=10 of 150");
+  // The roadmap plates open a module by number, with its YouTube playlist.
+  await anonymous.goto(B + "/masterclass?module=6#module-6");
+  equal(await anonymous.locator("details#module-6[open]").count(), 1);
+  equal(await anonymous.locator("details#module-1[open]").count(), 0);
+  await anonymous.goto(B + "/masterclass?module=1");
+  equal(await anonymous.getAttribute("details#module-1 a[href*='youtube.com/playlist']", "href"), "https://www.youtube.com/playlist?list=PLcmvcMBoU2Ig");
+  await anonymous.click("a[href='/masterclass/L002']");
+  // Signed-out visitors go to /login?next=/masterclass/L002.
+  await anonymous.waitForURL((url) => url.pathname === "/login");
+
+  await page.goto(B + "/masterclass/L001");
+  // The table's L001 row is older than the built-in list, so the new upload plays.
+  await page.waitForSelector("iframe[src*='892tgZos5FQ'][src*='enablejsapi']");
+  equal(await page.locator("nav[aria-label=Chapters] button").count(), 12);
+  equal(await page.locator("section[aria-labelledby=quiz] fieldset").count(), 5);
+  await page.waitForSelector("text=Lab exercise");
+  equal(await page.getAttribute("section[aria-labelledby=lab] a", "href"), "/quantum-lab?template=bell-state");
+  equal(await page.locator("a[href='/masterclass/L002']").count() > 0, true);
+
+  // A wrong quiz: score and which were wrong, never the key.
+  for (let i = 0; i < 5; i++) await page.locator("section[aria-labelledby=quiz] fieldset").nth(i).locator("label").first().click();
+  await page.click("text=Check answers");
+  await page.waitForSelector("section[aria-labelledby=quiz] p[role=status]");
+  const graded = await api(page, "/api/masterclass/L001/quiz", "POST", { answers: {} });
+  equal([graded.status, graded.body.score, graded.body.passed, JSON.stringify(graded.body).includes("explanation")], [200, 0, false, false]);
+  equal((await db("/state")).mcProgress.L001.quiz_attempts > 0, true);
+
+  const lab = await api(page, "/api/masterclass/L001/lab", "POST", { answer: "Z" });
+  equal(lab.body, { right: false });
+  equal((await api(page, "/api/masterclass/L999/quiz")).status, 404);
+
+  // The end of the video counts as watched.
+  equal((await api(page, "/api/masterclass/L001/watched", "POST")).body, { saved: true });
+  equal(Boolean((await db("/state")).mcProgress.L001.watched_at), true);
+});
+
+test("the lecture player is ours, and the side bar reaches every section, in full screen too", async ({ page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+  // A learner, not the team: no Team badge, and only their own comments to delete.
+  await ctl({ role: "student" });
+  try {
+  // On phones the bar shows only in full screen, so it doesn't cover the page.
+  await page.goto(B + "/masterclass/L001");
+  equal(await page.locator("nav[aria-label='Lecture sections']").isVisible(), false);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // YouTube plays the video, with its own controls off; L001 is in the bronze batch.
+  await page.waitForSelector("iframe[src*='892tgZos5FQ'][src*='controls=0'][src*='enablejsapi']");
+  equal(await page.locator("main").getAttribute("style").then((style) => style.includes("--tier:#dc9f6a") || style.includes("--tier: #dc9f6a")), true);
+  await page.waitForSelector("text=Bronze batch");
+  await page.waitForSelector("button[aria-label='Play Why quantum computing?']");
+
+  const bar = page.locator("nav[aria-label='Lecture sections']");
+  equal(await bar.locator("button").evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label"))), [
+    "Video", "Chapters", "Comments & doubts", "My notes", "Lecture quiz", "Lab exercise", "In this lecture",
+  ]);
+  await bar.locator("button[aria-label='Lab exercise']").click();
+  await page.waitForFunction(() => {
+    const box = document.getElementById("mc-lab").getBoundingClientRect();
+    return box.top >= 0 && box.top < window.innerHeight / 2;
+  });
+
+  // A doubt at a moment of the video, a reply, and marking it answered.
+  await bar.locator("button[aria-label='Comments & doubts']").click();
+  // Before the migration runs, the team is told what to run.
+  await ctl({ mcNoComments: true });
+  await page.reload();
+  await page.waitForSelector("#mc-comments >> text=aren't switched on yet");
+  equal(await page.locator("#mc-comments >> text=20261203000000").count(), 0);
+  await ctl({ role: null });
+  await page.reload();
+  await page.waitForSelector("#mc-comments >> text=20261203000000_masterclass_comments.sql");
+  await ctl({ mcNoComments: false, role: "student" });
+  await page.reload();
+  await page.waitForSelector("#mc-comments >> text=No comments yet");
+  await page.click("#mc-comments [role=radio]:has-text('Doubt')");
+  // Typed the way a person does: click into the box, then type.
+  await page.click("textarea[aria-label='Your doubt']");
+  await page.keyboard.type("Why is the Bell state entangled?");
+  equal(await page.inputValue("textarea[aria-label='Your doubt']"), "Why is the Bell state entangled?");
+  await page.click("#mc-comments button[type=submit]:has-text('Ask')");
+  const doubt = page.locator("article[aria-label='Doubt by Test User']");
+  await doubt.locator("text=Why is the Bell state entangled?").waitFor();
+  await doubt.locator("button:has-text('Reply')").click();
+  await page.click("textarea[aria-label='Your reply']");
+  await page.keyboard.type("Because it can't be written as a product.");
+  await page.click("#mc-comments form button[type=submit]:has-text('Reply')");
+  await page.waitForSelector("article[aria-label='Comment by Test User'] >> text=can't be written as a product");
+  await doubt.locator("button:has-text('Mark answered')").click();
+  await doubt.locator("button:has-text('Mark not answered')").waitFor();
+  const stored = (await db("/state")).mcComments;
+  equal([stored.length, stored[0].kind, Boolean(stored[0].resolved_at), stored[1].parent_id === stored[0].id], [2, "doubt", true, true]);
+  // Nobody reports their own comment.
+  equal(await doubt.locator("button:has-text('Report')").count(), 0);
+  equal((await api(page, `/api/masterclass/comments/${stored[0].id}/report`, "POST")).status, 400);
+  equal((await api(page, "/api/masterclass/L001/comments", "POST", { body: "x".repeat(1001) })).status, 400);
+  equal((await api(page, "/api/masterclass/L001/comments", "POST", { body: "late", t: 99999 })).status, 400);
+  equal((await api(page, "/api/masterclass/L099/comments", "POST", { body: "no video yet" })).status, 404);
+
+  // Someone else's comment can be reported.
+  await db("/mc-comment", { body: "Spam spam spam" });
+  await page.reload();
+  const other = page.locator("article", { hasText: "Spam spam spam" });
+  await other.locator("button:has-text('Report')").click();
+  await other.locator("button:has-text('Reported')").waitFor();
+  equal(await other.locator("button:has-text('Delete')").count(), 0);
+
+  // Full screen: the bar stays; a section drops down on the right, the rest stays out of sight.
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press("f");
+  await page.waitForSelector(".mc-shell[data-full]");
+  await bar.locator("button[aria-label='Comments & doubts']").click();
+  await page.waitForSelector(".mc-shell[data-panel=comments] .mc-panel-head >> text=Comments & doubts");
+  equal(await page.locator("#mc-comments").isVisible(), true);
+  equal(await page.locator("#mc-quiz").isVisible(), false);
+  equal(await bar.locator("button[aria-label='Video']").count(), 0);
+  await page.click("button[aria-label='Close Comments & doubts']");
+  await page.waitForSelector(".mc-shell:not([data-panel])");
+  await bar.locator("button[aria-label='My notes']").click();
+  await page.waitForSelector(".mc-shell[data-panel=notes]");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".mc-shell[data-full]:not([data-panel])");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".mc-shell:not([data-full])");
+
+  // The author deletes it, with its reply.
+  await doubt.locator("button:has-text('Delete')").first().click();
+  await doubt.waitFor({ state: "detached" });
+  equal((await db("/state")).mcComments.map((c) => c.body), ["Spam spam spam"]);
+  } finally {
+    await ctl({ role: null });
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+});
+
+test("Masterclass extras need the pass once it is on sale, except module 01", async ({ page }) => {
+  // Nothing on sale: open to everyone (L011 has no quiz written yet).
+  await page.goto(B + "/masterclass");
+  equal(await api(page, "/api/masterclass/L011/quiz"), { status: 200, body: { questions: [] } });
+  await ctl({ mcSale: true, mcPass: false });
+  try {
+    await page.goto(B + "/masterclass/L011");
+    await page.waitForSelector("text=Get the pass");
+    equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+    await page.waitForSelector("text=This lecture is being recorded");
+    equal((await api(page, "/api/masterclass/L011/quiz")).status, 402);
+    equal((await api(page, "/api/masterclass/L011/lab", "POST", { answer: "A" })).status, 402);
+    equal((await api(page, "/api/masterclass/L011/watched", "POST")).body, { saved: false });
+    equal((await api(page, "/api/masterclass/L001/quiz")).status, 200);
+    await page.goto(B + "/masterclass");
+    await page.waitForSelector("text=Masterclass pass");
+    await ctl({ mcPass: true });
+    await page.goto(B + "/masterclass/L011");
+    await page.waitForSelector("text=being written");
+    equal(await page.locator("text=Get the pass").count(), 0);
+  } finally {
+    await ctl({ mcSale: false, mcPass: false });
+  }
+});
+
+test("admins add a lecture video with chapters", async ({ page }) => {
+  await page.goto(B + "/admin/masterclass");
+  await page.waitForSelector("text=10 of 150 lectures published");
+  const row = page.locator("li", { hasText: "What is a qubit?" });
+  await row.locator("text=Add video").click();
+  await row.locator("[aria-label='YouTube link']").fill("https://www.youtube.com/watch?v=_TJu0Fov7cs&list=PLWso827Lsw6U");
+  await row.locator("[aria-label=Length]").fill("7:49");
+  await row.locator("[aria-label=Chapters]").fill(["Chapters", "0:00 Opening the Lab", "0:45 The layout in one look"].join("\n"));
+  await row.locator("text=Save").click();
+  await page.waitForSelector("text=11 of 150 lectures published");
+  const saved = (await db("/state")).mcVideos.find((v) => v.code === "L011");
+  equal([saved.youtube_id, saved.duration_seconds, saved.chapters.length], ["_TJu0Fov7cs", 469, 2]);
+  equal((await api(page, "/api/admin/masterclass", "PUT", { code: "L011", youtube: "https://example.com/x" })).status, 400);
+  equal((await api(page, "/api/admin/masterclass", "PUT", { code: "L999", youtube: "_TJu0Fov7cs" })).status, 400);
+  equal((await api(page, "/api/admin/masterclass", "DELETE", { code: "L011" })).status, 200);
+  equal((await db("/state")).mcVideos.length, 1);
+  // Built-in videos show as published, and say so.
+  await page.reload();
+  await page.waitForSelector("li:has-text('A tour of the Quantum Lab') >> text=built in");
+  // So does L001, whose old row predates the built-in list.
+  await page.waitForSelector("li:has-text('Why quantum computing?') >> text=built in");
+  // Comments to look after: the reported one, which the admin hides.
+  const reported = page.locator("section[aria-labelledby=admin-comments] li", { hasText: "Spam spam spam" });
+  await reported.waitFor();
+  await reported.locator("button:has-text('Hide')").click();
+  await reported.locator("text=Hidden").first().waitFor();
+  equal(Boolean((await db("/state")).mcComments.find((c) => c.body === "Spam spam spam").hidden_at), true);
 });
 
 test("every admin console page loads without errors", async ({ page }) => {
