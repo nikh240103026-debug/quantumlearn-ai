@@ -27,6 +27,7 @@ import {
   passwordProblem,
   signUpErrorMessage,
 } from "@/lib/auth-errors";
+import { site } from "@/lib/site";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { afterSignInPath, emailLinkRedirect, takeNextFromUrl } from "@/lib/return-to";
 
@@ -140,6 +141,8 @@ export function SignupForm() {
             phone: phone || null,
             quantum_experience: profile.experience,
             learning_goal: profile.goal.trim() || null,
+            terms_accepted_at: new Date().toISOString(),
+            terms_version: site.policiesUpdated,
           },
         },
       });
@@ -369,10 +372,15 @@ export function SignupForm() {
                 Terms of Service
               </Link>{" "}
               and the{" "}
+              <Link href="/guidelines" target="_blank" className="font-medium text-blue-300 hover:text-blue-200">
+                Community Guidelines
+              </Link>
+              , and I consent to my data being used as described in the{" "}
               <Link href="/privacy" target="_blank" className="font-medium text-blue-300 hover:text-blue-200">
                 Privacy Policy
               </Link>
-              .
+              : to run my account, save and grade my learning, and answer me with AI (Google Gemini). I can withdraw this by deleting my
+              account.
             </span>
           </label>
           {errors.terms && (
