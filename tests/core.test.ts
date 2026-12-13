@@ -10,15 +10,16 @@ import { pickPaper } from "@/lib/assessment/draw";
 import { getQuestionsByAssessmentId } from "@/lib/assessment/questionService";
 import { LESSON_VIDEOS } from "@/data/lessonVideos";
 import { formatTimestamp, readEntries } from "@/lib/video-notes";
+import { buildSystemInstruction } from "@/lib/tutor-prompt";
 import { LESSON_QUIZZES } from "@/data/lessonQuizzes";
 import { splitMarkdown } from "@/lib/languages";
 import { getLessonQuiz, gradeLessonQuiz } from "@/lib/lesson-quiz";
 import { sortTopics } from "@/lib/progress-report";
 import { accuracyQuestions, parseAnswer } from "@/lib/tutor-accuracy";
 import { ageProblem } from "@/lib/age";
+import { GRIEVANCES, GUIDELINES, PRIVACY, TERMS } from "@/data/legal";
 import { nextReview } from "@/lib/flashcards";
 import { redactText, safePath } from "@/lib/monitoring/redact";
-import { buildSystemInstruction } from "@/lib/tutor-prompt";
 import { needsOnboarding } from "@/lib/onboarding";
 
 describe.each(assessments)("assessment $id", (assessment) => {
@@ -54,6 +55,13 @@ it("links the final test to its course only", () => {
 it("is for adults only", () => {
   for (const age of [0, 17, 121, 18.5, NaN]) expect(ageProblem(age)).not.toBeNull();
   for (const age of [18, 120]) expect(ageProblem(age)).toBeNull();
+});
+
+it("has well-formed legal documents", () => {
+  for (const doc of [PRIVACY, TERMS, GUIDELINES, GRIEVANCES]) {
+    expect(new Set(doc.sections.map((s) => s.id)).size).toBe(doc.sections.length);
+    expect(JSON.stringify(doc)).not.toMatch(/undefined|any age|under 13/i);
+  }
 });
 
 it("spaces flashcards out when remembered and brings them back when forgotten", () => {
