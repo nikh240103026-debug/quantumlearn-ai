@@ -18,6 +18,16 @@ npx vitest run tests/core.test.ts          # one file
 npx vitest run tests/core.test.ts -t "name" # one test by name
 ```
 
+End-to-end tests (`tests/e2e/run.cjs`, Playwright driving local Chrome against `tests/e2e/mock-supabase.cjs`, an in-memory Supabase stand-in on :5999; nothing real is touched). The Supabase URL is compiled into the build, so build against the mock first, then rebuild normally:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:5999 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=dummy ADMIN_WEB_ENABLED=true npx next build
+npm run test:e2e            # set CHROME_PATH if Chrome isn't found; E2E_ONLY=<words> runs matching tests
+npm run build
+```
+
+New tables/RPCs used by a page must be added to the mock's `tables` map or `rpc/` branches.
+
 The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is deployed separately (on Render). `cd quantum-api && python test_engine.py` checks every engine against a numpy reference. Learners' Python code runs in `quantum-api/process_sandbox.py` (separate unprivileged user, seccomp, no network, limits); it needs the service to run as root, which Render's Docker runtime with `quantum-api/Dockerfile` gives. Otherwise code running stays off and `/health` reports `"codeExecution": "disabled"`. `python3 test_process_sandbox.py` (Linux, as root) attacks it.
 
 ## Architecture
