@@ -124,7 +124,7 @@ test("public pages load without page errors or policy violations", async ({ anon
   const problems = [];
   anonymous.on("pageerror", (e) => problems.push(e.message));
   anonymous.on("console", (m) => /Content Security Policy/i.test(m.text()) && problems.push(m.text()));
-  for (const p of ["/", "/login", "/signup", "/about", "/help", "/status", "/accessibility", "/corrections", "/privacy", "/terms", "/quantum-lab", "/coding", "/practice", "/resources", "/lessons", "/lessons/entanglement", "/glossary", "/glossary/qubit", "/quantum-computer", "/masterclass"]) {
+  for (const p of ["/", "/login", "/signup", "/about", "/help", "/pricing", "/status", "/accessibility", "/corrections", "/privacy", "/terms", "/quantum-lab", "/coding", "/practice", "/resources", "/lessons", "/lessons/entanglement", "/glossary", "/glossary/qubit", "/delete-account", "/masterclass"]) {
     const r = await anonymous.goto(B + p);
     equal([p, r.status()], [p, 200]);
     await anonymous.waitForTimeout(300);
@@ -344,6 +344,44 @@ test("reminders need the secret, and unsubscribing needs a press", async ({ anon
   equal((await db("/state")).settings.notification_preferences.study_reminders, false);
 });
 
+test("paying grants access once Razorpay confirms it", async ({ page }) => {
+  await page.goto(B + "/pricing");
+  const buy = page.locator("button:has-text('Buy')");
+  equal(await buy.isDisabled(), true);
+  await page.check("input[type=checkbox]");
+  await buy.click();
+  await page.waitForURL("**/pay");
+
+  // The return address alone proves nothing.
+  await page.goto(`${B}/billing?order=${ID}`);
+  await page.waitForSelector("text=hasn't arrived yet");
+  equal((await db("/state")).order.status, "created");
+
+  const raw = JSON.stringify({ event: "payment_link.paid", payload: { payment_link: { entity: { reference_id: ID, status: "paid" } } } });
+  const hook = (signature) => fetch(B + "/api/billing/webhook", { method: "POST", body: raw, headers: { "x-razorpay-signature": signature } }).then((r) => r.status);
+  equal(await hook("bad"), 403);
+  const signature = createHmac("sha256", "hook").update(raw).digest("hex");
+  equal(await hook(signature), 200);
+  equal((await db("/state")).order.status, "created");
+  await ctl({ paid: true });
+  equal(await hook(signature), 200);
+  equal((await db("/state")).order.status, "paid");
+
+  await page.goto(`${B}/billing`);
+  await page.waitForSelector("text=You have Plus");
+  await page.click("text=Receipt");
+  await page.waitForSelector("text=not a tax invoice");
+  await ctl({ role: "student" });
+  equal((await api(page, "/api/admin/payments", "PATCH", { refund: ID })).status, 403);
+  await ctl({ role: "admin" });
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto(B + "/admin/payments");
+  await page.click("button:text-is('Refund')");
+  await page.click("button:text-is('Yes, refund')");
+  await page.waitForSelector("button:text-is('Refund')", { state: "detached" });
+  equal((await db("/state")).order.status, "refunded");
+});
+
 test("support requests get answers", async ({ page }) => {
   await ctl({ role: "student" });
   await page.goto(B + "/support");
@@ -532,6 +570,16 @@ test("under-18s and unknown ages are stopped by the server", async ({ page }) =>
   await page.fill("#age", "18");
   await ctl({ noAge: false, age: 18 });
   equal((await api(page, "/api/age")).body.status, "ok");
+});
+
+test("legal pages name the rules, and AI replies can be reported", async ({ anonymous, page }) => {
+  for (const [p, text] of [["/privacy", "data fiduciary"], ["/terms", "not a degree"], ["/guidelines", "zero tolerance"], ["/grievance", "within 24 hours"]]) {
+    await anonymous.goto(B + p);
+    await anonymous.waitForSelector(`text=${text}`);
+  }
+  await page.goto(B + "/support");
+  equal((await api(page, "/api/support", "POST", { subject: "x", category: "grievance", message: "m" })).status, 200);
+  equal((await db("/state")).messages.some((m) => m.from_staff && m.body.startsWith("We received")), true);
 });
 
 test("error reports need this site or a signed-in app", async () => {
