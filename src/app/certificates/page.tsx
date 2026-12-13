@@ -180,7 +180,7 @@ export default async function CertificatesPage() {
                   >
                     {program.finalTestDue
                       ? "Take final test"
-                      : program.kind === "course"
+                      : program.kind !== "assessment"
                       ? program.done
                         ? "Continue course"
                         : "Start course"
@@ -257,9 +257,9 @@ function ProgramRow({
   program: CertificateProgram;
   children: React.ReactNode;
 }) {
-  const Icon = program.kind === "course" ? BookOpen : ClipboardCheck;
+  const Icon = program.kind !== "assessment" ? BookOpen : ClipboardCheck;
   const progress =
-    program.kind === "course"
+    program.kind !== "assessment"
       ? program.total
         ? Math.round(((program.done ?? 0) / program.total) * 100)
         : 0
@@ -279,13 +279,13 @@ function ProgramRow({
         <div className="flex flex-wrap items-center gap-2">
           <p className="font-semibold">{program.title}</p>
           <span className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-white/50">
-            {program.kind === "course" ? "Certificate of Completion" : "Certificate of Achievement"}
+            {program.kind !== "assessment" ? "Certificate of Completion" : "Certificate of Achievement"}
           </span>
           {program.level && <span className="text-xs text-white/40">{program.level}</span>}
         </div>
         <p className="mt-1 text-sm text-white/50">
           {program.requirement}
-          {program.kind === "course" && program.total
+          {program.kind !== "assessment" && program.total
             ? ` · ${program.done}/${program.total} done`
             : program.bestScore !== null
               ? ` · best so far ${Math.round(program.bestScore)}%`
