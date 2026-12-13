@@ -1,9 +1,12 @@
 import { untrustedDataBlock } from "@/lib/ai-guards";
+import { PLATFORM_GUIDE, PLATFORM_RULES } from "@/lib/platform-guide";
 
 // Shared by the tutor and the accuracy check, so the check tests the real tutor.
 export function buildSystemInstruction(
   contextType: string | null,
   context: Record<string, unknown>,
+  // The learner's real progress, written by the server.
+  progress = "",
 ): string {
   const contextJson = JSON.stringify(context);
 
@@ -31,6 +34,17 @@ ${contextType ?? "general"}
 
 ${untrustedDataBlock("Current context", contextJson)}
 
-You are communicating inside the QuantumLearn AI platform.
+You are communicating inside the QuantumLearn AI platform, and you are part of it.
+
+${PLATFORM_RULES}
+
+Platform guide (trusted, written by the platform):
+"""
+${PLATFORM_GUIDE}
+"""
+${progress ? `
+The learner's progress (trusted, from the database):
+${progress}
+` : ""}
 `.trim();
 }
