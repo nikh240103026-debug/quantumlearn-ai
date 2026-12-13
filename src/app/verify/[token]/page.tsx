@@ -61,13 +61,13 @@ export default async function VerifyCertificatePage({ params }: Props) {
   const details: Array<[string, string]> = [
     ["Awarded to", certificate.recipientName],
     ["Credential", heading],
-    [certificate.kind === "course" ? "Course" : "Examination", certificate.title],
+    [certificate.kind === "assessment" ? "Examination" : "Course", certificate.title],
     ...(certificate.level ? [["Level", certificate.level] as [string, string]] : []),
     ...(certificate.score !== null
       ? [["Score", `${Math.round(certificate.score)}%${certificate.passMark ? ` (pass mark ${certificate.passMark}%)` : ""}`] as [string, string]]
       : []),
     ...(certificate.lessonCount
-      ? [["Requirement", `All ${certificate.lessonCount} lessons completed`] as [string, string]]
+      ? [["Requirement", `All ${certificate.lessonCount} ${certificate.kind === "masterclass" ? "lectures" : "lessons"} completed`] as [string, string]]
       : []),
     ["Issued", formatIssueDate(certificate.issuedAt)],
     ["Certificate no.", certificate.certificateNumber],
@@ -118,6 +118,10 @@ export default async function VerifyCertificatePage({ params }: Props) {
           </div>
 
           <aside className="ql-no-print space-y-6">
+            <p className="text-xs leading-5 text-white/65">
+              A certificate of completion. Not a degree, diploma, licence or academic credit. The assessment was not
+              supervised and identity was not checked.
+            </p>
             <dl className="divide-y divide-white/[0.07] rounded-2xl border border-white/10 bg-[#0a0e18]">
               {details.map(([label, value]) => (
                 <div key={label} className="flex items-baseline justify-between gap-4 px-5 py-3">
