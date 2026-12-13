@@ -10,7 +10,7 @@ let cards=[{id:C,front:"What is H|0>?",back:"plus state",interval_days:1,due_at:
 let consent=null,member=null,settings={user_id:U},invite=null,codes=[],attempts=0,quiz=null;
 let videoNotes=null;
 let mcComments=[];const eqp=(u,k)=>(u.searchParams.get(k)||"").replace("eq.","");
-let mcVideos=[{code:"L001",youtube_id:"qq425gW7UNI",duration_seconds:529,chapters:[{t:0,title:"A new kind of computer"},{t:50,title:"Feynman's problem"},{t:96,title:"Where speed-ups are known"}],published:true,updated_at:"2026-11-29"}],mcProgress={};
+let mcVideos=[{code:"L001",youtube_id:"MOCKVIDEO01",duration_seconds:529,chapters:[{t:0,title:"A new kind of computer"},{t:50,title:"Feynman's problem"},{t:96,title:"Where speed-ups are known"}],published:true,updated_at:"2026-11-29"}],mcProgress={};
 const byCode=(rows,u)=>{const c=(u.searchParams.get("code")||"").replace("eq.","");return c?rows.filter(x=>x.code==c):rows};
 let order=null,ticket=null,messages=[],live=null,ltiState=null,launch=null,ltiLink=null,attended=0;
 const {privateKey,publicKey}=require("crypto").generateKeyPairSync("rsa",{modulusLength:2048});
