@@ -83,6 +83,7 @@ function normalizeContext(
   return sanitizeAiContext(value);
 }
 
+
 /*
  * ============================================================
  * GEMINI HELPERS
@@ -536,6 +537,29 @@ function getGeminiHistory(
     }));
 }
 
+/** The learner's real lesson progress, so recommendations name real next steps. */
+async function learnerProgress(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  userId: string,
+): Promise<string> {
+  try {
+    const [lessons, done] = await Promise.all([
+      supabase.from("lessons").select("id, slug, title, order_index").eq("is_published", true).order("order_index"),
+      supabase.from("user_progress").select("lesson_id").eq("user_id", userId).eq("completed", true),
+    ]);
+    if (lessons.error || done.error || !lessons.data?.length) return "";
+    const finished = new Set((done.data ?? []).map((row) => String(row.lesson_id)));
+    const next = lessons.data.find((lesson) => !finished.has(String(lesson.id)));
+    return [
+      `Completed ${lessons.data.filter((lesson) => finished.has(String(lesson.id))).length} of ${lessons.data.length} lessons.`,
+      ...lessons.data.map((lesson) => `- ${finished.has(String(lesson.id)) ? "done" : "not done"}: ${lesson.title} (/learn/${lesson.slug})`),
+      next ? `Next lesson: ${next.title} (/learn/${next.slug}).` : "All lessons are complete.",
+    ].join("\n");
+  } catch {
+    return "";
+  }
+}
+
 export async function POST(
   request: NextRequest,
 ) {
@@ -820,6 +844,7 @@ export async function POST(
       buildSystemInstruction(
         conversation.context_type,
         conversation.context,
+        await learnerProgress(supabase, user.id),
       ) +
       "\n\n" +
       aiPreferencesInstruction(
