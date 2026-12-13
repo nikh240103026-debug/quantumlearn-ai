@@ -15,6 +15,7 @@ const PUBLIC_PATHS = [
   "/about",
   "/quantum-lab",
   "/quantum-computer",
+  "/masterclass",
   "/coding",
   "/coding/tutorials",
   "/coding/challenges",
