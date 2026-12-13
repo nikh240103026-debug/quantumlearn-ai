@@ -1,0 +1,763 @@
+/*
+ * End-to-end tests: npm run test:e2e
+ *
+ * Builds nothing and touches no real data. Build first against the stand-in
+ * database, because its address is compiled into the site:
+ *
+ *   NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:5999 \
+ *   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=dummy npx next build
+ *   npm run test:e2e
+ *   npm run build        # back to the real settings
+ *
+ * Needs Chrome (set CHROME_PATH if it isn't in the usual place).
+ */
+const { spawn } = require("node:child_process");
+const path = require("node:path");
+const { createHmac } = require("node:crypto");
+const { chromium } = require("playwright-core");
+
+const ROOT = path.join(__dirname, "../..");
+const PORT = 3458;
+// E2E_BASE_URL=http://localhost:3460 uses a site and stand-in database that are already running.
+const B = process.env.E2E_BASE_URL || `http://localhost:${PORT}`;
+const DB = "http://127.0.0.1:5999";
+const ID = "11111111-1111-4111-8111-111111111111";
+const UID = "22222222-2222-4222-8222-222222222222";
+const env = {
+  ...process.env,
+  NEXT_PUBLIC_SUPABASE_URL: DB,
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "dummy",
+  SUPABASE_SERVICE_ROLE_KEY: "dummy",
+  // The web admin console is off in production builds unless switched on,
+  // and the mock admin has no two-factor app.
+  ADMIN_WEB_ENABLED: "true",
+  ADMIN_ALLOW_SINGLE_FACTOR: "true",
+  // Not a real key, so no email is sent.
+  BREVO_API_KEY: "not-a-real-key",
+  EMAIL_FROM: "test@example.com",
+  // Tests never call the real AI.
+  GEMINI_API_KEY: "",
+  CRON_SECRET: "test-secret",
+  // A stand-in: no real payment service is contacted.
+  RAZORPAY_API_URL: `${DB}/rzp`,
+  RAZORPAY_KEY_ID: "test",
+  RAZORPAY_KEY_SECRET: "test",
+  RAZORPAY_WEBHOOK_SECRET: "hook",
+};
+
+const b64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const exp = Math.floor(Date.now() / 1000) + 7200;
+const token = (aal) => [b64({ alg: "HS256", typ: "JWT" }), b64({ sub: UID, exp, aal, role: "authenticated", session_id: "44444444-4444-4444-8444-444444444444" }), "c2ln"].join(".");
+const cookie = (aal) => ({
+  name: "sb-127-auth-token",
+  url: B,
+  value:
+    "base64-" +
+    b64({
+      access_token: token(aal),
+      refresh_token: "r",
+      token_type: "bearer",
+      expires_in: 7200,
+      expires_at: exp,
+      user: { id: UID, email: "a@b.c", user_metadata: {}, app_metadata: {}, aud: "authenticated", created_at: "2025-01-01T00:00:00Z" },
+    }),
+});
+const db = (pathname, body) => fetch(DB + pathname, { method: "POST", body: JSON.stringify(body ?? {}) }).then((r) => r.json());
+const ctl = (state) => db("/ctl", state);
+
+const tests = [];
+const test = (name, run) => tests.push({ name, run });
+function equal(actual, expected) {
+  const [a, e] = [JSON.stringify(actual), JSON.stringify(expected)];
+  if (a !== e) throw new Error(`expected ${e}, got ${a}`);
+}
+
+const api = (page, url, method = "GET", body) =>
+  page.evaluate(
+    async ([u, m, b]) => {
+      const r = await fetch(u, { method: m, ...(b && { headers: { "content-type": "application/json" }, body: JSON.stringify(b) }) });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    },
+    [url, method, body],
+  );
+
+test("the dashboard shows today, insights, courses and every section", async ({ page }) => {
+  await page.goto(B + "/dashboard");
+  for (const text of [
+    "Today",
+    "Your week at a glance.",
+    "How you learn, in numbers.",
+    "Every course, one view.",
+    "What's next on your calendar.",
+    "A plan built from your own record.",
+    "Your recent work and milestones.",
+    "Inbox, saved work and tools.",
+  ]) {
+    await page.waitForSelector(`text=${text}`, { state: "attached" });
+  }
+  // The only lesson is done and the course has a final test.
+  await page.waitForSelector("text=Final test unlocked: Fundamentals", { state: "attached" });
+  equal(await page.locator("a:has-text('Take the final test')").first().getAttribute("href"), "/practice/assessment/quantum-fundamentals-final");
+  // Section links jump within the page.
+  equal(await page.locator("nav[aria-label='Dashboard sections'] a").count(), 8);
+  // Nothing on the page links to the old broken deep links.
+  equal(await page.locator("a[href*='?project='], a[href*='?resource='], a[href*='roadmap?chapter']").count(), 0);
+});
+
+test("signed-out visitors are sent to login", async ({ anonymous }) => {
+  for (const p of ["/dashboard", "/notes", "/classes", "/admin", "/certificates"]) {
+    await anonymous.goto(B + p);
+    equal(new URL(anonymous.url()).pathname, "/login");
+  }
+});
+
+test("signup refuses under-18s", async ({ anonymous }) => {
+  await anonymous.goto(B + "/signup");
+  await anonymous.click("text=Got it");
+  await anonymous.fill("#name", "Test");
+  await anonymous.fill("#age", "17");
+  await anonymous.click("button[type=submit]");
+  await anonymous.waitForSelector("text=You must be 18 or older");
+});
+
+test("public pages load without page errors or policy violations", async ({ anonymous }) => {
+  const problems = [];
+  anonymous.on("pageerror", (e) => problems.push(e.message));
+  anonymous.on("console", (m) => /Content Security Policy/i.test(m.text()) && problems.push(m.text()));
+  for (const p of ["/", "/login", "/signup", "/about", "/help", "/status", "/accessibility", "/corrections", "/privacy", "/terms", "/quantum-lab", "/coding", "/practice", "/resources", "/lessons", "/lessons/entanglement", "/glossary", "/glossary/qubit", "/quantum-computer"]) {
+    const r = await anonymous.goto(B + p);
+    equal([p, r.status()], [p, 200]);
+    await anonymous.waitForTimeout(300);
+    equal([p, await anonymous.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)], [p, false]);
+  }
+  equal(problems, []);
+});
+
+test("flashcards can be reviewed and added", async ({ page }) => {
+  await page.goto(B + "/flashcards");
+  await page.click("text=Show answer");
+  await page.click("text=Remembered");
+  await page.waitForSelector("text=Nothing to review");
+  await page.fill("[aria-label=Question]", "Q");
+  await page.fill("[aria-label=Answer]", "A");
+  await page.click("text=Add card");
+  await page.waitForSelector("text=1 to review");
+});
+
+test("chapter videos open from the roadmap and notes save with their time", async ({ page }) => {
+  await page.goto(B + "/roadmap");
+  // Chapter plates open in a new tab.
+  equal(await page.getAttribute("#videos a[href='/videos/entanglement']", "target"), "_blank");
+  const [tab] = await Promise.all([page.context().waitForEvent("page"), page.click("#videos a[href='/videos/entanglement']")]);
+  await tab.waitForURL("**/videos/entanglement");
+  await tab.close();
+  await page.goto(B + "/videos/entanglement");
+  equal(await page.locator("ol[aria-label=Playlist] a").count(), 9);
+  equal(await page.locator("a[href='/learn/entanglement']").count() > 0, true);
+  await page.click("ol[aria-label=Playlist] a[href$=ZuvK-od647c]");
+  await page.waitForSelector("iframe[src*='ZuvK-od647c']");
+  await page.waitForSelector("iframe[src*='enablejsapi']");
+  await page.waitForTimeout(4000);
+  await page.keyboard.press("Escape");
+  await page.locator("[aria-label='New note']").pressSequentially("first");
+  equal(await page.inputValue("[aria-label='Note 1']"), "first");
+  await page.keyboard.press("Enter");
+  await page.locator("[aria-label='New note']").pressSequentially("second");
+  await page.waitForSelector("p[role=status]:has-text('Saved')");
+  equal((await db("/state")).videoNotes.entries.map((e) => e.text), ["first", "second"]);
+  await page.reload();
+  equal(await page.inputValue("[aria-label='Note 2']"), "second");
+  await page.click("[aria-label='Delete note'] >> nth=0");
+  await page.waitForTimeout(1500);
+  equal((await db("/state")).videoNotes.entries.map((e) => e.text), ["second"]);
+});
+
+test("AI tutor starts a chat from a suggestion and keeps it in the history", async ({ page }) => {
+  const sent = [];
+  let list = [];
+  await page.route("**/api/ai-tutor/conversations", (route) => route.fulfill({ json: { conversations: list } }));
+  await page.route("**/api/ai-tutor/conversations/c1", (route) => route.fulfill({ json: { messages: [{ id: "u1", role: "user", content: "Why does measuring a qubit change it?" }, { id: "a1", role: "assistant", content: "Measurement gives $|0\rangle$ or $|1\rangle$." }] } }));
+  await page.route("**/api/ai-tutor/chat", async (route) => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    await new Promise((done) => setTimeout(done, 400));
+    const conversation = { id: "c1", title: sent[0].message.slice(0, 60), context_type: "general", context: {} };
+    list = [{ ...conversation, created_at: "2026-11-26T10:00:00Z", updated_at: "2026-11-26T10:00:00Z" }];
+    route.fulfill({ json: { conversation, userMessage: { id: "u" + sent.length, role: "user", content: body.message }, assistantMessage: { id: "a" + sent.length, role: "assistant", content: "A **qubit** is $x^2 + y^2 = 1$." } } });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(B + "/ai-tutor");
+  await page.waitForSelector("canvas");
+  await page.click("text=Why does measuring a qubit change it?");
+  await page.waitForSelector("text=Thinking");
+  await page.waitForSelector("ol[aria-label=Conversation] .katex");
+  equal(sent[0].conversationId, null);
+  await page.waitForSelector("aside >> text=Why does measuring a qubit change it?");
+  await page.fill("[aria-label='Message the AI Tutor']", "And entanglement?");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("text=Copy answer >> nth=1", { state: "attached" }).catch(() => {});
+  await page.waitForFunction(() => document.querySelectorAll("ol[aria-label=Conversation] > li").length === 4);
+  equal(sent[1].conversationId, "c1");
+  equal(await page.locator("aside li").count(), 1);
+  await page.click("header >> text=New chat");
+  await page.waitForSelector("text=What shall we explore?");
+  await page.click("aside >> text=Why does measuring");
+  await page.waitForSelector("ol[aria-label=Conversation] .katex");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click("[aria-label='Open chat history']");
+  await page.waitForSelector("[role=dialog] >> text=Why does measuring");
+  await page.click("[role=dialog] >> text=New chat");
+  await page.waitForSelector("text=What shall we explore?");
+  equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+});
+
+test("lesson notes save themselves", async ({ page }) => {
+  await page.goto(B + "/learn/s1");
+  await page.fill("[aria-label='My notes for this lesson']", "hello");
+  await page.waitForSelector("text=Not saved yet");
+  await page.waitForSelector("p[role=status]:has-text('Saved')");
+});
+
+test("students can't teach, review, moderate or open admin", async ({ page }) => {
+  await ctl({ role: "student" });
+  await page.goto(B + "/status");
+  equal((await api(page, "/api/classes", "POST", { name: "x" })).status, 403);
+  equal((await api(page, "/api/projects", "PATCH", { id: ID, status: "approved", feedback: "x" })).status, 403);
+  equal((await api(page, "/api/admin/reviews", "PATCH", { id: ID, hidden: true })).status, 403);
+  equal((await api(page, "/api/admin/errors")).status, 403);
+  equal((await api(page, `/api/admin/users/${ID}/suspension`, "POST", { suspended: true, reason: "x" })).status, 403);
+  equal((await api(page, "/api/projects", "POST", { courseId: ID, title: "t", url: "javascript:alert(1)", description: "d" })).status, 400);
+});
+
+test("answer keys never reach the browser", async ({ page }) => {
+  await page.goto(B + "/status");
+  const { body } = await api(page, "/api/assessment/quantum-fundamentals-final/questions");
+  equal(body.data.length, 20);
+  equal(body.data.some((q) => "correctAnswer" in q || "explanation" in q), false);
+});
+
+test("lesson quiz grades, explains, saves and offers flashcards", async ({ page }) => {
+  await page.goto(B + "/learn/s1");
+  const box = page.locator("section", { has: page.locator("text=Check your understanding") }).last();
+  for (const group of await box.locator("fieldset").all()) await group.locator("label").first().click();
+  await box.locator("text=Check answers").click();
+  await box.locator("text=/of 3 right/").waitFor();
+  const { quiz } = await db("/state");
+  equal([quiz.total, quiz.attempts], [3, 1]);
+  if (quiz.correct < 3) {
+    await box.locator("text=Add missed to flashcards").click();
+    await box.locator("text=Added to flashcards").waitFor();
+  }
+  const { body } = await api(page, "/api/lessons/entanglement/quiz");
+  equal(body.questions.some((q) => "correct" in q || "explanation" in q), false);
+});
+
+test("a lesson can be read in another language", async ({ page }) => {
+  await page.goto(B + "/learn/s1");
+  await page.selectOption("select", "hi");
+  await page.waitForSelector("text=namaste");
+  await page.waitForSelector("text=Translated by AI");
+  equal((await api(page, "/api/lessons/s1/translation?language=xx&part=0")).status, 400);
+});
+
+test("topic report and tutor accuracy pages load", async ({ page }) => {
+  await page.goto(B + "/progress");
+  await page.waitForSelector("text=Lesson One");
+  await page.goto(B + "/admin/tutor-accuracy");
+  await page.waitForSelector("text=Wrong in the newest check");
+  await ctl({ role: "student" });
+  equal((await api(page, "/api/admin/tutor-accuracy")).status, 403);
+});
+
+test("AI features fail politely when the AI is off", async ({ page }) => {
+  await page.goto(B + "/status");
+  equal((await api(page, "/api/flashcards/suggest", "POST", { slug: "entanglement" })).status, 503);
+});
+
+test("final test papers are random, stable, and refuse stale answers", async ({ page }) => {
+  await page.goto(B + "/status");
+  const url = "/api/assessment/quantum-fundamentals-final";
+  const ids = async () => (await api(page, url + "/questions")).body.data.map((q) => q.id);
+  const first = await ids();
+  equal(await ids(), first);
+  const answers = Object.fromEntries(first.map((id) => [id, "A"]));
+  equal((await api(page, url + "/submit", "POST", { answers })).status, 200);
+  const { lastAttempt } = await db("/state");
+  equal(Object.values(lastAttempt.topic_results).reduce((sum, [, total]) => sum + total, 0), 20);
+  if (JSON.stringify(await ids()) === JSON.stringify(first)) throw new Error("the paper did not change");
+  equal((await api(page, url + "/submit", "POST", { answers })).status, 409);
+});
+
+test("lesson previews are public and described for search engines", async ({ anonymous }) => {
+  await anonymous.goto(B + "/lessons/entanglement");
+  // The site-wide organisation block is also on every page; find the lesson's own.
+  const blocks = await anonymous.locator("script[type='application/ld+json']").allTextContents();
+  const data = blocks.map((text) => JSON.parse(text)).find((block) => block["@type"] === "LearningResource");
+  equal([data["@type"], data.name], ["LearningResource", "Lesson One"]);
+  equal(await anonymous.locator("h1").count(), 1);
+  const map = await fetch(B + "/sitemap.xml").then((r) => r.text());
+  equal([map.includes("/lessons/entanglement"), map.includes("/glossary/qubit"), map.includes("/learn/")], [true, true, false]);
+  equal((await anonymous.goto(B + "/glossary/not-a-term")).status(), 404);
+});
+
+test("learners join and leave the leaderboard by choice", async ({ page }) => {
+  await ctl({ role: "student" });
+  await page.goto(B + "/status");
+  const join = (nickname) => api(page, "/api/leaderboard", "POST", { nickname });
+  equal((await join("<b>x</b>")).status, 400);
+  await page.goto(B + "/leaderboard");
+  await page.fill("[aria-label=Nickname]", "Qubit Fan");
+  await page.click("button:has-text('Join')");
+  await page.waitForSelector("text=Qubit Fan (you)");
+  equal((await api(page, "/api/leaderboard")).body.rows[0].userId, undefined);
+  equal((await api(page, `/api/leaderboard?user=${ID}`, "DELETE")).status, 403);
+  await page.click("text=Leave the leaderboard");
+  await page.waitForSelector("text=Take part");
+});
+
+test("invitation links work", async ({ page }) => {
+  await page.goto(B + "/invite");
+  const link = await page.inputValue("[aria-label='Your invitation link']");
+  if (!/\/signup\?ref=[A-Z0-9]{8}$/.test(link)) throw new Error(link);
+});
+
+test("reminders need the secret, and unsubscribing needs a press", async ({ anonymous }) => {
+  equal((await fetch(B + "/api/cron/reminders")).status, 403);
+  equal((await fetch(B + "/api/cron/reminders", { headers: { authorization: "Bearer wrong" } })).status, 403);
+
+  const sign = createHmac("sha256", "dummy").update(`unsubscribe:${UID}`).digest("base64url");
+  await anonymous.goto(`${B}/unsubscribe?u=${UID}&s=bad`);
+  await anonymous.waitForSelector("text=This link isn't valid");
+  await anonymous.goto(`${B}/unsubscribe?u=${UID}&s=${sign}`);
+  equal((await db("/state")).settings.notification_preferences, undefined);
+  await anonymous.click("button:has-text('Stop reminders')");
+  await anonymous.waitForSelector("text=Reminders are off");
+  equal((await db("/state")).settings.notification_preferences.study_reminders, false);
+});
+
+test("support requests get answers", async ({ page }) => {
+  await ctl({ role: "student" });
+  await page.goto(B + "/support");
+  await page.selectOption("select", "technical");
+  await page.fill("[aria-label=Subject]", "Lab is slow");
+  await page.fill("[aria-label=Message]", "<b>It hangs</b>");
+  await page.click("button:has-text('Send')");
+  await page.click("a:has-text('Lab is slow')");
+  await page.waitForSelector("text=<b>It hangs</b>");
+  equal((await api(page, "/api/admin/support")).status, 403);
+  await ctl({ role: "admin" });
+  await page.goto(B + "/admin/support");
+  await page.click("button:has-text('Lab is slow')");
+  await page.fill("[aria-label=Answer]", "Fixed now");
+  await page.click("text=Send answer");
+  await page.waitForSelector("text=QuantumLearn support");
+  // The status is saved just after the answer shows; give it a moment.
+  for (let i = 0; i < 20 && (await db("/state")).ticket.status !== "answered"; i++) await new Promise((done) => setTimeout(done, 100));
+  equal((await db("/state")).ticket.status, "answered");
+});
+
+test("live classes open on time and record who joined", async ({ page }) => {
+  await page.goto(`${B}/classes/${ID}`);
+  const url = `/api/classes/${ID}/sessions`;
+  const later = (minutes) => new Date(Date.now() + minutes * 60000).toISOString();
+  const plan = (link, minutes) => api(page, url, "POST", { title: "Gates", startsAt: later(minutes), minutes: 60, url: link });
+  for (const link of ["https://evil.example/x", "javascript:alert(1)", "https://zoom.us.evil.example/x", "http://meet.google.com/x"]) equal([link, (await plan(link, 60)).status], [link, 400]);
+  equal((await plan("https://meet.google.com/abc", -5)).status, 400);
+  equal((await plan("https://meet.google.com/abc", 600)).status, 200);
+  equal((await api(page, `/api/sessions/${ID}`, "POST")).status, 403);
+  if (JSON.stringify((await api(page, "/api/classes")).body).includes("meet.google")) throw new Error("the meeting link is visible early");
+  equal((await plan("https://meet.google.com/abc", 10)).status, 200);
+  await page.goto(B + "/classes");
+  await page.click("button:text-is('Join') >> nth=-1");
+  equal(await page.locator("text=Open meeting").getAttribute("href"), "https://meet.google.com/abc");
+  equal((await db("/state")).attended, 1);
+  await page.goto(`${B}/classes/${ID}`);
+  await page.waitForSelector("text=1 of 1 joined");
+});
+
+test("college managers see progress, students don't", async ({ page }) => {
+  await page.goto(B + "/organization");
+  await page.click("text=Open dashboard");
+  await page.waitForSelector("text=1 of 5");
+  const csv = await page.evaluate((u) => fetch(u).then((r) => r.text()), `/api/organizations/${ID}?format=csv`);
+  equal(csv.includes("'=cmd()"), true);
+  await ctl({ orgRole: "student" });
+  equal((await api(page, `/api/organizations/${ID}`)).status, 404);
+  equal((await api(page, "/api/organizations", "POST", { code: "ABCD2345" })).status, 400);
+  await ctl({ orgRole: "manager" });
+});
+
+test("an LMS launch is checked and connects an account by choice", async ({ page, context }) => {
+  const start = await fetch(`${B}/api/lti/login?iss=https://lms.example&login_hint=h`, { redirect: "manual" });
+  const to = new URL(start.headers.get("location"));
+  equal([to.origin, to.searchParams.get("prompt"), to.searchParams.get("response_mode")], ["https://lms.example", "none", "form_post"]);
+  const state = to.searchParams.get("state");
+  const cookies = start.headers.get("set-cookie").split(";")[0];
+  const claim = "https://purl.imsglobal.org/spec/lti/claim/";
+  const now = Math.floor(Date.now() / 1000);
+  const { token: jwt } = await db("/lti-sign", {
+    iss: "https://lms.example", aud: "client", sub: "lms-user", nonce: to.searchParams.get("nonce"), iat: now, exp: now + 300,
+    [claim + "version"]: "1.3.0", [claim + "message_type"]: "LtiResourceLinkRequest", [claim + "deployment_id"]: "d1",
+    [claim + "target_link_uri"]: "https://quantumlearnai.vercel.app/learn/entanglement",
+  });
+  const post = (headers) => fetch(B + "/api/lti/launch", { method: "POST", redirect: "manual", headers, body: new URLSearchParams({ id_token: jwt, state }) });
+  equal((await post({})).status, 401);
+  const done = await post({ cookie: cookies });
+  equal([done.status, new URL(done.headers.get("location")).pathname], [303, `/lti/${ID}`]);
+  equal((await post({ cookie: cookies })).status, 401);
+  equal((await db("/state")).launch.target, "/learn/entanglement");
+
+  // Another browser can't use the launch.
+  await page.goto(`${B}/lti/${ID}`);
+  await page.waitForSelector("text=This link has expired");
+  const [name, value] = /(lti_launch_[^=]+)=([^;]+)/.exec(done.headers.get("set-cookie")).slice(1);
+  await context.addCookies([{ name, value, url: B + "/api/lti" }]);
+  await page.reload();
+  equal((await db("/state")).ltiLink, null);
+  await page.check("input[type=checkbox]");
+  await page.click("button:has-text('Connect')");
+  await page.waitForSelector("a:text-is('Open')");
+  equal((await db("/state")).ltiLink.user_id, UID);
+});
+
+test("data download works", async ({ page }) => {
+  await page.goto(B + "/status");
+  const { status, body } = await api(page, "/api/account/export");
+  equal([status, body.account.email], [200, "a@b.c"]);
+});
+
+test("admins with two-factor must pass it, everywhere", async ({ page, context }) => {
+  await ctl({ mfa: true });
+  await page.goto(B + "/admin/enrollments");
+  equal(new URL(page.url()).pathname, "/two-factor");
+  for (const name of ["errors", "courses", "overview", "resources"]) equal([name, (await api(page, `/api/admin/${name}`)).status], [name, 403]);
+  await context.addCookies([cookie("aal2")]);
+  await page.goto(B + "/admin/enrollments");
+  equal(new URL(page.url()).pathname, "/admin/enrollments");
+  for (const name of ["errors", "courses", "overview", "resources"]) equal([name, (await api(page, `/api/admin/${name}`)).status], [name, 200]);
+});
+
+test("recovery codes need two-factor to create and work once", async ({ page, context }) => {
+  await ctl({ mfa: true });
+  await page.goto(B + "/status");
+  equal((await api(page, "/api/account/recovery-codes", "POST")).status, 403);
+  await context.addCookies([cookie("aal2")]);
+  const { body } = await api(page, "/api/account/recovery-codes", "POST");
+  equal(body.codes.length, 8);
+
+  await context.addCookies([cookie("aal1")]);
+  equal((await api(page, "/api/account/recovery-codes", "PUT", { code: "AAAA-AAAA-AAAA-AAAA" })).status, 400);
+  equal((await db("/state")).mfa, true);
+  await page.goto(B + "/two-factor");
+  await page.click("text=Lost your phone?");
+  await page.fill("[aria-label='Recovery code']", body.codes[0].toLowerCase());
+  await page.click("text=Use recovery code");
+  await page.waitForURL("**/settings");
+  equal(await db("/state").then(({ mfa, codes }) => ({ mfa, codes })), { mfa: false, codes: 0 });
+  equal((await api(page, "/api/account/recovery-codes", "PUT", { code: body.codes[0] })).status, 400);
+});
+
+test("signed-in visitors skip the sign-in pages", async ({ page, anonymous }) => {
+  await page.goto(B + "/login");
+  equal(new URL(page.url()).pathname, "/dashboard");
+  await page.goto(B + "/signup?next=/notes");
+  equal(new URL(page.url()).pathname, "/notes");
+  // Signed-out visitors still see the forms.
+  await anonymous.goto(B + "/login");
+  await anonymous.waitForSelector("text=Sign in to QuantumLearn");
+});
+
+test("two-factor can't be skipped after the password step", async ({ page, context }) => {
+  await ctl({ mfa: true });
+  // The browser's copy of the account lists the authenticator app (as after a real sign-in).
+  const half = cookie("aal1");
+  const session = JSON.parse(Buffer.from(half.value.slice(7), "base64url").toString());
+  session.user.factors = [{ id: "f", status: "verified", factor_type: "totp" }];
+  await context.addCookies([{ ...half, value: "base64-" + b64(session) }]);
+
+  await page.goto(B + "/notes");
+  equal([new URL(page.url()).pathname, new URL(page.url()).searchParams.get("next")], ["/two-factor", "/notes"]);
+  await page.goto(B + "/login");
+  equal(new URL(page.url()).pathname, "/two-factor");
+  await page.waitForSelector("text=Open your authenticator app");
+  // API routes refuse a password-only session too.
+  equal((await api(page, "/api/account/export")).status, 403);
+
+  await context.addCookies([cookie("aal2")]);
+  await page.goto(B + "/notes");
+  equal(new URL(page.url()).pathname, "/notes");
+  equal((await api(page, "/api/account/export")).status, 200);
+});
+
+test("sign-in and sign-up forms check fields before sending", async ({ anonymous }) => {
+  await anonymous.goto(B + "/login");
+  await anonymous.click("button[type=submit]");
+  await anonymous.waitForSelector("text=Enter your email address.");
+  await anonymous.fill("#email", "not-an-email");
+  await anonymous.click("button[type=submit]");
+  await anonymous.waitForSelector("text=Enter a valid email address.");
+
+  await anonymous.goto(B + "/signup");
+  await anonymous.fill("#password", "abc");
+  await anonymous.waitForSelector("text=Weak");
+  await anonymous.click("button[type=submit]");
+  await anonymous.waitForSelector("text=Enter your full name.");
+  await anonymous.waitForSelector("text=Please confirm you are 18+ and agree to the terms.");
+});
+
+test("under-18s and unknown ages are stopped by the server", async ({ page }) => {
+  await ctl({ age: 17, role: "student" });
+  for (const p of ["/dashboard", "/learn/s1"]) {
+    await page.goto(B + p);
+    equal(new URL(page.url()).pathname, "/age-check");
+  }
+  equal((await api(page, "/api/classes")).status, 403);
+  equal((await api(page, "/api/questions", "POST", { title: "t", description: "d" })).status, 403);
+  equal((await api(page, "/api/flashcards/suggest", "POST", { slug: "entanglement" })).status, 403);
+  equal((await api(page, "/api/age", "POST", { age: 30 })).status, 409);
+  equal((await api(page, "/api/account/export")).status, 200);
+  await ctl({ noAge: true });
+  equal((await api(page, "/api/age", "POST", { age: 17 })).status, 400);
+  await page.goto(B + "/dashboard");
+  equal(new URL(page.url()).pathname, "/age-check");
+  await page.fill("#age", "18");
+  await ctl({ noAge: false, age: 18 });
+  equal((await api(page, "/api/age")).body.status, "ok");
+});
+
+test("error reports need this site or a signed-in app", async () => {
+  const send = (headers) =>
+    fetch(`${B}/api/errors`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ message: "x" }) }).then((r) => r.status);
+  equal(await send({}), 403);
+  equal(await send({ origin: "https://evil.example" }), 403);
+  equal(await send({ origin: B }), 204);
+  equal(await send({ authorization: `Bearer ${token("aal1")}` }), 204);
+});
+
+test("every admin console page loads without errors", async ({ page }) => {
+  const problems = [];
+  page.on("pageerror", (e) => problems.push(`${page.url()}: ${e.message}`));
+  await page.goto(B + "/admin");
+  const links = await page.locator("nav[aria-label=Admin] a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  equal(links.length > 25, true);
+  for (const href of links) {
+    await page.goto(B + href, { waitUntil: "networkidle" });
+    await page.waitForSelector("main h1");
+    const alerts = await page.locator("main [role=alert]").allTextContents();
+    equal([href, alerts], [href, []]);
+  }
+  equal(problems, []);
+  // Old addresses still lead somewhere useful.
+  await page.goto(B + "/admin/practice-questions");
+  equal(new URL(page.url()).pathname, "/admin/question-bank");
+});
+
+test("the account centre shows real state, saves preferences and refuses bad values", async ({ page }) => {
+  await page.goto(B + "/settings");
+  await page.waitForSelector("text=Security check-up");
+  await page.waitForSelector("text=Turn on two-factor sign-in");
+  await page.waitForSelector("text=Signed in on 3 devices");
+
+  // Old links still open the right section.
+  await page.goto(B + "/settings?tab=notifications");
+  await page.waitForSelector("h1:has-text('Notifications')");
+  await page.click("button[role=switch][aria-label='Achievements']");
+  await page.waitForSelector("text=Saved.");
+  const saved = (await db("/state")).settings.notification_preferences;
+  equal([saved.achievements, saved.practice_results], [false, true]);
+
+  // The server keeps what is stored, drops unknown keys and rejects bad values.
+  const patch = (body) => api(page, "/api/account/profile", "PATCH", body);
+  equal((await patch({ notification_preferences: { hacked: "<script>", practice_results: false } })).status, 200);
+  const after = (await db("/state")).settings.notification_preferences;
+  equal([after.achievements, after.practice_results, "hacked" in after], [false, false, false]);
+  equal((await patch({ learning_preferences: { daily_goal_minutes: 2 } })).status, 400);
+  equal((await patch({ ai_tutor_preferences: { language: "xx" } })).status, 400);
+  equal((await patch({ privacy_settings: "public" })).status, 400);
+  equal((await patch({ avatar_url: "https://tracker.example/pixel.png" })).status, 400);
+  equal((await patch({ full_name: "" })).status, 400);
+  equal((await api(page, "/api/account/username?u=a")).body.available, false);
+
+  await page.goto(B + "/settings#learning");
+  await page.click("button:has-text('45 min')");
+  await page.waitForSelector("text=Saved.");
+  equal((await db("/state")).settings.learning_preferences.daily_goal_minutes, 45);
+
+  await page.goto(B + "/settings#delete");
+  await page.waitForSelector("h1:has-text('Your data')");
+  await page.waitForSelector("text=Delete your account");
+  await ctl({ aiCleared: false });
+});
+
+test("changing the password or email, or deleting the account, needs the current password", async ({ page }) => {
+  await page.goto(B + "/status");
+  const password = (body) => api(page, "/api/account/password", "POST", body);
+  equal((await password({ current: "Right-pass1", next: "weak" })).status, 400);
+  equal((await password({ current: "Wrong-pass1", next: "Newpass12" })).status, 403);
+  equal((await password({ current: "Newpass12", next: "Newpass12" })).status, 400);
+  equal((await password({ current: "Right-pass1", next: "Newpass12" })).status, 200);
+  const state = await db("/state");
+  equal([state.lastPassword, state.events[0].event_type], ["Newpass12", "password_changed"]);
+
+  const email = (body) => api(page, "/api/account/email", "POST", body);
+  equal((await email({ current: "Right-pass1", email: "nope" })).status, 400);
+  equal((await email({ current: "Right-pass1", email: "a@b.c" })).status, 400);
+  equal((await email({ current: "Wrong-pass1", email: "new@b.co" })).status, 403);
+  equal((await email({ current: "Right-pass1", email: "New@B.co" })).body, { pendingEmail: "new@b.co" });
+  await page.goto(B + "/settings#security");
+  await page.waitForSelector("text=Waiting for you to open the link sent to");
+
+  const remove = (body) => api(page, "/api/account/delete", "DELETE", body);
+  equal((await remove({ confirmation: "delete" })).status, 400);
+  equal((await remove({ confirmation: "DELETE MY ACCOUNT" })).status, 400);
+  equal((await remove({ confirmation: "DELETE MY ACCOUNT", password: "Wrong-pass1" })).status, 403);
+
+  // A page can't invent entries in the activity list.
+  await api(page, "/api/account/security", "POST", { event_type: "security_activity", metadata: { action: "two_factor_enabled" } });
+  equal((await db("/state")).events[0].metadata.action, undefined);
+});
+
+test("devices can be signed out one at a time or all at once", async ({ page }) => {
+  await page.goto(B + "/settings#devices");
+  await page.waitForSelector("text=This device");
+  await page.click("li:has-text('Safari on iPhone') >> text=Sign out");
+  await page.click("[role=dialog] button:has-text('Sign out')");
+  await page.waitForSelector("text=That device was signed out.");
+  equal((await db("/state")).sessions, 2);
+  equal(await page.locator("li:has-text('Safari on iPhone')").count(), 0);
+
+  // This device signs out from the menu, not from the list.
+  equal((await api(page, "/api/account/sessions", "DELETE", { id: "44444444-4444-4444-8444-444444444444" })).status, 400);
+  equal((await api(page, "/api/account/sessions", "DELETE", { id: ID })).status, 404);
+
+  await page.click("button:has-text('Sign out all others')");
+  await page.click("[role=dialog] button:has-text('Sign out')");
+  await page.waitForSelector("button:has-text('Sign out all others')", { state: "detached" });
+  const state = await db("/state");
+  equal([state.sessions, state.events[0].metadata.action], [1, "other_sessions_revoked"]);
+  equal(await page.locator("button:has-text('Sign out all others')").count(), 0);
+});
+
+test("the profile saves and AI tutor history can be cleared", async ({ page }) => {
+  await page.goto(B + "/settings#profile");
+  await page.waitForSelector("text=Everything is saved.");
+  await page.fill("input[autocomplete=name]", "Ada Lovelace");
+  await page.waitForSelector("text=You have unsaved changes.");
+  await page.click("button:has-text('Save changes')");
+  await page.waitForSelector("text=Profile saved.");
+
+  await page.goto(B + "/settings#ai");
+  await page.waitForSelector("text=1 saved conversation");
+  await page.click("button:has-text('Delete all')");
+  await page.click("[role=dialog] button:has-text('Delete all')");
+  await page.waitForSelector("text=1 conversation deleted.");
+  equal((await db("/state")).aiCleared, true);
+  await page.waitForSelector("text=No saved conversations");
+  await ctl({ aiCleared: false });
+});
+
+test("search engines and AI assistants can find and read the site", async ({ anonymous }) => {
+  // Crawlers are told what they may read, and AI ones are named.
+  const robots = await fetch(B + "/robots.txt").then((r) => r.text());
+  for (const text of ["User-Agent: *", "User-Agent: GPTBot", "User-Agent: ClaudeBot", "User-Agent: PerplexityBot", "Disallow: /settings", "Sitemap:"]) {
+    equal([text, robots.includes(text)], [text, true]);
+  }
+
+  // The plain-text map for assistants lists the guides; the full file carries the steps.
+  const llms = await fetch(B + "/llms.txt");
+  const index = await llms.text();
+  equal([llms.status, llms.headers.get("content-type").startsWith("text/markdown")], [200, true]);
+  equal([index.startsWith("# QuantumLearn AI"), index.includes("/help/change-password"), index.includes("/quantum-lab")], [true, true, true]);
+  const full = await fetch(B + "/llms-full.txt").then((r) => r.text());
+  equal([full.includes("5. Press Change password."), full.includes("**Qubit**")], [true, true]);
+
+  const map = await fetch(B + "/sitemap.xml").then((r) => r.text());
+  equal([map.includes("/help/two-factor-sign-in"), map.includes("/help/delete-account"), map.includes("/settings")], [true, true, false]);
+
+  // Every guide is a real link in the Help Centre's HTML, without running scripts.
+  const html = await fetch(B + "/help").then((r) => r.text());
+  equal(new Set(html.match(/href="\/help\/[a-z-]+"/g)).size >= 30, true);
+  equal(html.includes('rel="canonical" href="https://'), true);
+
+  // A guide page answers its question in the HTML and describes its steps to machines.
+  const guide = await fetch(B + "/help/change-password");
+  const page = await guide.text();
+  equal([guide.status, page.includes("<title>How do I change my password?"), page.includes("Press Change password.")], [200, true, true]);
+  equal(/rel="canonical" href="[^"]+\/help\/change-password"/.test(page), true);
+  await anonymous.goto(B + "/help/change-password");
+  const blocks = (await anonymous.locator("script[type='application/ld+json']").allTextContents()).map((text) => JSON.parse(text));
+  const types = blocks.flatMap((block) => (block["@graph"] ?? [block]).map((item) => [item["@type"]].flat().join("+")));
+  for (const type of ["HowTo", "FAQPage", "BreadcrumbList", "WebSite", "Organization+EducationalOrganization"]) equal([type, types.includes(type)], [type, true]);
+  equal(blocks.flatMap((block) => block["@graph"] ?? []).find((item) => item["@type"] === "HowTo").step.length, 5);
+  equal((await fetch(B + "/help/not-a-guide")).status, 404);
+
+  // The home page says what the product is, and pages share a preview image.
+  await anonymous.goto(B + "/");
+  const home = (await anonymous.locator("script[type='application/ld+json']").allTextContents()).flatMap((text) => JSON.parse(text)["@graph"] ?? []);
+  equal(home.some((item) => item["@type"] === "WebApplication") && home.some((item) => item["@type"] === "FAQPage"), true);
+  equal((await anonymous.locator("meta[property='og:image']").getAttribute("content")).includes("/opengraph-image"), true);
+  equal((await fetch(B + "/opengraph-image")).headers.get("content-type"), "image/png");
+
+  // Searching the Help Centre finds the right guide first.
+  await anonymous.goto(B + "/help");
+  await anonymous.fill("#help-search", "delete account");
+  await anonymous.waitForSelector("a[href='/help/delete-account']");
+  equal(await anonymous.locator("ul a[href^='/help/']").first().getAttribute("href"), "/help/delete-account");
+});
+
+test("security headers are set", async () => {
+  const { headers } = await fetch(B);
+  for (const name of ["content-security-policy", "x-frame-options", "x-content-type-options", "referrer-policy"]) equal([name, headers.has(name)], [name, true]);
+});
+
+async function waitFor(url) {
+  for (let i = 0; i < 60; i++) {
+    try {
+      await fetch(url);
+      return;
+    } catch {
+      await new Promise((done) => setTimeout(done, 500));
+    }
+  }
+  throw new Error(`${url} did not start`);
+}
+
+(async () => {
+  const children = [];
+  let failed = 0;
+  let browser;
+  // E2E_ONLY=dashboard runs only the tests whose name contains it.
+  const only = process.env.E2E_ONLY;
+  const chosen = only ? tests.filter((t) => t.name.includes(only)) : tests;
+  try {
+    if (!process.env.E2E_BASE_URL) children.push(spawn(process.execPath, [path.join(__dirname, "mock-supabase.cjs")], { stdio: "ignore" }));
+    if (!process.env.E2E_BASE_URL) children.push(spawn(process.execPath, [path.join(ROOT, "node_modules/next/dist/bin/next"), "start", "-p", String(PORT)], { cwd: ROOT, env, stdio: "ignore" }));
+    await waitFor(DB + "/state");
+    await waitFor(B + "/robots.txt");
+    browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
+
+    for (const { name, run } of chosen) {
+      await ctl({ mfa: false, role: "admin", age: 20, noAge: false });
+      const viewport = { width: 390, height: 844 };
+      const context = await browser.newContext({ viewport });
+      await context.addCookies([cookie("aal1")]);
+      const other = await browser.newContext({ viewport });
+      const [page, anonymous] = [await context.newPage(), await other.newPage()];
+      for (const p of [page, anonymous]) p.setDefaultTimeout(10_000);
+      try {
+        await run({ page, context, anonymous });
+        console.log("PASS", name);
+      } catch (error) {
+        failed++;
+        console.log("FAIL", name, "\n    ", String(error.message).split("\n").slice(0, process.env.E2E_VERBOSE ? 30 : 4).join("\n     "));
+      }
+      await context.close();
+      await other.close();
+    }
+  } finally {
+    await browser?.close();
+    for (const child of children) child.kill();
+  }
+  console.log(failed ? `${failed} FAILED` : `ALL ${chosen.length} PASSED`);
+  process.exit(failed ? 1 : 0);
+})();
