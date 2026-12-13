@@ -52,7 +52,7 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
   {
     group: "Plan & data",
     items: [
-      { id: "billing", label: "Plan & payments", description: "Your plan and payments", icon: CreditCard },
+      { id: "billing", label: "Plan & payments", description: "Your plan and receipts", icon: CreditCard },
       { id: "privacy", label: "Privacy", description: "What other learners see", icon: Eye },
       { id: "data", label: "Your data", description: "Download or delete it", icon: Database },
     ],
