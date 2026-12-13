@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { maintenancePause } from "@/lib/maintenance";
 import {
   CertificateError,
   issueCertificate,
 } from "@/lib/certificates/certificate-service";
 import { verificationPath } from "@/lib/certificates/format";
 import { notify } from "@/lib/notifications/notify";
+import { maintenancePause } from "@/lib/maintenance";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   }
 
   const kind =
-    body.kind === "course" || body.kind === "assessment" ? body.kind : null;
+    body.kind === "course" || body.kind === "assessment" || body.kind === "masterclass" ? body.kind : null;
   const refId =
     typeof body.refId === "string" && body.refId.length <= 100
       ? body.refId.trim()
