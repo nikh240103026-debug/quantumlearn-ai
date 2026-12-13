@@ -202,9 +202,9 @@ export function DataSection() {
             <Row>
               <div>
                 <p className="text-sm font-semibold">A problem with your data?</p>
-                <p className="mt-0.5 text-xs text-white/50">Ask us for a correction or raise a complaint.</p>
+                <p className="mt-0.5 text-xs text-white/50">Ask for a correction or raise a complaint with our grievance officer.</p>
               </div>
-              <Link href="/contact" className={linkButton}>Contact us</Link>
+              <Link href="/grievance" className={linkButton}>Grievances</Link>
             </Row>
           </li>
         </ul>
@@ -226,6 +226,7 @@ export function DataSection() {
           <li>You&apos;re signed out everywhere and can&apos;t sign back in.</li>
           <li>Your profile, settings, progress, notes and tutor conversations are removed.</li>
           <li>Questions and answers you posted in the community may stay, without your name.</li>
+          <li>We keep your name, email and sign-up date for 180 days, as Indian law requires, and then delete them.</li>
           {billing.orders.some((order) => order.status === "paid") && <li>Payment records are kept for tax and accounting, without your name attached.</li>}
           <li>Just need a break? Sign out instead. Your progress will be waiting.</li>
         </ul>
