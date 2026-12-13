@@ -10,6 +10,9 @@ import {
   getAssessmentById,
   getFinalTestForCourse,
 } from "@/lib/assessment/assessmentService";
+import { hasContent } from "@/lib/masterclass-grading";
+import { isComplete, LEVELS, lecturesOfLevel, MASTERCLASS_TITLE } from "@/lib/masterclass";
+import { getProgress } from "@/lib/masterclass-server";
 import type { AssessmentGrade } from "@/lib/assessment/gradingService";
 import type {
   CertificateKind,
@@ -23,7 +26,9 @@ import type {
  * eligibility has been recomputed from data the learner cannot forge:
  *   - course:     every published lesson of the course is completed, and its
  *                 final test (if it has one) has been passed;
- *   - assessment: a passed attempt recorded by /api/assessment/.../submit.
+ *   - assessment: a passed attempt recorded by /api/assessment/.../submit;
+ *   - masterclass: the quiz and lab exercise of every lecture of a level
+ *                 passed, as recorded by /api/masterclass/... (server graded).
  * See supabase/migrations/20261124000000_certificates.sql.
  */
 
@@ -63,7 +68,7 @@ function toRecord(row: Row): CertificateRecord {
       ? (row.metadata as Record<string, unknown>)
       : {};
   const kind: CertificateKind =
-    row.kind === "assessment" ? "assessment" : "course";
+    row.kind === "assessment" || row.kind === "masterclass" ? row.kind : "course";
 
   return {
     id: String(row.id),
@@ -120,7 +125,7 @@ export async function getCertificateOverview(
   supabase: SupabaseClient,
   user: User,
 ): Promise<CertificateOverview> {
-  const [courses, lessons, progress, attempts, certificates, recipientName] =
+  const [courses, lessons, progress, attempts, certificates, recipientName, lectures] =
     await Promise.all([
       supabase
         .from("courses")
@@ -142,6 +147,7 @@ export async function getCertificateOverview(
         .eq("user_id", user.id)
         .order("issued_at", { ascending: false }),
       getRecipientName(supabase, user),
+      getProgress(supabase, user.id),
     ]);
 
   if (certificates.error) {
@@ -235,6 +241,32 @@ export async function getCertificateOverview(
     });
   }
 
+  // Masterclass levels, once the learner has started one.
+  for (const level of LEVELS) {
+    const codes = lecturesOfLevel(level.id).map((lecture) => lecture.code);
+    if (!codes.some((code) => lectures.has(code))) continue;
+    const done = codes.filter((code) => isComplete(lectures.get(code))).length;
+    const ready = codes.every(hasContent);
+
+    programs.push({
+      kind: "masterclass",
+      refId: level.certificateId,
+      title: `${MASTERCLASS_TITLE}: ${level.title}`,
+      level: level.title,
+      description: level.blurb,
+      requirement: `Pass the quiz and lab exercise of all ${codes.length} ${level.title} lectures`,
+      done,
+      total: codes.length,
+      bestScore: null,
+      passMark: null,
+      finalTestDue: false,
+      eligible: ready && done === codes.length,
+      href: "/masterclass",
+      certificate:
+        earned.find((c) => c.kind === "masterclass" && c.assessmentId === level.certificateId) ?? null,
+    });
+  }
+
   return {
     recipientName,
     programs,
@@ -290,7 +322,7 @@ export async function issueCertificate({
 
   if (!program.eligible) {
     throw new CertificateError(
-      kind === "course"
+      kind !== "assessment"
         ? `${program.requirement} to earn the certificate.`
         : "Pass this assessment to earn the certificate.",
       403,
@@ -309,7 +341,7 @@ export async function issueCertificate({
   let score: number | null = null;
   const metadata: Record<string, unknown> = { level: program.level };
 
-  if (kind === "course") {
+  if (kind === "course" || kind === "masterclass") {
     metadata.lessonCount = program.total;
   } else {
     // Best passing attempt, read with the service role (the source of truth).
@@ -340,7 +372,8 @@ export async function issueCertificate({
         user_id: user.id,
         kind,
         course_id: kind === "course" ? refId : null,
-        assessment_id: kind === "assessment" ? refId : null,
+        // For the Masterclass, the level ("masterclass-beginner").
+        assessment_id: kind === "course" ? null : refId,
         title: program.title,
         recipient_name: overview.recipientName,
         score,
