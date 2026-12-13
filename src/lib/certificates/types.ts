@@ -1,4 +1,4 @@
-export type CertificateKind = "course" | "assessment";
+export type CertificateKind = "course" | "assessment" | "masterclass";
 
 export interface CertificateRecord {
   id: string;
