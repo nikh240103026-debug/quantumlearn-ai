@@ -527,7 +527,7 @@ export const HELP_GUIDES: HelpGuide[] = [
       "Ask a follow-up if you want it simpler, more detailed, or shown with an example.",
     ],
     notes: [
-      "There is a daily limit on questions.",
+      "There is a daily limit on questions. Plus raises it.",
       "Conversations are saved so you can find them again. Only you can see them.",
     ],
     links: [{ label: "AI Tutor", href: "/ai-tutor" }],
@@ -600,17 +600,20 @@ export const HELP_GUIDES: HelpGuide[] = [
     slug: "plan-and-payments",
     category: "payments",
     title: "Where do I see my plan, payments and receipts?",
-    summary: "Open Your account, then Plan & payments. It shows your plan and every payment you have made.",
+    summary: "Open Your account, then Plan & payments. It shows your plan, every payment and a receipt for each.",
     steps: [
       "Open Settings from the account menu and go to Plan & payments.",
-      "The top card shows which plan you are on, and until when.",
-      "Under Payments, each payment shows its amount, date and status.",
-      "For a question about a payment or a refund, open a support request.",
+      "The top card shows whether you are on the free plan or Plus, and until when.",
+      "Under Payments, press Receipt next to a payment to open or print it.",
+      "If a payment shows Not paid but you were charged, press Check payment.",
     ],
-    notes: ["Every payment is a one-time purchase. Nothing renews by itself and we don't keep your card."],
+    notes: [
+      "Every payment is a one-time purchase. Nothing renews by itself and we don't keep your card.",
+      "Prices and what each plan includes are on the Pricing page.",
+    ],
     links: [
       { label: "Plan & payments", href: "/settings#billing" },
-      { label: "Support", href: "/support" },
+      { label: "Pricing", href: "/pricing" },
     ],
     keywords: "billing invoice receipt plus subscription price cost refund",
   },
@@ -662,9 +665,13 @@ export const HELP_GUIDES: HelpGuide[] = [
     notes: [
       "You are signed out everywhere and can't sign back in.",
       "Your profile, settings, progress, notes and tutor conversations are removed.",
+      "We keep your name, email and sign-up date for 180 days, as Indian law requires, and then delete them.",
       "Just need a break? Sign out instead. Your progress will be waiting.",
     ],
-    links: [{ label: "Your data", href: "/settings#data" }],
+    links: [
+      { label: "Your data", href: "/settings#data" },
+      { label: "About deleting your account", href: "/delete-account" },
+    ],
     keywords: "close account remove account erase cancel",
   },
 
@@ -701,11 +708,12 @@ export const HELP_GUIDES: HelpGuide[] = [
     ],
     notes: [
       "Never send your password or recovery codes. We will never ask for them.",
-      "For complaints about content or your data, use the Contact page.",
+      "For complaints about content or your data, see the Grievances page.",
     ],
     links: [
       { label: "Support", href: "/support" },
       { label: "Contact", href: "/contact" },
+      { label: "Grievances", href: "/grievance" },
     ],
     keywords: "help email support ticket complaint contact us",
   },
