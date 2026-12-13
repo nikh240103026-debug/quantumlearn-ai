@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, Play } from "lucide-react";
 
+import { PremiumBadge } from "@/components/masterclass/PremiumBadge";
+
 /*
  * The small live preview on the right of each menu panel. Each one is
  * a real door into that section, drawn with SVG/CSS only (no images),
@@ -12,10 +14,11 @@ export function NavFeature({ group, onNavigate }: { group: string; onNavigate: (
     case "Learn":
       return (
         <FeatureCard
-          href="/roadmap#videos"
+          href="/masterclass"
           onNavigate={onNavigate}
-          title="Watch each chapter"
-          text="Video lectures for every chapter, with notes that keep the time."
+          eyebrow={<PremiumBadge size="xs" />}
+          title="Quantum Lab Masterclass"
+          text="150 video lectures, beginner to advanced."
           cta="Browse lectures"
           tone="from-amber-400/[.14] via-amber-300/[.05]"
         >
