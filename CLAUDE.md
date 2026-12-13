@@ -16,6 +16,8 @@ npm run lint                # eslint src
 npm test                    # vitest: tests/**/*.test.ts (no DB or network needed)
 npx vitest run tests/core.test.ts          # one file
 npx vitest run tests/core.test.ts -t "name" # one test by name
+npm run legal:check         # lists blank operator fields in src/lib/site.ts, web/mobile legal drift
+npm run legal:sync          # copies src/data/legal.ts to ../quantumlearn-mobile
 ```
 
 End-to-end tests (`tests/e2e/run.cjs`, Playwright driving local Chrome against `tests/e2e/mock-supabase.cjs`, an in-memory Supabase stand-in on :5999; nothing real is touched). The Supabase URL is compiled into the build, so build against the mock first, then rebuild normally:
@@ -69,6 +71,6 @@ The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is depl
 - New UI uses fill and spacing, not border lines: see `components/ui/Plain.tsx` (`card`, `primary`, `PlainPage`, `Problem`, `Empty`). The admin console builds only from `components/admin/AdminUI.tsx` (borderless too; toasts and confirm dialogs via `useAdminFeedback`, never `window.confirm`).
 - Light/dark follows the visitor's system setting, in `src/app/theme.css` (CSS only, `light-dark()`): the palette flips inside "dark-drawn" and "light-drawn" areas, so write a page in one theme and don't use `dark:` variants. Reuse the page/card fills listed there (a new hex fill needs a line in that file); add `ql-always-dark` / `ql-always-light` for photos, video, certificates. Check new pages in both modes.
 - User-facing text is plain, short English. API error messages are shown to users as-is, so write them for learners.
-- Site-wide contact/operator details live in `src/lib/site.ts` and must match `../quantumlearn-mobile/src/lib/site.ts`.
+- Site-wide contact/operator details live in `src/lib/site.ts` and must match `../quantumlearn-mobile/src/lib/site.ts`. Legal texts live in `src/data/legal.ts` (rendered by `components/legal/LegalDocument.tsx`; run `npm run legal:sync` after editing, and change `policiesUpdated` in `site.ts` for a material change: signed-in learners then get a one-time notice through `lib/policy-notice.ts`).
 - When an API route changes shape, check the mobile app's callers (`../quantumlearn-mobile/src/lib/*-api.ts`).
 - Commits use conventional messages (`feat(scope): …`), typically one file per commit, pushed to `main` (Vercel deploys from `main`).
