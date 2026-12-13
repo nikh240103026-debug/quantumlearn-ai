@@ -213,3 +213,118 @@ a {
 #main-content {
   overflow-x: clip;
 }
+
+/*
+ * Quantum Lab Masterclass lecture page in full screen (LectureShell).
+ * The video fills the screen; the right-side bar stays; the section picked
+ * on the bar drops down on the right as a panel. Everything else stays in
+ * the page, invisible, so nothing typed in it is lost.
+ */
+.mc-shell[data-full] {
+  overflow: hidden;
+  background: #000;
+}
+.mc-shell[data-pseudo] {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+}
+.mc-shell[data-full] * {
+  visibility: hidden;
+}
+.mc-shell[data-full] .mc-stage,
+.mc-shell[data-full] .mc-stage *,
+.mc-shell[data-full] .mc-rail,
+.mc-shell[data-full] .mc-rail *,
+.mc-shell[data-full] .mc-panel-head,
+.mc-shell[data-full] .mc-panel-head *,
+.mc-shell[data-full][data-panel="chapters"] [data-rail="chapters"],
+.mc-shell[data-full][data-panel="chapters"] [data-rail="chapters"] *,
+.mc-shell[data-full][data-panel="comments"] [data-rail="comments"],
+.mc-shell[data-full][data-panel="comments"] [data-rail="comments"] *,
+.mc-shell[data-full][data-panel="notes"] [data-rail="notes"],
+.mc-shell[data-full][data-panel="notes"] [data-rail="notes"] *,
+.mc-shell[data-full][data-panel="quiz"] [data-rail="quiz"],
+.mc-shell[data-full][data-panel="quiz"] [data-rail="quiz"] *,
+.mc-shell[data-full][data-panel="lab"] [data-rail="lab"],
+.mc-shell[data-full][data-panel="lab"] [data-rail="lab"] *,
+.mc-shell[data-full][data-panel="about"] [data-rail="about"],
+.mc-shell[data-full][data-panel="about"] [data-rail="about"] * {
+  visibility: visible;
+}
+.mc-shell[data-full] .mc-stage {
+  position: fixed !important;
+  inset: 0;
+  z-index: 90;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  aspect-ratio: auto !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.mc-shell[data-full] .mc-rail {
+  z-index: 97;
+}
+.mc-shell[data-full] .mc-panel-head,
+.mc-shell[data-full][data-panel="chapters"] [data-rail="chapters"],
+.mc-shell[data-full][data-panel="comments"] [data-rail="comments"],
+.mc-shell[data-full][data-panel="notes"] [data-rail="notes"],
+.mc-shell[data-full][data-panel="quiz"] [data-rail="quiz"],
+.mc-shell[data-full][data-panel="lab"] [data-rail="lab"],
+.mc-shell[data-full][data-panel="about"] [data-rail="about"] {
+  position: fixed !important;
+  right: 64px;
+  width: min(460px, calc(100% - 84px)) !important;
+  margin: 0 !important;
+  background: rgb(12 12 16 / 0.94);
+  backdrop-filter: blur(14px);
+  animation: mc-drop 0.28s ease-out;
+}
+.mc-shell[data-full] .mc-panel-head {
+  top: 12px;
+  height: 52px;
+  z-index: 96;
+  border-radius: 18px 18px 0 0;
+}
+.mc-shell[data-full][data-panel="chapters"] [data-rail="chapters"],
+.mc-shell[data-full][data-panel="comments"] [data-rail="comments"],
+.mc-shell[data-full][data-panel="notes"] [data-rail="notes"],
+.mc-shell[data-full][data-panel="quiz"] [data-rail="quiz"],
+.mc-shell[data-full][data-panel="lab"] [data-rail="lab"],
+.mc-shell[data-full][data-panel="about"] [data-rail="about"] {
+  top: 64px;
+  z-index: 95;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: calc(100% - 76px);
+  overflow-y: auto;
+  padding: 4px 8px 12px;
+  border-radius: 0 0 18px 18px;
+}
+@keyframes mc-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+}
+
+/* Where a bar button scrolled the page to. */
+.mc-flash {
+  animation: mc-flash 1.2s ease-out;
+}
+@keyframes mc-flash {
+  0% {
+    box-shadow: 0 0 0 3px rgb(var(--tier-rgb, 245 158 11) / 0.75);
+  }
+  100% {
+    box-shadow: 0 0 0 3px rgb(var(--tier-rgb, 245 158 11) / 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mc-shell [data-rail],
+  .mc-shell .mc-panel-head,
+  .mc-flash {
+    animation: none !important;
+  }
+}
