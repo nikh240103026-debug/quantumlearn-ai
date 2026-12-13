@@ -506,7 +506,7 @@ export function Navbar() {
               {standaloneNavigation.map((item) => {
                 const active = isRouteActive(pathname, item.href);
                 return (
-                  <li key={item.href} className="relative flex h-full items-center">
+                  <li key={item.href} className={`relative h-full items-center ${item.wideOnly ? "hidden min-[1440px]:flex" : "flex"}`}>
                     <Link
                       href={item.href}
                       ref={(element) => {
