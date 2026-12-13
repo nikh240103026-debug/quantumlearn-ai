@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 import { useAdminFeedback } from "@/components/admin/AdminUI";
 import { Empty, primary, Problem, secondary } from "@/components/ui/Plain";
@@ -59,7 +60,7 @@ export function MasterclassComments() {
         {data?.comments.map((row) => (
           <li key={row.id} className={`rounded-xl px-4 py-3 text-sm ${row.hidden ? "bg-red-500/[.08]" : "bg-white/[.04]"}`}>
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-white/65">
-              <span className="font-mono text-blue-300">{row.code}</span>
+              <Link href={`/masterclass/${row.code}#mc-comments`} className="font-mono text-blue-300 hover:text-blue-200">{row.code}</Link>
               <span>{row.lecture}</span>
               {row.t !== null && <span className="font-mono">at {clock(row.t)}</span>}
               <span>· {row.reply ? "reply" : row.kind}{row.kind === "doubt" && (row.resolved ? " (answered)" : " (open)")}</span>
