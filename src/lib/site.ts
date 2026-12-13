@@ -21,6 +21,14 @@ export const site = {
   securityEmail: "ai.quantumlearn@gmail.com",
 
   // Legal
+  // Operator. REQUIRED before launch: fill these in (npm run legal:check).
+  operatorName: "",
+  operatorAddress: "",
+  country: "India",
+  courts: "",
+  grievanceOfficer: "",
+  grievancePhone: "",
+  grievanceEmail: "ai.quantumlearn@gmail.com",
   legalName: "QuantumLearn AI",
-  policiesUpdated: "December 7, 2026",
+  policiesUpdated: "December 14, 2026",
 } as const;
