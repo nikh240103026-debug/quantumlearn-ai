@@ -1,9 +1,9 @@
 import type { MetadataRoute } from "next";
 
 import { GLOSSARY } from "@/data/glossary";
+import { HELP_GUIDES, HELP_UPDATED } from "@/data/help";
 import { getPublicCourses } from "@/lib/public-lessons";
 import { site } from "@/lib/site";
-import { HELP_GUIDES, HELP_UPDATED } from "@/data/help";
 
 // Not built in advance: a paused database must not fail a deploy.
 export const dynamic = "force-dynamic";
@@ -28,12 +28,16 @@ const PUBLIC_PATHS = [
   "/verify",
   "/privacy",
   "/terms",
+  "/guidelines",
+  "/grievance",
   "/security",
   "/accessibility",
+  "/pricing",
   "/corrections",
   "/status",
   "/lessons",
   "/glossary",
+  "/delete-account",
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
