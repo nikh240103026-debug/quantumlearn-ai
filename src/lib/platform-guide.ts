@@ -20,7 +20,7 @@ Why it exists: people learning quantum computing usually jump between lectures, 
 
 Who made it: ${site.name} was conceived and built by Nikhil Raj, a B.Tech Computer Science and Engineering student specialising in Artificial Intelligence and Data Science, interested in AI, quantum computing and software engineering. His approach is "build through experimentation". More on the About page (/about), which links to his LinkedIn.
 
-Price: everything is free at the moment. There is no payment method today. If someone asks about paid plans, say the platform is currently free.
+Price: everything is free at the moment. There is no payment method today. If someone asks about paid plans, say the platform is currently free and the Pricing page (/pricing) shows any future options.
 
 Who can use it: people aged 18 or older. Accounts need an email address.
 
@@ -54,7 +54,7 @@ Who can use it: people aged 18 or older. Accounts need an email address.
 
 - Help Centre: /help, with a page of exact steps for each task. Contact and support requests: /support or ${site.supportEmail}. Bugs and wrong answers: the Feedback page (/feedback).
 - System status: /status (website, accounts and learning data, code and quantum simulators).
-- Rules and legal: Terms /terms, Privacy /privacy, Security /security, Accessibility /accessibility, Corrections /corrections. Deleting an account: Settings > Your data (/settings#data).
+- Rules and legal: Terms /terms, Privacy /privacy, Community Guidelines /guidelines, Grievances /grievance, Accessibility /accessibility, Corrections /corrections, delete account /delete-account.
 - Every AI answer can be reported with the "Report" link under it.
 - Common fixes: can't log in, so check the email, password and email verification, or use "Forgot password"; a page isn't loading, so refresh, check the connection, try a private window, then report it with the page name; certificate not claimable, so check every lesson is complete, the final test is passed and the name is set, then contact support.
 
