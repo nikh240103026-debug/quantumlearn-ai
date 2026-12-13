@@ -28,8 +28,20 @@ export async function DELETE(request: Request) {
       // An unattended browser must not be enough to erase an account.
       await confirmPassword(context, body.password);
 
+      // Kept for 180 days (see the Privacy Policy). Saved first, because the
+      // account is gone afterwards.
+      const { data: profile } = await admin.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
+      const record = await admin.from("closed_accounts").upsert({
+        user_id: user.id,
+        email: user.email,
+        full_name: profile?.full_name ?? null,
+        registered_at: user.created_at,
+      });
+      if (record.error) console.error("[ACCOUNT_DELETE] record:", record.error);
+
       const { error } = await admin.auth.admin.deleteUser(user.id);
       if (error) {
+        await admin.from("closed_accounts").delete().eq("user_id", user.id);
         console.error("[ACCOUNT_DELETE]", error);
         throw new ApiFailure("Unable to delete your account. Please try again or contact support.", 500);
       }
