@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { sendPolicyNotice } from "@/lib/policy-notice";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { maintenancePause } from "@/lib/maintenance";
 
@@ -21,6 +22,8 @@ export async function GET() {
       { status: 401 },
     );
   }
+
+  await sendPolicyNotice(user.id);
 
   const { data, error } = await supabase
     .from("dashboard_notifications")
