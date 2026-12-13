@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { HELP_GUIDES } from "@/data/help";
 import {
-  Atom,
   ArrowRight,
   BookOpen,
   Bot,
@@ -15,6 +15,7 @@ import {
   GraduationCap,
   HelpCircle,
   LayoutDashboard,
+  Atom,
   Library,
   Mail,
   Map,
@@ -28,8 +29,6 @@ import {
   Award,
   SearchCheck,
 } from "lucide-react";
-
-import { HELP_GUIDES } from "@/data/help";
 
 export const OPEN_COMMAND_PALETTE_EVENT = "ql:open-command-palette";
 
@@ -50,17 +49,18 @@ const COMMANDS: Command[] = [
   { group: "Learn", label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, keywords: "home progress overview" },
   { group: "Learn", label: "Courses", href: "/courses", icon: BookOpen, keywords: "enroll lessons curriculum" },
   { group: "Learn", label: "Your Topics", href: "/progress", icon: BookOpen, keywords: "weak strong report progress" },
-  { group: "Learn", label: "Classes", href: "/classes", icon: BookOpen, keywords: "teacher class code assignments" },
-  { group: "Learn", label: "Projects", href: "/projects", icon: BookOpen, keywords: "submit project review" },
-  { group: "Learn", label: "Inside a Quantum Computer", href: "/quantum-computer", icon: Atom, keywords: "hardware diagram machine dilution refrigerator chip qubits parts" },
-  { group: "Learn", label: "Your college", href: "/organization", icon: GraduationCap, keywords: "organization company join manager dashboard" },
+  { group: "Learn", label: "Glossary", href: "/glossary", icon: BookOpen, keywords: "terms definitions meaning" },
   { group: "Learn", label: "Leaderboard", href: "/leaderboard", icon: BookOpen, keywords: "points week ranking" },
   { group: "Learn", label: "Invite friends", href: "/invite", icon: BookOpen, keywords: "referral share link" },
   { group: "Learn", label: "Flashcards", href: "/flashcards", icon: BookOpen, keywords: "revision cards memory" },
+  { group: "Learn", label: "Classes", href: "/classes", icon: BookOpen, keywords: "teacher class code assignments" },
+  { group: "Learn", label: "Your college", href: "/organization", icon: GraduationCap, keywords: "organization company join manager dashboard" },
+  { group: "Learn", label: "Projects", href: "/projects", icon: BookOpen, keywords: "submit project review" },
   { group: "Learn", label: "My Notes", href: "/notes", icon: BookOpen, keywords: "lesson notes" },
   { group: "Learn", label: "Learning Roadmap", href: "/roadmap", icon: Map, keywords: "curriculum chapters path" },
   { group: "Learn", label: "AI Tutor", href: "/ai-tutor", icon: Bot, keywords: "chat ask explain gemini" },
   { group: "Learn", label: "Resources", href: "/resources", icon: Library, keywords: "papers books links" },
+  { group: "Learn", label: "Inside a Quantum Computer", href: "/quantum-computer", icon: Atom, keywords: "hardware diagram machine dilution refrigerator chip qubits parts" },
   { group: "Learn", label: "Certificates", href: "/certificates", icon: Award, keywords: "certificate credential linkedin achievement completion" },
   { group: "Build", label: "Quantum Lab", href: "/quantum-lab", icon: FlaskConical, keywords: "circuit simulator gates bloch" },
   { group: "Build", label: "Coding Workspace", href: "/coding", icon: Code2, keywords: "editor qiskit python run" },
@@ -71,15 +71,19 @@ const COMMANDS: Command[] = [
   { group: "Practice", label: "Assessments", href: "/practice/assessment", icon: ClipboardCheck, keywords: "test exam timed" },
   { group: "Community", label: "Community Q&A", href: "/questions", icon: MessagesSquare, keywords: "forum ask answer" },
   { group: "Account", label: "Settings", href: "/settings", icon: Settings, keywords: "profile privacy password delete" },
+  { group: "Account", label: "Payments", href: "/billing", icon: FileText, keywords: "billing receipt plus orders" },
+  { group: "Account", label: "Support", href: "/support", icon: HelpCircle, keywords: "help ticket request" },
   { group: "Company", label: "About", href: "/about", icon: BookOpen },
   { group: "Company", label: "Help Center", href: "/help", icon: HelpCircle, keywords: "support faq" },
+  // Every Help Centre guide, so "change password" or "certificate" finds its steps.
+  ...HELP_GUIDES.map((guide) => ({ group: "Help", label: guide.title, href: `/help/${guide.slug}`, icon: HelpCircle, keywords: guide.keywords })),
   { group: "Company", label: "Contact", href: "/contact", icon: Mail, keywords: "email support" },
   { group: "Company", label: "Privacy Policy", href: "/privacy", icon: FileText, keywords: "legal data cookies" },
   { group: "Company", label: "Terms of Service", href: "/terms", icon: FileText, keywords: "legal" },
+  { group: "Company", label: "Community Guidelines", href: "/guidelines", icon: FileText, keywords: "rules report" },
+  { group: "Company", label: "Grievances", href: "/grievance", icon: FileText, keywords: "complaint officer report content" },
   { group: "Company", label: "Security", href: "/security", icon: ShieldCheck, keywords: "vulnerability report" },
   { group: "Company", label: "Verify a certificate", href: "/verify", icon: SearchCheck, keywords: "check certificate number genuine employer" },
-  // Every Help Centre guide, so "change password" or "certificate" finds its steps.
-  ...HELP_GUIDES.map((guide) => ({ group: "Help", label: guide.title, href: `/help/${guide.slug}`, icon: HelpCircle, keywords: guide.keywords })),
 ];
 
 export function CommandPalette() {
