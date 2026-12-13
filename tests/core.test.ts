@@ -18,6 +18,7 @@ import { accuracyQuestions, parseAnswer } from "@/lib/tutor-accuracy";
 import { ageProblem } from "@/lib/age";
 import { nextReview } from "@/lib/flashcards";
 import { redactText, safePath } from "@/lib/monitoring/redact";
+import { buildSystemInstruction } from "@/lib/tutor-prompt";
 import { needsOnboarding } from "@/lib/onboarding";
 
 describe.each(assessments)("assessment $id", (assessment) => {
@@ -181,3 +182,10 @@ it("formats video times and ignores broken stored notes", () => {
   expect(readEntries("no")).toEqual([]);
 });
 
+it("tells the tutor about the platform and the learner's real progress", () => {
+  const prompt = buildSystemInstruction(null, {}, "Next lesson: Entanglement (/learn/entanglement).");
+  expect(prompt).toContain("Nikhil Raj");
+  expect(prompt).toContain("/quantum-lab");
+  expect(prompt).toContain("Next lesson: Entanglement");
+  expect(buildSystemInstruction(null, {})).not.toContain("learner's progress (trusted");
+});
