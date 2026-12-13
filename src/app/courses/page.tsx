@@ -151,6 +151,9 @@ export default async function CoursesPage() {
                         : "Reviews"}
                     </Link>
                   )}
+                  {course.locked && (
+                    <Link href="/pricing" className="rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-slate-200">See price</Link>
+                  )}
                   {!enrollments.error && !course.locked && (
                     <EnrollButton courseId={String(course.id)} enrolled={course.enrolled} />
                   )}
