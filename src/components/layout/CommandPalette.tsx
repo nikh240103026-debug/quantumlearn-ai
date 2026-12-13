@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Atom,
   ArrowRight,
   BookOpen,
   Bot,
@@ -51,6 +52,7 @@ const COMMANDS: Command[] = [
   { group: "Learn", label: "Your Topics", href: "/progress", icon: BookOpen, keywords: "weak strong report progress" },
   { group: "Learn", label: "Classes", href: "/classes", icon: BookOpen, keywords: "teacher class code assignments" },
   { group: "Learn", label: "Projects", href: "/projects", icon: BookOpen, keywords: "submit project review" },
+  { group: "Learn", label: "Inside a Quantum Computer", href: "/quantum-computer", icon: Atom, keywords: "hardware diagram machine dilution refrigerator chip qubits parts" },
   { group: "Learn", label: "Your college", href: "/organization", icon: GraduationCap, keywords: "organization company join manager dashboard" },
   { group: "Learn", label: "Leaderboard", href: "/leaderboard", icon: BookOpen, keywords: "points week ranking" },
   { group: "Learn", label: "Invite friends", href: "/invite", icon: BookOpen, keywords: "referral share link" },
