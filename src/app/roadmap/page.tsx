@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ChapterVideos } from "@/components/learning/ChapterVideos";
 import { redirect } from "next/navigation";
+import { ChapterVideos } from "@/components/learning/ChapterVideos";
+import { MasterclassPlates } from "@/components/learning/MasterclassPlates";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import {
   getCurriculumProgress,
@@ -893,6 +894,7 @@ export default async function RoadmapPage() {
       </section>
 
       <ChapterVideos lessons={lessons} />
+      <MasterclassPlates userId={user.id} />
 
       {/* ========================================================
           RECOMMENDED NEXT TOPIC
