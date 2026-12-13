@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUp, ArrowUpRight, LifeBuoy, Mail, ShieldCheck } from "lucide-react";
+import { ArrowUp, ArrowUpRight, LifeBuoy, Mail, ShieldCheck, SquarePlay } from "lucide-react";
 import { site } from "@/lib/site";
 
 const COLUMNS = [
@@ -18,6 +18,7 @@ const COLUMNS = [
     links: [
       { label: "Free lessons", href: "/lessons" },
       { label: "Glossary", href: "/glossary" },
+      { label: "Courses", href: "/courses" },
       { label: "Learning Roadmap", href: "/roadmap" },
       { label: "SDK Tutorials", href: "/coding/tutorials" },
       { label: "Resources", href: "/resources" },
@@ -35,6 +36,8 @@ const COLUMNS = [
       { label: "Support requests", href: "/support" },
       { label: "Help Center", href: "/help" },
       { label: "Feedback", href: "/feedback" },
+      { label: "Pricing", href: "/pricing" },
+      { label: "System status", href: "/status" },
     ],
   },
   {
@@ -43,7 +46,12 @@ const COLUMNS = [
       { label: "Privacy Policy", href: "/privacy" },
       { label: "Terms of Service", href: "/terms" },
       { label: "Cookie Policy", href: "/privacy#cookies" },
+      { label: "Community Guidelines", href: "/guidelines" },
+      { label: "Grievances", href: "/grievance" },
       { label: "Security", href: "/security" },
+      { label: "Accessibility", href: "/accessibility" },
+      { label: "Corrections", href: "/corrections" },
+      { label: "Delete your account", href: "/delete-account" },
     ],
   },
 ];
@@ -78,6 +86,15 @@ export function Footer() {
                 <LifeBuoy size={15} className="text-blue-300" />
                 Help Center &amp; guides
               </Link>
+              <a
+                href={site.youtubeChannel}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2.5 text-white/60 transition-colors hover:text-white"
+              >
+                <SquarePlay size={15} className="text-red-400" />
+                YouTube channel
+              </a>
               <Link href="/security" className="flex items-center gap-2.5 text-white/60 transition-colors hover:text-white">
                 <ShieldCheck size={15} className="text-emerald-300" />
                 Report a security issue
@@ -89,7 +106,7 @@ export function Footer() {
           <nav aria-label="Footer" className="grid grid-cols-2 gap-10 sm:grid-cols-4">
             {COLUMNS.map((column) => (
               <div key={column.title}>
-                <h3 className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-white/35">
+                <h3 className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-white/60">
                   {column.title}
                 </h3>
                 <ul className="mt-5 space-y-3">
@@ -121,7 +138,7 @@ export function Footer() {
         </div>
 
         {/* Bottom bar */}
-        <div className="relative flex flex-col gap-4 border-t border-white/[0.07] py-7 text-xs text-white/40 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex flex-col gap-4 border-t border-white/[0.07] py-7 text-xs text-white/60 sm:flex-row sm:items-center sm:justify-between">
           <p>
             © {new Date().getFullYear()} {site.legalName}. All rights reserved.
           </p>
