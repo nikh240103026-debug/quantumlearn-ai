@@ -80,7 +80,7 @@ export default function AdminMasterclassPage() {
                   </span>
                 </span>
                 <span className="flex gap-2">
-                  {lecture.video && <a href={`https://youtu.be/${lecture.video.youtubeId}`} target="_blank" rel="noreferrer" className={secondary}>View</a>}
+                  {lecture.video && <Link href={`/masterclass/${lecture.code}`} className={secondary}>View</Link>}
                   <button type="button" className={secondary} onClick={() => (editing === lecture.code ? setEditing(null) : edit(lecture))}>
                     {editing === lecture.code ? "Close" : lecture.video ? "Edit" : "Add video"}
                   </button>
