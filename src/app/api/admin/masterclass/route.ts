@@ -2,6 +2,7 @@ import { BUILT_IN_VIDEOS } from "@/data/masterclassVideos";
 import { writeAdminAuditLog } from "@/lib/admin";
 import { ApiFailure, readBody, unwrap, withAdmin } from "@/lib/api-route";
 import { ALL_LECTURES, isLectureCode, parseChapters, youtubeIdFrom } from "@/lib/masterclass";
+import { hasContent } from "@/lib/masterclass-grading";
 import { readChapters, rowCounts } from "@/lib/masterclass-server";
 
 export const dynamic = "force-dynamic";
@@ -22,8 +23,7 @@ export async function GET() {
           title: lecture.title,
           module: lecture.module,
           level: lecture.level,
-          // Lecture quizzes ship with the learner pages.
-          hasQuiz: false,
+          hasQuiz: hasContent(lecture.code),
           video: row
             ? { youtubeId: row.youtube_id, durationSeconds: row.duration_seconds, chapters: readChapters(row.chapters), published: row.published, updatedAt: row.updated_at }
             : builtIn
