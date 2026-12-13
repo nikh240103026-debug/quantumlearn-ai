@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { ArrowRight, Check, Loader2 } from "lucide-react";
 
+import { callApi } from "@/components/ui/useApi";
 import type { AccountOrder } from "@/lib/account/types";
 
 import { useAccount } from "./context";
-import { Badge, Card, fullDate, linkButton, Row } from "./ui";
+import { Badge, Card, fullDate, linkButton, primaryButton, quietButton, Row, useToast } from "./ui";
 
 const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(paise / 100);
 
@@ -20,12 +21,29 @@ const STATUS: Record<AccountOrder["status"], { label: string; tone: "good" | "wa
 const PAGE = 6;
 
 export function BillingSection() {
-  const { account } = useAccount();
-  const { plus, plusUntil, orders } = account.billing;
+  const { account, refresh } = useAccount();
+  const toast = useToast();
+  const { plus, plusUntil, orders, paymentsEnabled } = account.billing;
+  const [checking, setChecking] = useState("");
   const [shown, setShown] = useState(PAGE);
 
   const paid = orders.filter((order) => order.status === "paid");
   const spent = paid.reduce((total, order) => total + order.amount_paise, 0);
+
+  async function check(id: string) {
+    setChecking(id);
+    try {
+      const { status } = await callApi<{ status: string }>("/api/billing", "PATCH", { orderId: id });
+      await refresh();
+      if (status === "paid") toast.success("Payment received. Thank you!");
+      else if (status === "refunded") toast.success("This payment was refunded.");
+      else toast.error("The payment hasn't arrived yet. This can take a few minutes.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to check the payment.");
+    } finally {
+      setChecking("");
+    }
+  }
 
   return (
     <>
@@ -45,6 +63,10 @@ export function BillingSection() {
                 : "You're on the free plan. Plus gives you a higher daily AI limit. Nothing renews by itself."}
             </p>
           </div>
+          <Link href="/pricing" className={plus ? quietButton : primaryButton}>
+            {plus ? "See plans" : paymentsEnabled ? "See Plus" : "See pricing"}
+            <ArrowRight size={15} />
+          </Link>
         </div>
       </section>
 
@@ -69,6 +91,14 @@ export function BillingSection() {
                       {order.status === "paid" && order.access_until && ` · access until ${fullDate(order.access_until)}`}
                     </p>
                   </div>
+                  {order.status === "created" ? (
+                    <button type="button" className={quietButton} disabled={Boolean(checking)} onClick={() => void check(order.id)}>
+                      {checking === order.id && <Loader2 size={15} className="animate-spin" />}
+                      Check payment
+                    </button>
+                  ) : (
+                    <Link href={`/billing/${order.id}`} className={linkButton}>Receipt</Link>
+                  )}
                 </Row>
               </li>
             ))}
@@ -81,7 +111,7 @@ export function BillingSection() {
 
       <p className="px-1 text-xs leading-5 text-white/40">
         Questions about a payment or a refund? <Link href="/support" className="font-semibold text-blue-300 hover:text-blue-200">Contact support</Link>. Prices and refunds are covered in our{" "}
-        <Link href="/terms" className="font-semibold text-blue-300 hover:text-blue-200">Terms</Link>.
+        <Link href="/terms#price" className="font-semibold text-blue-300 hover:text-blue-200">Terms</Link>.
       </p>
     </>
   );
