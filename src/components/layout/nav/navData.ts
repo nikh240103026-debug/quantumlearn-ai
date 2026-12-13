@@ -65,6 +65,13 @@ export const navGroups: NavGroup[] = [
     items: [
       { name: "Learning Roadmap", href: "/roadmap", description: "Follow your quantum learning journey", icon: Map },
       { name: "Courses", href: "/courses", description: "Browse courses and enroll", icon: GraduationCap },
+      {
+        name: "Quantum Lab Masterclass",
+        href: "/masterclass",
+        premium: true,
+        description: "150 video lectures, beginner to advanced",
+        icon: PlaySquare,
+      },
       { name: "Your Topics", href: "/progress", description: "See what to study next", icon: Target },
       { name: "Classes", href: "/classes", description: "Join a class and see assignments", icon: GraduationCap },
       { name: "Projects", href: "/projects", description: "Submit work for feedback", icon: NotebookPen },
