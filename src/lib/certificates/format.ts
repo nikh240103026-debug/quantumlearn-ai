@@ -4,13 +4,22 @@ import type { CertificateRecord } from "./types";
 export const CERTIFICATE_ISSUER = site.name;
 
 export function certificateHeading(certificate: Pick<CertificateRecord, "kind">) {
-  return certificate.kind === "course"
-    ? "Certificate of Completion"
-    : "Certificate of Achievement";
+  return certificate.kind === "assessment"
+    ? "Certificate of Achievement"
+    : "Certificate of Completion";
 }
 
 /** The sentence printed under the recipient's name. */
 export function certificateStatement(certificate: CertificateRecord) {
+  if (certificate.kind === "masterclass") {
+    const lectures = certificate.lessonCount ? `all ${certificate.lessonCount} lectures, quizzes and lab exercises of ` : "";
+    return {
+      lead: `has successfully completed ${lectures}`,
+      title: certificate.title,
+      tail: certificate.level ? `${certificate.level} level` : null,
+    };
+  }
+
   if (certificate.kind === "course") {
     const lessons = certificate.lessonCount
       ? `all ${certificate.lessonCount} lessons of `
