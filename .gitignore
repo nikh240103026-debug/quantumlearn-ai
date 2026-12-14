@@ -55,3 +55,6 @@ __pycache__/
 # Python virtual environments
 .venv/
 __pycache__/
+
+# throwaway scratch checks from lecture-writing sessions (CLAUDE.md)
+/tests/tmp-*
