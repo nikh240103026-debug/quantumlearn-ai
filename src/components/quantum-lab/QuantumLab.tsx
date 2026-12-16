@@ -5,7 +5,7 @@ import { AlertTriangle, BookOpen, FolderOpen, Minus, Play, Plus, Redo2, Rows3, T
 
 import type { CircuitDocument } from "@/lib/quantum/types";
 import { MAX_COLUMNS, MAX_QUBITS, createDocument, flattenCircuit, normalizeGate } from "@/lib/quantum/circuit";
-import { noiseIsActive, sampleCounts, simulate } from "@/lib/quantum/engine";
+import { noiseIsActive, sampleCounts } from "@/lib/quantum/engine";
 import { QUANTUM_BACKENDS } from "@/lib/quantum/backends";
 import type { BackendExecutionResult, QuantumBackend } from "@/lib/quantum/backends/types";
 import type { QuantumTemplate } from "@/lib/quantum/templates";

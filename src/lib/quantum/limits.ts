@@ -7,7 +7,7 @@ import type { CircuitDocument, PrimitiveOp } from "./types";
 import type { QuantumBackend } from "./backends/types";
 import { MAX_COLUMNS, MAX_FLAT_OPERATIONS, MAX_QUBITS } from "./circuit";
 import { MAX_DENSITY_QUBITS, noiseIsActive } from "./engine";
-import { MAX_EXACT_QUBITS, MAX_UNITARY_QUBITS } from "./analysis";
+import { MAX_UNITARY_QUBITS } from "./analysis";
 
 /** Live noisy view (density matrix on every edit) stays exact up to this size. */
 export const LIVE_NOISE_QUBITS = 6;

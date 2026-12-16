@@ -11,6 +11,7 @@ import {
   PDFDocument,
   StandardFonts,
   rgb,
+  type PDFFont,
 } from "pdf-lib";
 
 export const dynamic = "force-dynamic";
@@ -718,7 +719,7 @@ function parseInlineMarkdown(
 
 function wrapText(
   text: string,
-  font: any,
+  font: PDFFont,
   size: number,
   maxWidth: number,
 ) {

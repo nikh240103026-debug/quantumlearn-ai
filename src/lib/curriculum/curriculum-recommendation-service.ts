@@ -141,12 +141,12 @@ export async function getOverallCurriculumProgress() {
   let weightedProgress = 0;
   let totalWeight = 0;
 
-  for (const module of modules) {
+  for (const curriculumModule of modules) {
     const progress = await getCurriculumProgress(
-      module.id,
+      curriculumModule.id,
     );
 
-    const weight = Number(module.weight ?? 0);
+    const weight = Number(curriculumModule.weight ?? 0);
 
     weightedProgress +=
       progress.moduleProgress * weight;

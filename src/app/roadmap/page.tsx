@@ -525,9 +525,9 @@ export default async function RoadmapPage() {
 
     // Fallback: first incomplete topic in module order.
     if (!recommendedTopic) {
-      for (const module of modules) {
+      for (const curriculumModule of modules) {
         const progressData =
-          await getCurriculumProgress(module.id);
+          await getCurriculumProgress(curriculumModule.id);
 
         if (progressData.moduleProgress >= 100) {
           continue;
@@ -538,7 +538,7 @@ export default async function RoadmapPage() {
           .select(
             "id, title, description, module_id, order_index",
           )
-          .eq("module_id", module.id)
+          .eq("module_id", curriculumModule.id)
           .eq("is_published", true)
           .order("order_index", {
             ascending: true,
@@ -579,7 +579,7 @@ export default async function RoadmapPage() {
 
         if (incompleteTopic) {
           recommendedTopic = incompleteTopic;
-          recommendedModule = module;
+          recommendedModule = curriculumModule;
           break;
         }
       }
