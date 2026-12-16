@@ -191,7 +191,27 @@ export async function GET(
     const curriculumMode =
       Boolean(topicId || moduleId);
 
+    // countOnly=1: how many questions exist for this choice (up to 100),
+    // so the form can say so before a paper is started. No session.
+    const countOnly =
+      searchParams.get("countOnly") === "1";
+
     if (curriculumMode) {
+      if (countOnly) {
+        const all =
+          await getCurriculumQuestions({
+            topicId,
+            moduleId,
+            chapterNumber,
+            difficulty,
+            limit: 100,
+          });
+
+        return NextResponse.json({
+          available: all.length,
+        });
+      }
+
       const questions =
         await getCurriculumQuestions({
           topicId,
@@ -206,6 +226,7 @@ export async function GET(
           withoutAnswer,
         ),
         count: questions.length,
+        requested: limit,
         source: "curriculum",
         sessionId:
           await startSessionFor(
@@ -226,6 +247,36 @@ export async function GET(
         ({ createSupabaseServerClient }) =>
           createSupabaseServerClient(),
       );
+
+    if (countOnly) {
+      let countQuery = supabase
+        .from("practice_questions")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "published");
+
+      if (chapterNumber !== undefined) {
+        countQuery = countQuery.eq("chapter_number", chapterNumber);
+      }
+
+      if (difficulty) {
+        countQuery = countQuery.eq("difficulty", difficulty);
+      }
+
+      const { count, error: countError } = await countQuery;
+
+      if (countError) {
+        console.error("Failed to count practice questions:", countError);
+
+        return NextResponse.json(
+          { error: "We couldn't count the questions for this choice." },
+          { status: 500 },
+        );
+      }
+
+      return NextResponse.json({
+        available: Math.min(count ?? 0, 100),
+      });
+    }
 
     let query = supabase
       .from("practice_questions")
@@ -318,6 +369,7 @@ export async function GET(
     return NextResponse.json({
       questions,
       count: questions.length,
+      requested: limit,
       source: "legacy",
       sessionId:
         await startSessionFor(

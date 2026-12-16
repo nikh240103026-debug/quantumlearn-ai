@@ -501,6 +501,51 @@ function PracticeQuizContent({
   }, [answers, questions, revealed]);
 
   // ==========================================================
+  // HOW MANY QUESTIONS EXIST FOR THIS CHOICE
+  //
+  // Asked before the paper starts, so the admit card can say "only 4
+  // are available" instead of quietly handing out a shorter paper.
+  // ==========================================================
+
+  const [available, setAvailable] =
+    useState<number | null>(null);
+
+  useEffect(() => {
+    if (started) return;
+
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      difficulty: selectedDifficulty,
+      countOnly: "1",
+    });
+
+    if (selectedTopicId) params.set("topicId", selectedTopicId);
+    else if (selectedModuleId) params.set("moduleId", selectedModuleId);
+    else params.set("chapterNumber", String(selectedChapter));
+
+    setAvailable(null);
+
+    fetch(`/api/practice/questions?${params.toString()}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (typeof data?.available === "number") setAvailable(data.available);
+      })
+      .catch(() => {
+        // Unknown is fine: the paper still says how many it has.
+      });
+
+    return () => controller.abort();
+  }, [started, selectedTopicId, selectedModuleId, selectedChapter, selectedDifficulty]);
+
+  // What the learner will actually get.
+  const paperLength =
+    available === null ? questionLimit : Math.min(questionLimit, available);
+  const shortBank = available !== null && available < questionLimit;
+
+  // ==========================================================
   // FETCH QUESTIONS
   // ==========================================================
 
@@ -1712,8 +1757,8 @@ function PracticeQuizContent({
             <dl className="divide-y divide-dashed divide-rule px-5 text-sm">
               <TicketRow label={scopeKind} value={scopeTitle} />
               <TicketRow label="Level" value={difficultyLabel} />
-              <TicketRow label="Questions" value={String(questionLimit)} />
-              <TicketRow label="Est. time" value={`~${questionLimit} min`} />
+              <TicketRow label="Questions" value={shortBank ? `${paperLength} (of ${questionLimit} asked)` : String(questionLimit)} />
+              <TicketRow label="Est. time" value={`~${Math.max(paperLength, 1)} min`} />
               <TicketRow label="Marking" value="Instant, with explanations" />
             </dl>
 
@@ -1724,6 +1769,14 @@ function PracticeQuizContent({
             </div>
 
             <div className="p-5">
+              {shortBank && !error && (
+                <p role="status" className="mb-4 rounded-md bg-[#fff4df] px-3 py-2.5 text-sm leading-6 text-exam-amber">
+                  {available === 0
+                    ? "There are no questions for this choice yet. Try another level or topic."
+                    : `Only ${available} ${available === 1 ? "question is" : "questions are"} available for this choice.`}
+                </p>
+              )}
+
               {error && (
                 <div className="mb-4 flex items-start gap-2 rounded-md border border-exam-red/30 bg-[#fbecec] px-3 py-2.5 text-sm leading-6 text-exam-red">
                   <AlertTriangle size={16} className="mt-1 shrink-0" />
@@ -1735,8 +1788,8 @@ function PracticeQuizContent({
                 <button
                   type="button"
                   onClick={handleStartPractice}
-                  disabled={loading}
-                  className="group flex w-full items-center justify-center gap-2 rounded-md bg-ink px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-black disabled:cursor-wait disabled:opacity-70"
+                  disabled={loading || available === 0}
+                  className="group flex w-full items-center justify-center gap-2 rounded-md bg-ink px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-black disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {loading ? (
                     <>
@@ -1784,13 +1837,14 @@ function PracticeQuizContent({
         <div className="sticky bottom-4 z-30 mr-16 lg:hidden">
           <div className="flex items-center gap-3 rounded-lg border border-ink bg-sheet p-2 pl-4 shadow-[4px_4px_0_var(--color-ink)]">
             <p className="min-w-0 flex-1 truncate text-xs text-ink-soft">
-              <span className="font-semibold text-ink">{scopeTitle}</span> · {difficultyLabel} · {questionLimit} Qs
+              <span className="font-semibold text-ink">{scopeTitle}</span> · {difficultyLabel} ·{" "}
+              {shortBank ? `only ${paperLength}` : questionLimit} Qs
             </p>
             {isSignedIn ? (
               <button
                 type="button"
                 onClick={handleStartPractice}
-                disabled={loading}
+                disabled={loading || available === 0}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-ink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-70"
               >
                 {loading ? "Preparing…" : "Begin"}
