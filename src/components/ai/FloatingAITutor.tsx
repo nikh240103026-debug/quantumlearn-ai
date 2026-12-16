@@ -9,7 +9,6 @@ export default function FloatingAITutor() {
   const pathname = usePathname();
 
   const [open, setOpen] = useState(false);
-  const [opening, setOpening] = useState(false);
 
   // The dedicated AI Tutor page already provides the full tutor interface.
   // Avoid showing the launcher there.
@@ -26,39 +25,29 @@ export default function FloatingAITutor() {
     return null;
   }
 
-  async function openTutor() {
-    if (opening) return;
+  function openTutor() {
+    const source = pathname || "/";
 
-    setOpening(true);
+    // Go straight away. The activity log is sent on the side and may fail
+    // or be slow without holding up the tutor.
+    router.push(`/ai-tutor?source=${encodeURIComponent(source)}`);
+    setOpen(false);
 
     try {
-      await fetch("/api/activity", {
+      void fetch("/api/activity", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
+        // Lets the request finish after this page is gone.
+        keepalive: true,
         body: JSON.stringify({
           activityType: "tutor_opened",
-          sourcePage: pathname || "/",
+          sourcePage: source,
           description: "User opened the global AI Tutor.",
-          metadata: {
-            source: "floating_launcher",
-            pathname: pathname || "/",
-          },
+          metadata: { source: "floating_launcher", pathname: source },
         }),
-      });
-    } catch (error) {
-      // Activity logging should never prevent the Tutor from opening.
-      console.error("AI Tutor activity logging failed:", error);
-    } finally {
-      router.push(
-        `/ai-tutor?source=${encodeURIComponent(
-          pathname || "/",
-        )}`,
-      );
-
-      setOpening(false);
-      setOpen(false);
+      }).catch(() => {});
+    } catch {
+      // Logging must never stop the tutor from opening.
     }
   }
 
@@ -104,17 +93,10 @@ export default function FloatingAITutor() {
             <button
               type="button"
               onClick={openTutor}
-              disabled={opening}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {opening ? (
-                "Opening Tutor..."
-              ) : (
-                <>
-                  Open AI Tutor
-                  <ArrowRight size={16} />
-                </>
-              )}
+              Open AI Tutor
+              <ArrowRight size={16} />
             </button>
           </div>
         </div>
