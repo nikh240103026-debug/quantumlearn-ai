@@ -9,7 +9,8 @@ const QUANTUM_API_URL =
 const QUANTUM_API_KEY =
   process.env.QUANTUM_API_KEY;
 
-const REQUEST_TIMEOUT_MS = 120_000;
+// The sleeping engine can need up to about two minutes to start.
+const REQUEST_TIMEOUT_MS = 150_000;
 
 const MAX_RESPONSE_SIZE = 5 * 1024 * 1024;
 
@@ -370,7 +371,7 @@ export async function runPythonQuantumBackend(
         "AbortError"
     ) {
       throw new Error(
-        "The simulator is still starting. Please try again in a minute.",
+        "The simulator is still starting (this can take up to 2 minutes). Please try again in a moment.",
       );
     }
 

@@ -33,6 +33,9 @@ export const dynamic =
 export const runtime =
   "nodejs";
 
+// The sleeping engine can need two minutes to start.
+export const maxDuration = 180;
+
 export async function POST(
   request: Request,
 ) {

@@ -11,6 +11,7 @@ import type { BackendExecutionResult, QuantumBackend } from "@/lib/quantum/backe
 import type { QuantumTemplate } from "@/lib/quantum/templates";
 import { CHALLENGES, challengeDocument, solutionDocument, type Challenge } from "@/lib/quantum/challenges";
 import { StartingNotice } from "@/components/ui/StartingNotice";
+import { useRunnerStatus } from "@/lib/use-runner-status";
 
 import { isClipboardPayload, useLab, type ClipboardPayload } from "./lab/useLab";
 import { useSimulation } from "./lab/useSimulation";
@@ -85,6 +86,10 @@ export default function QuantumLab() {
   const [dialog, setDialog] = useState<"library" | "files" | "noise" | "challenges" | "limits" | "assignment" | null>(null);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const { progress, record, synced } = useChallengeProgress();
+
+  // Wake the Python engine as the page opens (signed-in only), so a
+  // server backend is warm by the time the learner presses Run.
+  useRunnerStatus();
 
   const sim = useSimulation(doc, step);
   const online = useOnline();
