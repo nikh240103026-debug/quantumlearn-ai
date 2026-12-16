@@ -15,12 +15,14 @@ import type {
 import {
   achievementsFor,
   activityFeed,
+  activeDaysInLast,
   buildAlerts,
   buildEvents,
   buildRhythm,
   codingStats,
   compareWeeks,
   focusCourse,
+  labRunCount,
   masteryOf,
   nextAchievement,
   practiceTrend,
@@ -278,20 +280,11 @@ export async function loadDashboard(supabase: SupabaseClient, user: User, timeZo
   });
   const rhythm = buildRhythm(events, todayKey, timeZone, 52);
   const weeks = compareWeeks(events, practiceRows, progressRows, todayKey, timeZone);
-  const activeDays30 = (() => {
-    const days = new Set<string>();
-    const since = now.getTime() - 30 * 24 * 60 * 60 * 1000;
-    for (const event of events) {
-      if (Date.parse(event.at) < since) continue;
-      const key = localDateKey(event.at, timeZone);
-      if (key) days.add(key);
-    }
-    return days.size;
-  })();
+  const activeDays30 = activeDaysInLast(events, 30, todayKey, timeZone);
 
   const trend = practiceTrend(practiceRows);
   const coding = codingStats(aiRows);
-  const labRuns = labRows.filter((row) => row.activity_type === "circuit_run" || row.activity_type === "measurement").length;
+  const labRuns = labRunCount(labRows);
   const maxQubits = labRows.reduce((max, row) => Math.max(max, Number(row.qubits ?? 0) || 0), 0);
   const tutorUses = aiRows.filter((row) => row.activity_type === "tutor_message" || row.activity_type === "quantum_lab_tutor").length;
   const mastery = masteryOf({

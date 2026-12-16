@@ -231,7 +231,7 @@ export default async function DashboardPage() {
 
                   <ProfileStat
                     value={String(currentStreak)}
-                    label="Streak"
+                    label="Day streak"
                   />
 
                   <ProfileStat
@@ -241,7 +241,7 @@ export default async function DashboardPage() {
 
                   <ProfileStat
                     value={String(practiceAttempts)}
-                    label="Practice"
+                    label="Practice sessions"
                   />
                 </div>
 
@@ -249,12 +249,12 @@ export default async function DashboardPage() {
 
                 <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-white/40">
                   <span>
-                    🔥 {longestStreak} day
-                    {longestStreak === 1 ? "" : "s"} longest streak
+                    🔥 Longest streak: {longestStreak} day
+                    {longestStreak === 1 ? "" : "s"}
                   </span>
 
                   <span>
-                    {practiceQuestionsAnswered} questions answered
+                    {practiceQuestionsAnswered} practice questions answered (all time)
                   </span>
 
                   <span>

@@ -180,6 +180,31 @@ export function streakStatus(row: StreakRow, todayKey: string): StreakStatus {
 // an estimated number of minutes.
 // ------------------------------------------------------------------
 
+/*
+ * Shared definitions. Every number that appears in more than one place on
+ * /dashboard is counted by one of these, so two cards can never disagree.
+ */
+
+/** A lab row that counts as a run (a reset or a saved circuit does not). */
+export function isLabRun(row: Pick<LabRow, "activity_type">): boolean {
+  return row.activity_type === "circuit_run" || row.activity_type === "measurement";
+}
+
+export function labRunCount(rows: LabRow[]): number {
+  return rows.filter(isLabRun).length;
+}
+
+/** Calendar days with any activity in the last `days` days (today included). */
+export function activeDaysInLast(events: ActivityEvent[], days: number, todayKey: string, timeZone: string): number {
+  const first = shiftKey(todayKey, -(days - 1));
+  const seen = new Set<string>();
+  for (const event of events) {
+    const key = localDateKey(event.at, timeZone);
+    if (key && key >= first && key <= todayKey) seen.add(key);
+  }
+  return seen.size;
+}
+
 export type EventKind = "lesson" | "practice" | "quiz" | "lab" | "coding" | "tutor";
 
 export type ActivityEvent = {
@@ -237,7 +262,7 @@ export function buildEvents(input: {
 
   for (const row of input.lab) {
     if (!row.created_at) continue;
-    if (row.activity_type === "circuit_run" || row.activity_type === "measurement") {
+    if (isLabRun(row)) {
       events.push({ at: row.created_at, kind: "lab", minutes: 2 });
     }
   }
@@ -841,7 +866,7 @@ export function activityFeed(input: {
   }
 
   input.lab.forEach((row, index) => {
-    if (!row.created_at || (row.activity_type !== "circuit_run" && row.activity_type !== "measurement")) return;
+    if (!row.created_at || !isLabRun(row)) return;
     const qubits = Math.max(0, Math.round(num(row.qubits)));
     items.push({
       id: `lab-${index}-${row.created_at}`,

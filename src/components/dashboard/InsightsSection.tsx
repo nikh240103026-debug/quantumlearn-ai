@@ -56,8 +56,12 @@ export function InsightsSection({
             </div>
 
             <dl className="grid shrink-0 grid-cols-2 gap-3 xl:w-[300px]">
-              <Stat label="Active days" value={<CountUp value={rhythm.activeDays} />} />
-              <Stat label="Hours (est.)" value={<CountUp value={hours} decimals={hours % 1 ? 1 : 0} />} />
+              <Stat label="Active days" value={<CountUp value={rhythm.activeDays} />} hint="last 12 months" />
+              <Stat
+                label="Hours (est.)"
+                value={<CountUp value={hours} decimals={hours % 1 ? 1 : 0} />}
+                hint="last 12 months"
+              />
               <Stat
                 label="Best day"
                 value={rhythm.bestDay ? `${rhythm.bestDay.minutes} min` : "—"}
@@ -150,7 +154,7 @@ export function InsightsSection({
                 <Chip tone={trend.change > 0 ? "success" : trend.change < 0 ? "urgent" : "info"}>
                   {trend.change > 0 ? <TrendingUp size={12} aria-hidden /> : trend.change < 0 ? <TrendingDown size={12} aria-hidden /> : null}
                   {trend.change > 0 ? "+" : ""}
-                  {trend.change} pts lately
+                  {trend.change} pts, last 3 sessions
                 </Chip>
               )}
             </div>
@@ -174,8 +178,8 @@ export function InsightsSection({
 
             <div className="mt-auto grid grid-cols-3 gap-3 pt-6 text-center">
               <Mini label="Best" value={trend.best} suffix="%" />
-              <Mini label="Sessions" value={trend.attempts} />
-              <Mini label="Questions" value={trend.questions} />
+              <Mini label="Sessions" value={trend.attempts} hint="all time" />
+              <Mini label="Questions" value={trend.questions} hint="all time" />
             </div>
           </Card>
         </Reveal>
@@ -234,13 +238,14 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
   );
 }
 
-function Mini({ label, value, suffix = "" }: { label: string; value: number; suffix?: string }) {
+function Mini({ label, value, suffix = "", hint }: { label: string; value: number; suffix?: string; hint?: string }) {
   return (
     <div className="rounded-2xl bg-white/[.04] px-2 py-3">
       <p className="text-xl font-semibold tracking-tight text-white">
         <CountUp value={value} suffix={suffix} />
       </p>
       <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">{label}</p>
+      {hint && <p className="text-[10px] text-white/30">{hint}</p>}
     </div>
   );
 }

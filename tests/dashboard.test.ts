@@ -3,12 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   achievementsFor,
   activityFeed,
+  activeDaysInLast,
   buildAlerts,
   buildEvents,
   buildRhythm,
   codingStats,
   compareWeeks,
   focusCourse,
+  isLabRun,
+  labRunCount,
   masteryOf,
   nextAchievement,
   practiceTrend,
@@ -259,5 +262,62 @@ describe("dashboard alerts", () => {
 
   it("celebrates the daily goal", () => {
     expect(buildAlerts({ ...base, todayMinutes: 45 })[0]).toMatchObject({ id: "goal", tone: "success" });
+  });
+});
+
+describe("dashboard numbers that appear in more than one place", () => {
+  it("the mastery total is the weighted sum of the parts it lists", () => {
+    const list = summarise([
+      { lesson_id: "l1", progress: 100, completed: true, completed_at: null, updated_at: null },
+      { lesson_id: "l2", progress: 60, completed: false, completed_at: null, updated_at: null },
+    ]);
+    const mastery = masteryOf({ courses: list, practiceAverage: 55, codingPoints: 0, labRuns: 12, activeDays30: 3 });
+    const weighted = Math.round(mastery.parts.reduce((sum, part) => sum + (part.value * part.weight) / 100, 0));
+    expect(mastery.overall).toBe(weighted);
+    // A learner with real progress never shows 0%.
+    expect(mastery.overall).toBeGreaterThan(0);
+    // Lab is capped at 100%.
+    expect(mastery.parts.find((part) => part.key === "lab")?.value).toBe(100);
+  });
+
+  it("counts lab runs the same way for the card, the calendar and the timeline", () => {
+    const lab = [
+      { activity_type: "circuit_run", qubits: 2, shots: 1024, created_at: "2026-12-01T10:00:00Z" },
+      { activity_type: "measurement", qubits: 1, shots: 1, created_at: "2026-12-02T10:00:00Z" },
+      { activity_type: "circuit_reset", qubits: 2, shots: null, created_at: "2026-12-02T11:00:00Z" },
+    ];
+    const card = labRunCount(lab);
+    const calendar = buildEvents({ lessons: [], progress: [], practice: [], quizzes: [], ai: [], lab }).filter(
+      (event) => event.kind === "lab",
+    ).length;
+    const timeline = activityFeed({ lessons: [], progress: [], practice: [], ai: [], lab, limit: 50 }).filter(
+      (item) => item.kind === "lab",
+    ).length;
+    expect(card).toBe(2);
+    expect(calendar).toBe(card);
+    expect(timeline).toBe(card);
+    expect(isLabRun({ activity_type: "circuit_reset" })).toBe(false);
+  });
+
+  it("counts active days by the learner's calendar, today included", () => {
+    const events = [
+      { at: "2026-12-16T01:00:00Z", kind: "lab" as const, minutes: 2 },
+      { at: "2026-12-16T05:00:00Z", kind: "lab" as const, minutes: 2 },
+      { at: "2026-11-17T12:00:00Z", kind: "lab" as const, minutes: 2 }, // day 30
+      { at: "2026-11-16T12:00:00Z", kind: "lab" as const, minutes: 2 }, // day 31: outside
+      { at: "2026-12-20T12:00:00Z", kind: "lab" as const, minutes: 2 }, // future: ignored
+    ];
+    expect(activeDaysInLast(events, 30, "2026-12-16", "UTC")).toBe(2);
+    // 2026-12-15T20:00Z is already the 16th in India.
+    expect(activeDaysInLast([{ at: "2026-12-15T20:00:00Z", kind: "lab", minutes: 2 }], 1, "2026-12-16", "Asia/Kolkata")).toBe(1);
+  });
+
+  it("practice sessions and questions are one count for the header and the trajectory card", () => {
+    const practice = [
+      { id: "a", lesson_slug: null, total_questions: 5, percentage: 40, completed_at: "2026-12-01T00:00:00Z" },
+      { id: "b", lesson_slug: null, total_questions: 10, percentage: 90, completed_at: "2026-12-02T00:00:00Z" },
+    ];
+    const trend = practiceTrend(practice);
+    expect(trend).toMatchObject({ attempts: 2, questions: 15, best: 90, average: 65 });
   });
 });

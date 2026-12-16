@@ -82,7 +82,14 @@ function formatNumber(n: number, decimals: number, suffix: string) {
   return `${n.toLocaleString("en-IN", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}${suffix}`;
 }
 
-// A number that counts up the first time it scrolls into view.
+/*
+ * A number that counts up the first time it scrolls into view.
+ *
+ * The real value is always on the page: it is only swapped for a running
+ * count at the moment the animation starts, so a number that is never
+ * "seen" by the observer (fast scrolling, jump links, a full-page capture,
+ * a screen reader) can never be stuck at 0.
+ */
 export function CountUp({
   value,
   suffix = "",
@@ -101,9 +108,9 @@ export function CountUp({
     if (!element || value === 0 || prefersReducedMotion() || !belowFold(element)) return;
 
     let frame = 0;
-    element.textContent = formatNumber(0, decimals, suffix);
 
     const stop = onFirstView(element, () => {
+      element.textContent = formatNumber(0, decimals, suffix);
       const start = performance.now();
       const duration = 1300;
       const tick = (now: number) => {
