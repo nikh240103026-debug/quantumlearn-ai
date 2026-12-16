@@ -8,6 +8,7 @@ import { SuggestFlashcards } from "@/components/learning/SuggestFlashcards";
 import { getLessonQuiz } from "@/lib/lesson-quiz";
 import { labLinksForLesson } from "@/lib/quantum/lesson-lab-links";
 import { LessonNotes } from "@/components/learning/LessonNotes";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { FlaskConical, MessageCircle } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
@@ -33,6 +34,27 @@ interface LessonPageProps {
   params: Promise<{
     slug: string;
   }>;
+}
+
+// "<Lesson title> · QuantumLearn AI" (the template is in app/layout.tsx).
+// The public copy at /lessons/<slug> is the one search engines should list.
+export async function generateMetadata({ params }: LessonPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const supabase = await createSupabaseServerClient();
+  const { data: lesson } = await supabase
+    .from("lessons")
+    .select("title, description")
+    .eq("slug", slug)
+    .eq("is_published", true)
+    .maybeSingle();
+
+  if (!lesson) return { title: "Lesson", robots: { index: false } };
+
+  return {
+    title: lesson.title,
+    description: lesson.description ?? undefined,
+    alternates: { canonical: `/lessons/${encodeURIComponent(slug)}` },
+  };
 }
 
 export default async function LessonPage({

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChapterVideos } from "@/components/learning/ChapterVideos";
@@ -319,6 +320,12 @@ function getProgressLabel(progress: number): string {
 
   return `${progress}% complete`;
 }
+
+export const metadata: Metadata = {
+  title: "Learning roadmap",
+  description: "Your path through the quantum computing curriculum, with progress, chapter videos and what to study next.",
+  robots: { index: false },
+};
 
 export default async function RoadmapPage() {
   const supabase = await createSupabaseServerClient();
