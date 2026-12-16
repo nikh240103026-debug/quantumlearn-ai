@@ -2,8 +2,9 @@
 
 import { Check, CheckCircle2, CircleSlash, Copy, Eraser, Loader2, XCircle } from "lucide-react";
 import { useState } from "react";
-import { StartingNotice } from "@/components/ui/StartingNotice";
+import { RunnerPausedNotice, StartingNotice } from "@/components/ui/StartingNotice";
 import type { RunResult } from "@/lib/coding-run";
+import { useRunnerStatus } from "@/lib/use-runner-status";
 import { IconButton, SignInNotice } from "./CodingShell";
 
 /** Status line + output of the last run. Shared by every coding page. */
@@ -26,8 +27,11 @@ export function OutputConsole({
   style?: React.CSSProperties;
 }) {
   const [copied, setCopied] = useState(false);
+  const runner = useRunnerStatus();
   const text =
-    result && result.status !== "signed-out" ? [result.output, result.error].filter(Boolean).join("\n\n") : "";
+    result && result.status !== "signed-out" && result.status !== "paused"
+      ? [result.output, result.error].filter(Boolean).join("\n\n")
+      : "";
 
   async function copy() {
     try {
@@ -68,11 +72,17 @@ export function OutputConsole({
             Running on the quantum simulator…
           </p>
         ) : !result ? (
-          <div className="font-sans text-[13px] leading-6 text-slate-500">{empty}</div>
+          runner.paused ? (
+            <RunnerPausedNotice />
+          ) : (
+            <div className="font-sans text-[13px] leading-6 text-slate-500">{empty}</div>
+          )
         ) : result.status === "signed-out" ? (
           <div className="font-sans">
             <SignInNotice />
           </div>
+        ) : result.status === "paused" ? (
+          <RunnerPausedNotice message={result.error} />
         ) : result.status === "stopped" ? (
           <p className="font-sans text-[13px] text-slate-400">
             Stopped waiting for this run. Your code is unchanged; run it again whenever you like.
@@ -121,6 +131,13 @@ function Status({ running, result }: { running: boolean; result: RunResult | nul
     return (
       <span className="flex items-center gap-1.5 text-[11.5px] text-slate-400">
         <CircleSlash size={13} /> Stopped
+      </span>
+    );
+  }
+  if (result.status === "paused") {
+    return (
+      <span className="flex items-center gap-1.5 text-[11.5px] text-amber-200">
+        <CircleSlash size={13} /> Not run
       </span>
     );
   }

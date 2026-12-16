@@ -50,6 +50,10 @@ for _offset in range(MAX_CONCURRENT):
 
 _self_test: bool | None = None
 _self_test_lock = threading.Lock()
+# Why the sandbox is off, as a short code that is safe to show in /health:
+# "unsupported_platform", "not_root", "self_test_crashed" or
+# "self_test_failed:<names of the checks that failed>".
+_reason = "not_checked"
 
 
 class SandboxBusy(Exception):
@@ -327,10 +331,14 @@ print("SANDBOX_OK" if not bad else "SANDBOX_BAD " + ",".join(bad))
 
 
 def _run_self_test() -> bool:
+    global _reason
+
     if sys.platform != "linux" or platform.machine() not in _BLOCKED:
+        _reason = "unsupported_platform"
         return False
     if os.geteuid() != 0:
         logger.error("process sandbox needs the service to run as root")
+        _reason = "not_root"
         return False
 
     app = os.path.dirname(os.path.abspath(__file__))
@@ -350,6 +358,7 @@ def _run_self_test() -> bool:
         result = run(header + _SELF_TEST, timeout=20)
     except Exception:
         logger.exception("sandbox self-test crashed")
+        _reason = "self_test_crashed"
         return False
     finally:
         shutil.rmtree(canary, ignore_errors=True)
@@ -358,8 +367,31 @@ def _run_self_test() -> bool:
         logger.error(
             "sandbox self-test failed: %s %s", result.stdout[:500], result.stderr[:500]
         )
+        _reason = "self_test_failed:" + _failed_checks(result)
         return False
+    _reason = "ok"
     return True
+
+
+def _failed_checks(result: RunResult) -> str:
+    """Names of the failed checks only: never output from the run itself."""
+    line = result.stdout.strip()
+    if result.timed_out:
+        return "timed_out"
+    if not line.startswith("SANDBOX_BAD "):
+        return "did_not_start"
+    known = {
+        "uid", "setuid", "inet", "unix", "netlink", "service environ",
+        "service memory", "service fds", "secret file", "write app",
+        "write etc", "kill service", "environ",
+    }
+    names = [name for name in line[len("SANDBOX_BAD "):].split(",")]
+    return ",".join(name if name in known else "secret file" for name in names)[:200]
+
+
+def reason() -> str:
+    """Why `available()` answered as it did. Call `available()` first."""
+    return _reason
 
 
 def available() -> bool:

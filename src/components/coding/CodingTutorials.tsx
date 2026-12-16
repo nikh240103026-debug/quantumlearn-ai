@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Check, Clock3, Flag, Play, RotateCcw, Square } f
 import { codingTutorials, tutorialFrameworks, type TutorialFramework } from "@/lib/coding-tutorials";
 import { getFinishedTutorials, markTutorialFinished } from "@/lib/coding-storage";
 import { runPython, type RunResult } from "@/lib/coding-run";
+import { useRunnerStatus } from "@/lib/use-runner-status";
 import CodeEditor from "./CodeEditor";
 import { OutputConsole } from "./OutputConsole";
 import { CodingShell, Kbd, useCodingAccount, useModKey } from "./CodingShell";
@@ -46,6 +47,7 @@ function TutorialWorkspace({ initialFramework }: { initialFramework: TutorialFra
   // Edits are kept per step, so going back doesn't lose them.
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
+  const runner = useRunnerStatus();
   const [result, setResult] = useState<RunResult | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -352,7 +354,9 @@ function TutorialWorkspace({ initialFramework }: { initialFramework: TutorialFra
                   <button
                     type="button"
                     onClick={() => void run()}
-                    className="qc-run inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg pl-3.5 pr-2.5 text-[13px] font-semibold text-white"
+                    disabled={runner.paused}
+                    title={runner.paused ? "Running code is paused right now" : undefined}
+                    className="qc-run inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg pl-3.5 pr-2.5 text-[13px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale"
                   >
                     <Play size={13} fill="currentColor" />
                     Run

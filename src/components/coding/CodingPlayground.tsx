@@ -40,6 +40,7 @@ import {
   updateSavedCode,
 } from "@/lib/coding-storage";
 import { runPython, type RunResult } from "@/lib/coding-run";
+import { useRunnerStatus } from "@/lib/use-runner-status";
 
 const DEFAULT_TITLE = "My Quantum Program";
 const PREFS_KEY = "quantumlearn_editor_prefs";
@@ -81,6 +82,7 @@ function Workspace() {
   const [selectedExample, setSelectedExample] = useState<string | null>(DEFAULT_EXAMPLE.id);
   const [result, setResult] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
+  const runner = useRunnerStatus();
   const [cursor, setCursor] = useState<CursorPosition>({ line: 0, column: 0, selected: 0 });
   const [prefs, setPrefs] = useState<Prefs>({ fontSize: 13, consoleHeight: 230 });
   const [showSave, setShowSave] = useState(false);
@@ -374,7 +376,9 @@ function Workspace() {
                 <button
                   type="button"
                   onClick={() => void run()}
-                  className="qc-run inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg pl-3.5 pr-2.5 text-[13px] font-semibold text-white shadow-[0_8px_24px_-10px_rgba(124,58,237,.8)]"
+                  disabled={runner.paused}
+                  title={runner.paused ? "Running code is paused right now" : undefined}
+                  className="qc-run inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg pl-3.5 pr-2.5 text-[13px] font-semibold text-white shadow-[0_8px_24px_-10px_rgba(124,58,237,.8)] disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale"
                 >
                   <Play size={13} fill="currentColor" />
                   Run

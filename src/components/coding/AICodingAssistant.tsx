@@ -9,6 +9,7 @@ import { ArrowUp, Check, Copy, CornerDownLeft, Play, RotateCcw, Sparkles, Square
 import { ReportAiReply } from "@/components/ai/ReportAiReply";
 import { takeAssistantHandoff } from "@/lib/coding-storage";
 import { runPython, type RunResult } from "@/lib/coding-run";
+import { useRunnerStatus } from "@/lib/use-runner-status";
 import CodeEditor, { CodeView } from "./CodeEditor";
 import { OutputConsole } from "./OutputConsole";
 import { CodingShell, IconButton, Kbd, SignInNotice, Toast, useCodingAccount, useModKey, useToast } from "./CodingShell";
@@ -58,6 +59,7 @@ function AssistantWorkspace() {
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [running, setRunning] = useState(false);
+  const runner = useRunnerStatus();
   const [result, setResult] = useState<RunResult | null>(null);
 
   const chatRef = useRef<HTMLDivElement>(null);
@@ -239,7 +241,9 @@ function AssistantWorkspace() {
                 <button
                   type="button"
                   onClick={() => void run()}
-                  className="ml-1 inline-flex h-9 items-center gap-2 rounded-lg bg-white/[.08] pl-3.5 pr-2.5 text-[13px] font-semibold text-white transition hover:bg-white/[.13]"
+                  disabled={runner.paused}
+                  title={runner.paused ? "Running code is paused right now" : undefined}
+                  className="ml-1 inline-flex h-9 items-center gap-2 rounded-lg bg-white/[.08] pl-3.5 pr-2.5 text-[13px] font-semibold text-white transition hover:bg-white/[.13] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Play size={13} fill="currentColor" />
                   Run

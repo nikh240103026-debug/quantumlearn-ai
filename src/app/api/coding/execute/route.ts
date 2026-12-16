@@ -1,49 +1,42 @@
-import {
-  NextRequest,
-  NextResponse,
-} from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { runOnEngine } from "@/lib/coding-engine-server";
 import { maintenancePause } from "@/lib/maintenance";
+import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+// The sleeping engine can need two minutes to start.
+export const maxDuration = 180;
 
 const MAX_CODE_LENGTH = 50_000;
-// Long enough for the sleeping service to start (about 70 seconds).
-const REQUEST_TIMEOUT_MS = 120_000;
 
-function validateCode(
-  code: string,
-): string | null {
+function validateCode(code: string): string | null {
   if (!code.trim()) {
     return "No code was provided.";
   }
 
-  if (
-    code.length >
-    MAX_CODE_LENGTH
-  ) {
+  if (code.length > MAX_CODE_LENGTH) {
     return `Code is too large. Maximum allowed size is ${MAX_CODE_LENGTH} characters.`;
   }
 
   return null;
 }
 
-export async function POST(
-  request: NextRequest,
-) {
+function failure(error: string, status: number, extra: Record<string, unknown> = {}) {
+  return NextResponse.json({ success: false, output: "", error, executionTime: 0, ...extra }, { status });
+}
+
+/*
+ * Answers:
+ *   200 { success, output, error, executionTime }   the program ran (success:false if it raised)
+ *   4xx { success: false, error }                   the request or program was refused
+ *   503 { success: false, unavailable: true, error } nothing ran; not the learner's fault
+ */
+export async function POST(request: NextRequest) {
   try {
-    /*
-     * ================================================================
-     * AUTHENTICATION
-     * ================================================================
-     *
-     * Code execution consumes server-side execution resources.
-     * Anonymous users must not be allowed to use this endpoint.
-     */
-    const supabase =
-      await createSupabaseServerClient();
+    // Code execution uses server resources: signed-in users only.
+    const supabase = await createSupabaseServerClient();
 
     const {
       data: { user },
@@ -51,261 +44,37 @@ export async function POST(
     } = await supabase.auth.getUser();
 
     if (authError || !user) {
-      return NextResponse.json(
-        {
-          success: false,
-          output: "",
-          error: "Authentication required.",
-          executionTime: 0,
-        },
-        {
-          status: 401,
-        },
-      );
+      return failure("Authentication required.", 401);
     }
 
     const paused = await maintenancePause(user.id);
     if (paused) return paused;
 
-    /*
-     * ================================================================
-     * REQUEST VALIDATION
-     * ================================================================
-     */
-    const body =
-      await request.json();
+    const body = await request.json().catch(() => null);
+    const code = typeof body?.code === "string" ? body.code : "";
 
-    const code =
-      typeof body?.code === "string"
-        ? body.code
-        : "";
+    const validationError = validateCode(code);
+    if (validationError) return failure(validationError, 400);
 
-    const validationError =
-      validateCode(code);
+    const outcome = await runOnEngine(code);
 
-    if (validationError) {
-      return NextResponse.json(
-        {
-          success: false,
-          output: "",
-          error: validationError,
-          executionTime: 0,
-        },
-        {
-          status: 400,
-        },
-      );
+    if (outcome.kind === "unavailable") {
+      return failure(outcome.message, 503, { unavailable: true, reason: outcome.reason });
     }
 
-    /*
-     * ================================================================
-     * QUANTUM EXECUTION SERVICE
-     * ================================================================
-     */
-    const quantumApiUrl =
-      process.env.QUANTUM_API_URL;
-
-    if (!quantumApiUrl) {
-      console.error(
-        "QUANTUM_API_URL is not configured.",
-      );
-
-      return NextResponse.json(
-        {
-          success: false,
-          output: "",
-          error:
-            "Quantum execution service is not configured.",
-          executionTime: 0,
-        },
-        {
-          status: 500,
-        },
-      );
+    if (outcome.kind === "rejected") {
+      return failure(outcome.error, outcome.status);
     }
 
-    const quantumApiKey =
-      process.env.QUANTUM_API_KEY;
-
-    const controller =
-      new AbortController();
-
-    const timeoutId =
-      setTimeout(
-        () => {
-          controller.abort();
-        },
-        REQUEST_TIMEOUT_MS,
-      );
-
-    try {
-      const headers: Record<
-        string,
-        string
-      > = {
-        "Content-Type":
-          "application/json",
-      };
-
-      if (quantumApiKey) {
-        headers[
-          "x-api-key"
-        ] = quantumApiKey;
-      }
-
-      const response =
-        await fetch(
-          `${quantumApiUrl.replace(
-            /\/+$/,
-            "",
-          )}/execute-code`,
-          {
-            method: "POST",
-            headers,
-            body: JSON.stringify({
-              code,
-            }),
-            cache: "no-store",
-            signal:
-              controller.signal,
-          },
-        );
-
-      let data: unknown;
-
-      try {
-        data =
-          await response.json();
-      } catch {
-        return NextResponse.json(
-          {
-            success: false,
-            output: "",
-            error:
-              `Quantum execution service returned invalid JSON (HTTP ${response.status}).`,
-            executionTime: 0,
-          },
-          {
-            status: 502,
-          },
-        );
-      }
-
-      if (
-        typeof data !==
-          "object" ||
-        data === null
-      ) {
-        return NextResponse.json(
-          {
-            success: false,
-            output: "",
-            error:
-              "Quantum execution service returned an invalid response.",
-            executionTime: 0,
-          },
-          {
-            status: 502,
-          },
-        );
-      }
-
-      const payload =
-        data as {
-          success?: boolean;
-          output?: string;
-          error?: string;
-          executionTime?: number;
-          detail?: string;
-        };
-
-      if (!response.ok) {
-        return NextResponse.json(
-          {
-            success: false,
-            output:
-              payload.output ?? "",
-            error:
-              payload.error ??
-              payload.detail ??
-              `Quantum execution service failed with HTTP ${response.status}.`,
-            executionTime:
-              payload.executionTime ??
-              0,
-          },
-          {
-            status:
-              response.status >= 500
-                ? 502
-                : response.status,
-          },
-        );
-      }
-
-      return NextResponse.json(
-        {
-          success:
-            payload.success === true,
-          output:
-            payload.output ?? "",
-          error:
-            payload.error ?? "",
-          executionTime:
-            typeof payload.executionTime ===
-            "number"
-              ? payload.executionTime
-              : 0,
-        },
-        {
-          status: 200,
-        },
-      );
-    } finally {
-      clearTimeout(
-        timeoutId,
-      );
-    }
+    return NextResponse.json({
+      success: outcome.success,
+      output: outcome.output,
+      error: outcome.error,
+      executionTime: outcome.executionTime,
+    });
   } catch (error) {
-    /*
-     * SECURITY:
-     * Keep internal exception details on the server only.
-     * Do not expose raw runtime/network errors to the client.
-     */
-    console.error(
-      "Coding execution proxy error:",
-      error,
-    );
-
-    if (
-      error instanceof Error &&
-      error.name ===
-        "AbortError"
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          output: "",
-          error:
-            "The simulator is still starting. Please try again in a minute.",
-          executionTime: 0,
-        },
-        {
-          status: 504,
-        },
-      );
-    }
-
-    return NextResponse.json(
-      {
-        success: false,
-        output: "",
-        error:
-          "Unable to connect to the quantum execution service.",
-        executionTime: 0,
-      },
-      {
-        status: 500,
-      },
-    );
+    // Keep internal details on the server only.
+    console.error("Coding execution proxy error:", error);
+    return failure("We couldn't run your code just now. Please try again.", 500, { unavailable: true });
   }
 }

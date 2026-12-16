@@ -1092,15 +1092,20 @@ def health():
         # Whether submitted code can run, and what protects it.
         "codeExecution":
             CODE_EXECUTION_MODE or "checking",
+        # When it is "disabled": a short code saying why (see
+        # process_sandbox.reason). No paths, output or secrets.
+        "codeExecutionReason":
+            CODE_EXECUTION_REASON,
     }
 
 
 CODE_EXECUTION_MODE: str | None = None
+CODE_EXECUTION_REASON: str | None = None
 
 
 @app.on_event("startup")
 def check_code_execution() -> None:
-    global CODE_EXECUTION_MODE
+    global CODE_EXECUTION_MODE, CODE_EXECUTION_REASON
 
     if docker_is_available():
         CODE_EXECUTION_MODE = "docker"
@@ -1111,7 +1116,17 @@ def check_code_execution() -> None:
     else:
         CODE_EXECUTION_MODE = "disabled"
 
-    logger.info("Code execution: %s", CODE_EXECUTION_MODE)
+    CODE_EXECUTION_REASON = (
+        process_sandbox.reason()
+        if CODE_EXECUTION_MODE in ("disabled", "unsandboxed")
+        else None
+    )
+
+    logger.info(
+        "Code execution: %s (%s)",
+        CODE_EXECUTION_MODE,
+        CODE_EXECUTION_REASON or "ok",
+    )
 
 
 # ============================================================

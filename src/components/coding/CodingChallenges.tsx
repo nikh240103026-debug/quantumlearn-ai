@@ -14,7 +14,9 @@ import {
   Trophy,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { StartingNotice } from "@/components/ui/StartingNotice";
+import { RunnerPausedNotice, StartingNotice } from "@/components/ui/StartingNotice";
+import { RUNNER_PAUSED_MESSAGE } from "@/lib/coding-engine";
+import { recheckRunner, useRunnerStatus } from "@/lib/use-runner-status";
 import { setAssistantHandoff } from "@/lib/coding-storage";
 import CodeEditor from "./CodeEditor";
 import { CodingShell, Kbd, SignInNotice, useModKey } from "./CodingShell";
@@ -43,12 +45,16 @@ interface GradeResponse {
   output?: string;
   error?: string;
   executionTime?: number;
+  /** True when nothing ran: the answer was not checked. */
+  unavailable?: boolean;
 }
 
 type Verdict =
   | { kind: "idle" }
   | { kind: "passed"; feedback: string; points: number; time: number }
   | { kind: "failed"; feedback: string; error?: string; time: number }
+  // The runner could not run anything. Not an attempt: nothing is marked.
+  | { kind: "paused"; message: string }
   | { kind: "problem"; message: string; signedOut?: boolean };
 
 // Grading and answers live in /api/coding/challenges/submit; the page
@@ -180,6 +186,7 @@ function ChallengeWorkspace() {
   const [filter, setFilter] = useState<Filter>("All");
   const [showHint, setShowHint] = useState(false);
   const [checking, setChecking] = useState(false);
+  const runner = useRunnerStatus();
   const [verdict, setVerdict] = useState<Verdict>({ kind: "idle" });
   const resultRef = useRef<HTMLDivElement>(null);
 
@@ -284,10 +291,18 @@ function ChallengeWorkspace() {
         body: JSON.stringify({ challengeId: selected.id, code }),
       });
 
-      const data = (await response.json()) as GradeResponse;
+      const data = (await response.json().catch(() => ({}))) as GradeResponse;
 
       if (response.status === 401) {
         setVerdict({ kind: "problem", message: data.error ?? "Sign in to check your answer.", signedOut: true });
+        return;
+      }
+
+      // The runner is off, starting or busy: the answer was never checked,
+      // so it is not marked right or wrong.
+      if (data.unavailable === true || response.status >= 500) {
+        recheckRunner();
+        setVerdict({ kind: "paused", message: data.error ?? RUNNER_PAUSED_MESSAGE });
         return;
       }
 
@@ -322,10 +337,12 @@ function ChallengeWorkspace() {
       });
     } catch (error) {
       console.error("Challenge grading error:", error);
-      setVerdict({
-        kind: "problem",
-        message: error instanceof Error ? error.message : "Unexpected grading error.",
-      });
+      // A dropped connection is not a wrong answer either.
+      setVerdict(
+        error instanceof TypeError
+          ? { kind: "paused", message: "We couldn't reach the server. Your code is still here; check your connection and try again." }
+          : { kind: "problem", message: error instanceof Error ? error.message : "Unexpected grading error." },
+      );
     } finally {
       setChecking(false);
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
@@ -502,8 +519,11 @@ function ChallengeWorkspace() {
               <button
                 type="button"
                 onClick={() => void runChallenge()}
-                disabled={checking}
-                className="qc-run inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg pl-3.5 pr-2.5 text-[13px] font-semibold text-white shadow-[0_8px_24px_-10px_rgba(124,58,237,.8)] disabled:cursor-wait disabled:opacity-70"
+                disabled={checking || runner.paused}
+                title={runner.paused ? "Checking answers is paused right now" : undefined}
+                className={`qc-run inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg pl-3.5 pr-2.5 text-[13px] font-semibold text-white shadow-[0_8px_24px_-10px_rgba(124,58,237,.8)] ${
+                  runner.paused ? "disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale" : "disabled:cursor-wait disabled:opacity-70"
+                }`}
               >
                 {checking ? <Loader2 size={14} className="animate-spin" /> : <Play size={13} fill="currentColor" />}
                 {checking ? "Checking" : "Check answer"}
@@ -532,6 +552,7 @@ function ChallengeWorkspace() {
             <Result
               verdict={verdict}
               checking={checking}
+              paused={runner.paused}
               mod={mod}
               onNext={nextChallenge ? () => selectChallenge(nextChallenge) : undefined}
               onHint={() => setShowHint(true)}
@@ -546,12 +567,14 @@ function ChallengeWorkspace() {
 function Result({
   verdict,
   checking,
+  paused,
   mod,
   onNext,
   onHint,
 }: {
   verdict: Verdict;
   checking: boolean;
+  paused: boolean;
   mod: string;
   onNext?: () => void;
   onHint: () => void;
@@ -565,7 +588,15 @@ function Result({
     );
   }
 
+  if (verdict.kind === "paused") {
+    return <RunnerPausedNotice message={`${verdict.message} This did not count as an attempt.`} />;
+  }
+
   if (verdict.kind === "idle") {
+    if (paused) {
+      return <RunnerPausedNotice message="Checking answers is paused right now. Your code is still here; try again later." />;
+    }
+
     return (
       <p className="py-2 text-[13px] text-slate-500">
         When you&apos;re ready, press <Kbd>{mod}</Kbd> <Kbd>Enter</Kbd> or Check answer. Your code runs on the simulator and
