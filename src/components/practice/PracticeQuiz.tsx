@@ -2359,11 +2359,13 @@ function BubbleRow<T extends number>({
             aria-checked={active}
             onClick={() => onChange(option.value)}
             className={`relative flex items-center justify-center rounded-full border-[1.5px] font-serif font-semibold tabular-nums transition-colors ${dimension} ${
-              active ? "border-ink text-white" : "border-ink/50 bg-white text-ink hover:border-ink"
+              active ? "border-ink" : "border-ink/50 bg-white text-ink hover:border-ink"
             }`}
           >
             {active && <span className="ql-bubble-fill absolute inset-[3px] rounded-full bg-ink" />}
-            <span className="relative">{option.label}</span>
+            {/* The paper colour on the ink fill: the pair flips together, so
+                the number stays readable in light and dark. */}
+            <span className={`relative z-10 ${active ? "text-sheet" : ""}`}>{option.label}</span>
           </button>
         );
       })}
