@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { adminErrorResponse, requireAdminApi, writeAdminAuditLog } from "@/lib/admin";
 import { getResource, validateFields, type ResourceDef } from "@/lib/admin-resources";
+import { publishProblem, type BankQuestion } from "@/lib/practice/question-quality";
 import { broadcastNotification } from "@/lib/notifications/notify";
 import type { NotificationType } from "@/lib/notifications/notification-service";
 
@@ -153,6 +154,16 @@ function checkQuestion(payload: Record<string, unknown>, current?: Row): string 
   return null;
 }
 
+function toBankQuestion(row: Row): BankQuestion {
+  return {
+    id: String(row.id),
+    question: typeof row.question === "string" ? row.question : "",
+    options: Array.isArray(row.options) ? row.options.map(String) : [],
+    correctAnswer: typeof row.correct_answer === "number" ? row.correct_answer : null,
+    explanation: typeof row.explanation === "string" ? row.explanation : null,
+  };
+}
+
 /* ----------------------------------------------------------------- POST */
 
 const NOTIFICATION_TYPE: Record<string, NotificationType> = { challenge: "new_challenge", achievement: "achievement", security: "security" };
@@ -282,6 +293,24 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     if (resource === "questionBank") {
       const problem = checkQuestion(payload, oldRow);
       if (problem) return fail(problem);
+
+      // A question learners can see must be fair to mark: four different
+      // options, one specific stem, and no wrong option that is true.
+      const next = { ...oldRow, ...payload };
+      if (next.status === "published") {
+        const { data: bank, error: bankError } = await db
+          .from("practice_questions")
+          .select("id, question, options, correct_answer")
+          .eq("status", "published")
+          .neq("id", id)
+          .limit(5000);
+        if (bankError) throw bankError;
+        const unfair = publishProblem(
+          toBankQuestion(next),
+          ((bank ?? []) as Row[]).map(toBankQuestion),
+        );
+        if (unfair) return fail(`${unfair} Save it as a draft until it is fixed.`);
+      }
     }
     if (resource === "reports" && typeof payload.status === "string") {
       const closed = payload.status === "resolved" || payload.status === "dismissed";

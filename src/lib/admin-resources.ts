@@ -237,7 +237,7 @@ export const ADMIN_RESOURCES = {
       { key: "options", label: "Options (JSON list)", type: "json", required: true, hint: 'For example ["first", "second", "third", "fourth"].' },
       { key: "correct_answer", label: "Correct option (0 = first)", type: "number", required: true },
       { key: "explanation", label: "Explanation", type: "textarea", max: 4000 },
-      { key: "difficulty", label: "Difficulty", type: "enum", options: ["easy", "medium", "hard"], required: true },
+      { key: "difficulty", label: "Difficulty", type: "enum", options: ["easy", "medium", "difficult"], required: true },
       { key: "topic", label: "Topic", type: "text", max: 200 },
       { key: "status", label: "Status", type: "enum", options: ["published", "draft"], required: true },
     ],
