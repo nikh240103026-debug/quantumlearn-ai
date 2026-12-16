@@ -854,10 +854,11 @@ export default function QuantumLab() {
         </div>
       </div>
 
-      {/* Toast */}
+      {/* Toast. Below lg it sits above the floating AI Tutor button
+          (bottom-right), which would otherwise cover it. */}
       {message && (
         <div
-          className="fixed bottom-4 left-1/2 z-50 w-[min(92vw,520px)] -translate-x-1/2 bg-[#13213a] px-4 py-3 text-xs text-slate-100 shadow-2xl"
+          className="fixed bottom-24 left-1/2 z-50 lg:bottom-4 w-[min(92vw,520px)] -translate-x-1/2 bg-[#13213a] px-4 py-3 text-xs text-slate-100 shadow-2xl"
           role="status"
           aria-live="polite"
         >
