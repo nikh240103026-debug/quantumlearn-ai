@@ -97,7 +97,7 @@ export default async function MasterclassPage({ searchParams }: { searchParams: 
               />
             ) : (
               <div className="rounded-2xl bg-gradient-to-br from-amber-500/15 via-white/[.04] to-white/[.04] p-5 text-sm leading-6 text-white/80">
-                <p className="flex items-center gap-2 font-semibold text-amber-100"><Crown size={16} className="text-amber-300" /> Premium extras, free while the course is being released</p>
+                <p className="flex items-center gap-2 font-semibold text-amber-100"><Crown size={16} className="text-amber-300" /> Free while the course is being released</p>
                 <p className="mt-2">Watch every lecture, take its quiz, do its lab exercise and track your progress. Finish a level to earn its certificate.</p>
               </div>
             )}

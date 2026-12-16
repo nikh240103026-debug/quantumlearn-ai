@@ -7,7 +7,11 @@ const TONES = {
   tier: "bg-gradient-to-r from-[var(--tier-light)] to-[var(--tier)] text-[var(--tier-ink)] shadow-black/40",
 };
 
-/** The "Premium" tag of the Quantum Lab Masterclass. */
+/**
+ * The tag of the Quantum Lab Masterclass. Everything on the site is free
+ * for now, so it says so instead of "Premium" (which read as paid). Put
+ * "Premium" back here when paid plans exist.
+ */
 export function PremiumBadge({ size = "sm", tone = "gold", className = "" }: { size?: "xs" | "sm"; tone?: keyof typeof TONES; className?: string }) {
   const small = size === "xs";
   return (
@@ -16,7 +20,7 @@ export function PremiumBadge({ size = "sm", tone = "gold", className = "" }: { s
         small ? "px-1.5 py-px text-[9px]" : "px-2.5 py-0.5 text-[10px]"
       } ${className}`}
     >
-      <Crown size={small ? 9 : 11} strokeWidth={2.5} aria-hidden="true" /> Premium
+      <Crown size={small ? 9 : 11} strokeWidth={2.5} aria-hidden="true" /> {small ? "Free" : "Free while in release"}
     </span>
   );
 }
