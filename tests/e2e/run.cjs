@@ -111,6 +111,33 @@ test("signed-out visitors are sent to login", async ({ anonymous }) => {
   }
 });
 
+test("signed-out visitors see the public lesson list instead of a sign-in wall for the roadmap and courses", async ({ anonymous }) => {
+  for (const [p, what] of [["/roadmap", "Your learning roadmap"], ["/courses", "Enrolling in courses"]]) {
+    await anonymous.goto(B + p);
+    equal(new URL(anonymous.url()).pathname, "/lessons");
+    await anonymous.waitForSelector(`text=${what}`);
+    await anonymous.waitForSelector("a[href='/signup']:has-text('Sign up free')");
+    // Log in comes back to the page they wanted.
+    equal(await anonymous.locator("a:has-text('Log in')").last().getAttribute("href"), `/login?next=${encodeURIComponent(p)}`);
+  }
+});
+
+test("dashboard numbers keep their real value when the page jumps past them", async ({ page }) => {
+  await page.goto(B + "/dashboard");
+  await page.waitForSelector("text=How you learn, in numbers.", { state: "attached" });
+  // Jump straight past Insights, the way the section links do.
+  await page.evaluate(() => document.getElementById("activity").scrollIntoView({ behavior: "instant" }));
+  await page.waitForTimeout(800);
+  const mastery = await page.evaluate(
+    () => [...document.querySelectorAll("p")].find((p) => p.textContent === "Mastery profile").nextElementSibling.textContent,
+  );
+  const header = await page.evaluate(
+    () => [...document.querySelectorAll("p")].find((p) => p.textContent === "Mastery").previousElementSibling.textContent,
+  );
+  equal(mastery, header);
+  equal(header === "0%", false);
+});
+
 test("signup refuses under-18s", async ({ anonymous }) => {
   await anonymous.goto(B + "/signup");
   await anonymous.click("text=Got it");
