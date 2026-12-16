@@ -120,6 +120,8 @@ export default function QuestionsClient() {
 
   const [topic, setTopic] = useState("all");
   const [search, setSearch] = useState("");
+  // Filters or a search are hiding questions.
+  const narrowed = filter !== "all" || topic !== "all" || search.trim() !== "";
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -359,27 +361,31 @@ export default function QuestionsClient() {
               </button>
             </div>
           ) : questions.length === 0 ? (
-            <div className="py-20 text-center">
-              <MessageCircle className="mx-auto h-10 w-10 text-white/15" />
-
-              <h2 className="mt-5 text-2xl font-medium">
-                No questions found.
-              </h2>
-
-              <p className="mt-3 text-sm text-white/35">
-                Be the first to ask about
-                something you are learning.
-              </p>
-
-              <button
-                onClick={() =>
-                  setShowAsk(true)
-                }
-                className="mt-7 bg-blue-600 px-5 py-3 text-sm font-semibold"
-              >
-                Ask the first question
-              </button>
-            </div>
+            narrowed ? (
+              <div className="py-20 text-center">
+                <MessageCircle className="mx-auto h-10 w-10 text-white/15" />
+                <h2 className="mt-5 text-2xl font-medium">No questions match.</h2>
+                <p className="mt-3 text-sm text-white/55">Try another topic or search, or ask it yourself.</p>
+                <div className="mt-7 flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilter("all");
+                      setTopic("all");
+                      setSearch("");
+                    }}
+                    className="bg-white/[.07] px-5 py-3 text-sm font-semibold hover:bg-white/[.12]"
+                  >
+                    Show all questions
+                  </button>
+                  <button type="button" onClick={() => setShowAsk(true)} className="bg-blue-600 px-5 py-3 text-sm font-semibold">
+                    Ask a question
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <QuietHere first onAsk={() => setShowAsk(true)} />
+            )
           ) : (
             <div className="space-y-3">
               {questions.map(
@@ -488,6 +494,9 @@ export default function QuestionsClient() {
                   </Link>
                 ),
               )}
+
+              {/* A nearly empty board: invite more questions. */}
+              {!narrowed && questions.length < 3 && <QuietHere onAsk={() => setShowAsk(true)} />}
             </div>
           )}
         </div>
@@ -505,6 +514,28 @@ export default function QuestionsClient() {
         />
       )}
     </main>
+  );
+}
+
+/** Shown when the board is empty or has only a question or two. */
+function QuietHere({ first = false, onAsk }: { first?: boolean; onAsk: () => void }) {
+  return (
+    <div className={`${first ? "py-16" : "mt-6"} bg-blue-500/[.07] px-6 py-8 text-center sm:px-10`}>
+      <MessageCircle className="mx-auto h-9 w-9 text-blue-300/60" />
+      <h2 className="mt-4 text-xl font-medium">{first ? "Ask the first question" : "It's quiet here so far"}</h2>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/60">
+        Stuck on a lesson, a circuit or some code? Ask here and other learners can answer. Need help right now? The AI
+        tutor answers straight away.
+      </p>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <button type="button" onClick={onAsk} className="bg-blue-600 px-5 py-3 text-sm font-semibold">
+          {first ? "Ask the first question" : "Ask a question"}
+        </button>
+        <Link href="/ai-tutor?source=%2Fquestions" className="bg-white/[.07] px-5 py-3 text-sm font-semibold hover:bg-white/[.12]">
+          Ask the AI tutor
+        </Link>
+      </div>
+    </div>
   );
 }
 
