@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { buildSystemInstruction } from "@/lib/tutor-prompt";
+import { buildSystemInstruction, type TutorLesson } from "@/lib/tutor-prompt";
+import { chatTitleFrom, isPlaceholderTitle, lessonExcerpt, lessonSlugOf } from "@/lib/tutor-context";
 import {
   aiPreferencesInstruction,
   getAiTutorPreferences,
@@ -537,6 +538,34 @@ function getGeminiHistory(
     }));
 }
 
+/**
+ * The lesson the chat was opened from, so the tutor really has it. Read
+ * with the learner's own client: RLS hides lessons they can't open.
+ */
+async function tutorLesson(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  slug: string | null,
+): Promise<TutorLesson | null> {
+  if (!slug) return null;
+  try {
+    const { data, error } = await supabase
+      .from("lessons")
+      .select("title, slug, description, content")
+      .eq("slug", slug)
+      .eq("is_published", true)
+      .maybeSingle();
+    if (error || !data) return null;
+    return {
+      title: String(data.title),
+      slug: String(data.slug),
+      description: typeof data.description === "string" ? data.description : null,
+      excerpt: lessonExcerpt(typeof data.content === "string" ? data.content : ""),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** The learner's real lesson progress, so recommendations name real next steps. */
 async function learnerProgress(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
@@ -685,9 +714,7 @@ export async function POST(
       };
     } else {
       const initialTitle =
-        message.length > 60
-          ? `${message.slice(0, 57)}...`
-          : message;
+        chatTitleFrom(message);
 
       const { data, error } = await supabase
         .from("ai_conversations")
@@ -782,6 +809,23 @@ export async function POST(
       conversation.context = mergedContext;
     }
 
+    // Chats made with a placeholder name (the phone app creates them
+    // first) are named after their first question, like web chats.
+    if (isPlaceholderTitle(conversation.title)) {
+      const title = chatTitleFrom(message);
+      const { error: titleError } = await supabase
+        .from("ai_conversations")
+        .update({ title })
+        .eq("id", conversationId)
+        .eq("user_id", user.id);
+
+      if (titleError) {
+        console.warn("Unable to name AI conversation:", titleError);
+      } else {
+        conversation.title = title;
+      }
+    }
+
     const {
       data: previousMessages,
       error: historyError,
@@ -845,6 +889,7 @@ export async function POST(
         conversation.context_type,
         conversation.context,
         await learnerProgress(supabase, user.id),
+        await tutorLesson(supabase, lessonSlugOf(conversation.context)),
       ) +
       "\n\n" +
       aiPreferencesInstruction(

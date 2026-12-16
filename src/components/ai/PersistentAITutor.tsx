@@ -50,6 +50,8 @@ type Message = {
 
 type PersistentAITutorProps = {
   initialTopic?: string;
+  /** Title of the lesson the tutor was opened from (checked on the server). */
+  lessonTitle?: string;
   initialContext?: TutorContext;
   className?: string;
 };
@@ -168,7 +170,7 @@ function SmallButton({ onClick, label, disabled, children }: { onClick: () => vo
   );
 }
 
-export default function PersistentAITutor({ initialTopic, initialContext = {}, className = "" }: PersistentAITutorProps) {
+export default function PersistentAITutor({ initialTopic, lessonTitle, initialContext = {}, className = "" }: PersistentAITutorProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -195,6 +197,13 @@ export default function PersistentAITutor({ initialTopic, initialContext = {}, c
     [initialContext, initialTopic],
   );
   const selected = conversations.find((item) => item.id === selectedId) ?? null;
+  // The lesson this chat is about: a new chat started from a lesson, or a
+  // chat that was started from the same lesson.
+  const aboutLesson =
+    lessonTitle && initialContext.lessonSlug && (!selected || selected.context?.lessonSlug === initialContext.lessonSlug)
+      ? lessonTitle
+      : null;
+  const subject = initialTopic ?? lessonTitle;
   const shown = messages.filter((message) => message.role !== "system");
   const filtered = query.trim()
     ? conversations.filter((item) => (item.title ?? "").toLowerCase().includes(query.trim().toLowerCase()))
@@ -287,7 +296,7 @@ export default function PersistentAITutor({ initialTopic, initialContext = {}, c
         body: JSON.stringify({
           conversationId: startedIn,
           message: content,
-          contextType: selected?.context_type ?? (initialTopic ? "topic" : "general"),
+          contextType: selected?.context_type ?? (initialTopic ? "topic" : initialContext.lessonSlug ? "lesson" : "general"),
           context,
         }),
       });
@@ -470,7 +479,14 @@ export default function PersistentAITutor({ initialTopic, initialContext = {}, c
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-semibold">{selected ? shortTitle(selected.title) : "New chat"}</h1>
-            {initialTopic && <p className="truncate text-[11px] text-blue-300">Topic: {initialTopic}</p>}
+            {aboutLesson ? (
+              <p className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate rounded-full bg-blue-400/[.12] px-2 py-0.5 text-[11px] text-blue-200">
+                <span className="text-blue-300/80">Asking about:</span>
+                <span className="truncate font-medium">{aboutLesson}</span>
+              </p>
+            ) : (
+              initialTopic && <p className="truncate text-[11px] text-blue-300">Topic: {initialTopic}</p>
+            )}
           </div>
           {selectedId && (
             <button type="button" onClick={() => void choose(null)} disabled={sending} className="flex items-center gap-1.5 rounded-full bg-white/[.07] px-3 py-1.5 text-xs font-medium transition hover:bg-white/[.14] disabled:opacity-50">
@@ -508,13 +524,13 @@ export default function PersistentAITutor({ initialTopic, initialContext = {}, c
                 What shall we explore?
               </h2>
               <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-white/70">
-                {initialTopic
-                  ? `Ask anything about ${initialTopic}: an explanation, an example, a quiz or a study plan.`
+                {subject
+                  ? `Ask anything about ${subject}: an explanation, an example, a quiz or a study plan.`
                   : "Ask about qubits, gates, circuits, algorithms or anything in your lessons."}
               </p>
               <div className="mt-6 grid w-full max-w-2xl gap-2 sm:grid-cols-2">
-                {(initialTopic
-                  ? [`Explain ${initialTopic} simply`, `Give me an example of ${initialTopic}`, `Quiz me on ${initialTopic}`, `Common mistakes with ${initialTopic}`]
+                {(subject
+                  ? [`Explain ${subject} simply`, `Give me an example of ${subject}`, `Quiz me on ${subject}`, `Common mistakes with ${subject}`]
                   : STARTERS
                 ).map((starter) => (
                   <button

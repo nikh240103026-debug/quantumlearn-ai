@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import PersistentAITutor from "@/components/ai/PersistentAITutor";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { signInPath } from "@/lib/return-to";
+import { lessonSlugFromSource } from "@/lib/tutor-context";
 
 export const metadata: Metadata = { title: "AI Tutor", robots: { index: false } };
 
@@ -44,18 +45,33 @@ export default async function AITutorPage({
   const reason = getParam(params.reason);
   const chapter = getParam(params.chapter);
   const lessonId = getParam(params.lessonId);
-  const lessonSlug = getParam(params.lessonSlug);
+  // Opened from a lesson page: that lesson is what the learner is asking about.
+  const lessonSlug = getParam(params.lessonSlug) ?? lessonSlugFromSource(source) ?? undefined;
+
+  // Its title, for the "Asking about" chip. Read with the learner's own
+  // client, so a lesson they can't open is never named.
+  let lessonTitle: string | undefined;
+  if (lessonSlug) {
+    const { data: lesson } = await supabase
+      .from("lessons")
+      .select("title")
+      .eq("slug", lessonSlug)
+      .eq("is_published", true)
+      .maybeSingle();
+    if (typeof lesson?.title === "string") lessonTitle = lesson.title;
+  }
 
   return (
     <main className="min-h-screen bg-[#05070d]">
       <PersistentAITutor
         initialTopic={topic}
+        lessonTitle={lessonTitle}
         initialContext={{
           source: source ?? "ai-tutor",
           reason,
           chapter,
           lessonId,
-          lessonSlug,
+          lessonSlug: lessonTitle ? lessonSlug : undefined,
         }}
       />
     </main>

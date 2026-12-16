@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { sanitizeAiContext } from "@/lib/ai-guards";
 import { maintenancePause } from "@/lib/maintenance";
+import { chatTitleFrom, isPlaceholderTitle } from "@/lib/tutor-context";
 
 type CreateConversationBody = {
   title?: string;
@@ -86,9 +87,46 @@ export async function GET() {
       );
     }
 
+    const conversations = data ?? [];
+
+    /*
+     * Older chats were saved as "New conversation". Show them under their
+     * first question instead (display only: the chat is renamed for good
+     * the next time a message is sent in it).
+     */
+    const unnamed = conversations
+      .filter((conversation) => isPlaceholderTitle(conversation.title))
+      .map((conversation) => conversation.id)
+      .slice(0, 200);
+
+    if (unnamed.length) {
+      const { data: firstQuestions } = await supabase
+        .from("ai_messages")
+        .select("conversation_id, content, created_at")
+        .in("conversation_id", unnamed)
+        .eq("user_id", user.id)
+        .eq("role", "user")
+        .order("created_at", { ascending: true })
+        .limit(2000);
+
+      const first = new Map<string, string>();
+      for (const row of firstQuestions ?? []) {
+        if (!first.has(row.conversation_id) && typeof row.content === "string") {
+          first.set(row.conversation_id, row.content);
+        }
+      }
+
+      for (const conversation of conversations) {
+        const question = first.get(conversation.id);
+        if (question && isPlaceholderTitle(conversation.title)) {
+          conversation.title = chatTitleFrom(question);
+        }
+      }
+    }
+
     return NextResponse.json(
       {
-        conversations: data ?? [],
+        conversations,
       },
       { status: 200 },
     );
