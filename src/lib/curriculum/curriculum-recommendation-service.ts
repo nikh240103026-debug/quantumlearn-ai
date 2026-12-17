@@ -1,4 +1,9 @@
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import {
+  loadTopicProgress,
+  moduleProgressOf,
+  type TopicProgress,
+} from "@/lib/curriculum/topic-progress";
 
 export type CurriculumRecommendationResult = {
   moduleId: string;
@@ -57,64 +62,57 @@ export async function getCurriculumProgress(
     };
   }
 
-  const topicIds = topics.map((topic) => topic.id);
-
-  const { data: progressRows, error: progressError } =
-    await supabase
-      .from("curriculum_topic_progress")
-      .select(
-        "topic_id, progress_percent",
-      )
-      .eq("user_id", user.id)
-      .in("topic_id", topicIds);
-
-  if (progressError) {
-    console.error(
-      "Curriculum module progress lookup error:",
-      progressError,
-    );
-
-    return {
-      moduleProgress: 0,
-      topicCount: topics.length,
-      completedTopics: 0,
-    };
-  }
-
-  const progressMap = new Map(
-    (progressRows ?? []).map((row) => [
-      row.topic_id,
-      Number(row.progress_percent ?? 0),
-    ]),
+  // Lessons and practice, by the one topic-progress rule.
+  const progress = await loadTopicProgress(
+    supabase,
+    user.id,
+    topics.map((topic) => topic.id),
   );
 
-  const totalProgress = topics.reduce(
-    (sum, topic) =>
-      sum + (progressMap.get(topic.id) ?? 0),
-    0,
+  const topicProgress = topics.map(
+    (topic) => progress.get(topic.id)!,
   );
-
-  const moduleProgress = Math.round(
-    clamp(
-      totalProgress / topics.length,
-      0,
-      100,
-    ),
-  );
-
-  const completedTopics = topics.filter(
-    (topic) =>
-      (progressMap.get(topic.id) ?? 0) >= 80,
-  ).length;
 
   return {
-    moduleProgress,
+    moduleProgress: moduleProgressOf(topicProgress),
     topicCount: topics.length,
-    completedTopics,
+    completedTopics: topicProgress.filter(
+      (topic) => topic.completed,
+    ).length,
   };
 }
 
-export async function getOverallCurriculumProgress() {
+export type CurriculumOverviewTopic = {
+  id: string;
+  module_id: string;
+  title: string;
+  description: string | null;
+  order_index: number;
+  progress: TopicProgress;
+};
+
+export type CurriculumOverviewModule = {
+  id: string;
+  module_number: number;
+  slug: string;
+  title: string;
+  description: string | null;
+  weight: number;
+  progress: number;
+  completedTopics: number;
+  totalTopics: number;
+  topics: CurriculumOverviewTopic[];
+};
+
+/**
+ * Every published module with its topics and the signed-in learner's
+ * progress, in one pass (one sign-in check, a handful of queries). Null
+ * when nobody is signed in or the modules can't be read.
+ */
+export async function getCurriculumOverview(): Promise<{
+  modules: CurriculumOverviewModule[];
+  overallProgress: number;
+} | null> {
   const supabase = await createSupabaseServerClient();
 
   const {
@@ -122,37 +120,71 @@ export async function getOverallCurriculumProgress() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return 0;
+    return null;
   }
 
-  const { data: modules, error: modulesError } =
-    await supabase
+  const [modulesResult, topicsResult] = await Promise.all([
+    supabase
       .from("curriculum_modules")
-      .select("id, weight")
+      .select("id, module_number, slug, title, description, weight")
       .eq("is_published", true)
-      .order("module_number", {
-        ascending: true,
-      });
+      .order("module_number", { ascending: true }),
+    supabase
+      .from("curriculum_topics")
+      .select("id, module_id, title, description, order_index")
+      .eq("is_published", true)
+      .order("order_index", { ascending: true }),
+  ]);
 
-  if (modulesError || !modules?.length) {
-    return 0;
-  }
-
-  let weightedProgress = 0;
-  let totalWeight = 0;
-
-  for (const curriculumModule of modules) {
-    const progress = await getCurriculumProgress(
-      curriculumModule.id,
+  if (modulesResult.error || topicsResult.error) {
+    console.error(
+      "Curriculum overview lookup error:",
+      modulesResult.error ?? topicsResult.error,
     );
 
-    const weight = Number(curriculumModule.weight ?? 0);
-
-    weightedProgress +=
-      progress.moduleProgress * weight;
-
-    totalWeight += weight;
+    return null;
   }
+
+  const topics = topicsResult.data ?? [];
+
+  const progress = await loadTopicProgress(
+    supabase,
+    user.id,
+    topics.map((topic) => topic.id),
+  );
+
+  const modules = (modulesResult.data ?? []).map((module) => {
+    const own = topics
+      .filter((topic) => topic.module_id === module.id)
+      .map((topic) => ({
+        ...topic,
+        progress: progress.get(topic.id)!,
+      }));
+
+    return {
+      ...module,
+      weight: Number(module.weight ?? 0),
+      progress: moduleProgressOf(own.map((topic) => topic.progress)),
+      completedTopics: own.filter((topic) => topic.progress.completed).length,
+      totalTopics: own.length,
+      topics: own,
+    };
+  });
+
+  return {
+    modules,
+    overallProgress: weightedProgress(modules),
+  };
+}
+
+/** Modules' progress weighted by their weight, 0-100. */
+function weightedProgress(
+  modules: ReadonlyArray<{ progress: number; weight: number }>,
+): number {
+  const totalWeight = modules.reduce(
+    (sum, module) => sum + module.weight,
+    0,
+  );
 
   if (totalWeight <= 0) {
     return 0;
@@ -160,11 +192,18 @@ export async function getOverallCurriculumProgress() {
 
   return Math.round(
     clamp(
-      weightedProgress / totalWeight,
+      modules.reduce(
+        (sum, module) => sum + module.progress * module.weight,
+        0,
+      ) / totalWeight,
       0,
       100,
     ),
   );
+}
+
+export async function getOverallCurriculumProgress() {
+  return (await getCurriculumOverview())?.overallProgress ?? 0;
 }
 
 export async function createNextTopicRecommendation(
@@ -209,34 +248,18 @@ export async function createNextTopicRecommendation(
     return null;
   }
 
-  const topicIds = topics.map(
-    (topic) => topic.id,
+  // Lessons and practice, by the one topic-progress rule.
+  const progressMap = await loadTopicProgress(
+    supabase,
+    user.id,
+    topics.map((topic) => topic.id),
   );
 
-  const { data: progressRows, error: progressError } =
-    await supabase
-      .from("curriculum_topic_progress")
-      .select(
-        "topic_id, progress_percent",
-      )
-      .eq("user_id", user.id)
-      .in("topic_id", topicIds);
+  const isDone = (topicId: string) =>
+    progressMap.get(topicId)?.completed ?? false;
 
-  if (progressError) {
-    console.error(
-      "Next topic progress lookup error:",
-      progressError,
-    );
-
-    return null;
-  }
-
-  const progressMap = new Map(
-    (progressRows ?? []).map((row) => [
-      row.topic_id,
-      Number(row.progress_percent ?? 0),
-    ]),
-  );
+  const percentOf = (topicId: string) =>
+    progressMap.get(topicId)?.percent ?? 0;
 
   const currentIndex = topics.findIndex(
     (topic) => topic.id === input.topicId,
@@ -249,12 +272,10 @@ export async function createNextTopicRecommendation(
 
   const nextIncomplete =
     topicsAfterCurrent.find(
-      (topic) =>
-        (progressMap.get(topic.id) ?? 0) < 80,
+      (topic) => !isDone(topic.id),
     ) ??
     topics.find(
-      (topic) =>
-        (progressMap.get(topic.id) ?? 0) < 80,
+      (topic) => !isDone(topic.id),
     );
 
   if (!nextIncomplete) {
@@ -262,17 +283,19 @@ export async function createNextTopicRecommendation(
   }
 
   const currentProgress =
-    progressMap.get(input.topicId) ?? 0;
+    percentOf(input.topicId);
+
+  const currentDone = isDone(input.topicId);
 
   const nextProgress =
-    progressMap.get(nextIncomplete.id) ?? 0;
+    percentOf(nextIncomplete.id);
 
   let reason =
     "Continue with the next topic in your learning path.";
 
   let priority = 50;
 
-  if (currentProgress >= 80) {
+  if (currentDone) {
     reason =
       "You have made strong progress on the current topic. Continue to the next topic.";
     priority = 90;

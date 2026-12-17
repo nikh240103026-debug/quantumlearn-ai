@@ -5,8 +5,8 @@ import { ChapterVideos } from "@/components/learning/ChapterVideos";
 import { MasterclassPlates } from "@/components/learning/MasterclassPlates";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import {
-  getCurriculumProgress,
-  getOverallCurriculumProgress,
+  getCurriculumOverview,
+  type CurriculumOverviewModule,
 } from "@/lib/curriculum/curriculum-recommendation-service";
 import {
   ArrowRight,
@@ -26,9 +26,6 @@ import {
   Trophy,
   Zap,
 } from "lucide-react";
-
-// Same threshold the curriculum recommendation service uses.
-const TOPIC_COMPLETE_PERCENT = 80;
 
 type Lesson = {
   id: string;
@@ -60,12 +57,6 @@ type CurriculumTopic = {
   description: string | null;
   module_id: string;
   order_index: number;
-};
-
-type CurriculumModuleProgress = CurriculumModule & {
-  progress: number;
-  completedTopics: number;
-  totalTopics: number;
 };
 
 type RoadmapStage = {
@@ -438,47 +429,17 @@ export default async function RoadmapPage() {
   // ------------------------------------------------------------
 
   let curriculumOverallProgress = 0;
-  let curriculumModules: CurriculumModuleProgress[] = [];
+  let curriculumModules: CurriculumOverviewModule[] = [];
   let recommendedTopic: CurriculumTopic | null = null;
   let recommendedModule: CurriculumModule | null = null;
 
   try {
-    curriculumOverallProgress =
-      await getOverallCurriculumProgress();
+    // Modules, topics and progress in one pass. Topic progress counts
+    // finished lessons as well as practice (lib/curriculum/topic-progress).
+    const overview = await getCurriculumOverview();
 
-    const { data: modulesData } = await supabase
-      .from("curriculum_modules")
-      .select(
-        "id, module_number, slug, title, description, weight",
-      )
-      .eq("is_published", true)
-      .order("module_number", {
-        ascending: true,
-      });
-
-    const modules = (modulesData ?? []) as CurriculumModule[];
-
-    curriculumModules = await Promise.all(
-      modules.map(async (module) => {
-        const progressData =
-          await getCurriculumProgress(module.id);
-
-        return {
-          ...module,
-          progress: Math.min(
-            100,
-            Math.max(
-              0,
-              Math.round(progressData.moduleProgress),
-            ),
-          ),
-          completedTopics:
-            progressData.completedTopics,
-          totalTopics:
-            progressData.topicCount,
-        };
-      }),
-    );
+    curriculumOverallProgress = overview?.overallProgress ?? 0;
+    curriculumModules = overview?.modules ?? [];
 
     const { data: recommendation } = await supabase
       .from("curriculum_recommendations")
@@ -495,87 +456,30 @@ export default async function RoadmapPage() {
       .limit(1)
       .maybeSingle();
 
-    if (recommendation?.topic_id) {
-      const { data: topicData } = await supabase
-        .from("curriculum_topics")
-        .select(
-          "id, title, description, module_id, order_index",
-        )
-        .eq("id", recommendation.topic_id)
-        .eq("is_published", true)
-        .maybeSingle();
+    const topics = curriculumModules.flatMap(
+      (module) => module.topics,
+    );
 
+    if (recommendation?.topic_id) {
       recommendedTopic =
-        (topicData as CurriculumTopic | null) ?? null;
+        topics.find(
+          (topic) => topic.id === recommendation.topic_id,
+        ) ?? null;
     }
 
     if (recommendation?.module_id) {
-      const { data: moduleData } = await supabase
-        .from("curriculum_modules")
-        .select(
-          "id, module_number, slug, title, description, weight",
-        )
-        .eq("id", recommendation.module_id)
-        .eq("is_published", true)
-        .maybeSingle();
-
       recommendedModule =
-        (moduleData as CurriculumModule | null) ?? null;
+        curriculumModules.find(
+          (module) => module.id === recommendation.module_id,
+        ) ?? null;
     }
 
-    // Fallback: first incomplete topic in module order.
+    // Fallback: the first topic, in module order, that isn't completed.
     if (!recommendedTopic) {
-      for (const curriculumModule of modules) {
-        const progressData =
-          await getCurriculumProgress(curriculumModule.id);
-
-        if (progressData.moduleProgress >= 100) {
-          continue;
-        }
-
-        const { data: topicsData } = await supabase
-          .from("curriculum_topics")
-          .select(
-            "id, title, description, module_id, order_index",
-          )
-          .eq("module_id", curriculumModule.id)
-          .eq("is_published", true)
-          .order("order_index", {
-            ascending: true,
-          });
-
-        const topics =
-          (topicsData ?? []) as CurriculumTopic[];
-
-        // Pick the first topic (in order) that isn't completed yet.
-        // Indexing by the completed COUNT assumed completed topics come
-        // first, and could recommend one the learner already finished.
-        const { data: topicProgressRows } = await supabase
-          .from("curriculum_topic_progress")
-          .select("topic_id, progress_percent")
-          .eq("user_id", user.id)
-          .in(
-            "topic_id",
-            topics.map((topic) => topic.id),
-          );
-
-        const completedTopicIds = new Set(
-          (topicProgressRows ?? [])
-            .filter(
-              (row) =>
-                Number(row.progress_percent ?? 0) >=
-                TOPIC_COMPLETE_PERCENT,
-            )
-            .map((row) => String(row.topic_id)),
+      for (const curriculumModule of curriculumModules) {
+        const incompleteTopic = curriculumModule.topics.find(
+          (topic) => !topic.progress.completed,
         );
-
-        const incompleteTopic =
-          topics.find(
-            (topic) => !completedTopicIds.has(topic.id),
-          ) ??
-          (progressData.completedTopics < topics.length
-            ? topics[0]
-            : undefined);
 
         if (incompleteTopic) {
           recommendedTopic = incompleteTopic;
@@ -590,7 +494,7 @@ export default async function RoadmapPage() {
       !recommendedModule
     ) {
       recommendedModule =
-        modules.find(
+        curriculumModules.find(
           (module) =>
             module.id === recommendedTopic?.module_id,
         ) ?? null;

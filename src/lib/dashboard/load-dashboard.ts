@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 
 import { getFinalTestForCourse } from "@/lib/assessment/assessmentService";
+import { combineTopicProgress, linkRows, moduleProgressOf } from "@/lib/curriculum/topic-progress";
 import { localDateKey } from "@/lib/local-date";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { getLearningPreferences } from "@/lib/user-preferences";
@@ -85,6 +86,7 @@ export async function loadDashboard(supabase: SupabaseClient, user: User, timeZo
     modules,
     topics,
     topicProgress,
+    lessonTopics,
     recommendation,
     flashcardsDue,
     flashcardsTotal,
@@ -159,6 +161,7 @@ export async function loadDashboard(supabase: SupabaseClient, user: User, timeZo
       .from("curriculum_topic_progress")
       .select("topic_id, progress_percent")
       .eq("user_id", user.id),
+    supabase.from("lesson_topics").select("lesson_id, topic_id"),
     supabase
       .from("curriculum_recommendations")
       .select("module_id, topic_id, reason")
@@ -239,20 +242,19 @@ export async function loadDashboard(supabase: SupabaseClient, user: User, timeZo
 
   // ------------------------------------------------------- curriculum
   const topicRows = rows<{ id: string; module_id: string; title: string; description: string | null }>(topics, "topics");
-  const topicPercent = new Map(
-    rows<{ topic_id: string; progress_percent: number | null }>(topicProgress, "topic progress").map((row) => [
-      row.topic_id,
-      Number(row.progress_percent ?? 0),
-    ]),
-  );
+  // Lessons and practice, by the one topic-progress rule (lib/curriculum/topic-progress).
+  const topicProgressById = combineTopicProgress({
+    topicIds: topicRows.map((topic) => topic.id),
+    practice: rows<{ topic_id: string; progress_percent: number | null }>(topicProgress, "topic progress"),
+    links: linkRows(lessonTopics, "DASHBOARD"),
+    publishedLessonIds: publishedIds,
+    completedLessonIds: new Set(progressRows.filter((row) => row.completed).map((row) => row.lesson_id)),
+  });
   const moduleRows = rows<{ id: string; title: string; slug: string; weight: number | null }>(modules, "modules");
   const moduleProgress = new Map<string, number>();
   for (const mod of moduleRows) {
     const own = topicRows.filter((topic) => topic.module_id === mod.id);
-    const value = own.length
-      ? own.reduce((sum, topic) => sum + Math.min(100, Math.max(0, topicPercent.get(topic.id) ?? 0)), 0) / own.length
-      : 0;
-    moduleProgress.set(mod.id, Math.round(value));
+    moduleProgress.set(mod.id, moduleProgressOf(own.map((topic) => topicProgressById.get(topic.id)!)));
   }
   const totalWeight = moduleRows.reduce((sum, mod) => sum + Number(mod.weight ?? 0), 0);
   const curriculumProgress =

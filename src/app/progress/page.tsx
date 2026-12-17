@@ -20,6 +20,22 @@ export default function ProgressPage() {
           <Topics title="Study these next" rows={data.weak} bar="bg-red-400" action="Study" />
           <Topics title="Getting there" rows={data.improving} bar="bg-amber-300" action="Improve" />
           <Topics title="Strong" rows={data.strong} bar="bg-emerald-400" action="Review" />
+          {(data.practiseNext ?? []).length > 0 && (
+            <section className={card}>
+              <h2 className="text-lg font-semibold">Lessons done, practice next</h2>
+              <p className="mt-1 text-sm text-white/65">You finished the lessons for these topics. Practise them to complete each topic.</p>
+              <ul className="mt-4 space-y-2">
+                {(data.practiseNext ?? []).map((item) => (
+                  <li key={item.href}>
+                    <Link href={item.href} className="flex items-center justify-between gap-4 rounded-xl bg-white/[.04] px-4 py-3 text-sm transition hover:bg-white/[.09]">
+                      <span>{item.title}</span>
+                      <span className="tabular-nums text-white/65">{item.percent}%</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {data.untested.length > 0 && (
             <section className={card}>
               <h2 className="text-lg font-semibold">Finished but not checked</h2>

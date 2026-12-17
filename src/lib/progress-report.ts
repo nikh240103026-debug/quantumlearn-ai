@@ -1,9 +1,20 @@
 import "server-only";
 
 import type { ApiContext } from "@/lib/api-route";
+import { combineTopicProgress, linkRows } from "@/lib/curriculum/topic-progress";
 
 export type TopicScore = { key: string; title: string; correct: number; total: number; percent: number; href: string; source: string };
-export type ProgressReport = { weak: TopicScore[]; improving: TopicScore[]; strong: TopicScore[]; untested: { title: string; href: string }[] };
+export type ProgressReport = {
+  weak: TopicScore[];
+  improving: TopicScore[];
+  strong: TopicScore[];
+  untested: { title: string; href: string }[];
+  /**
+   * Curriculum topics whose lessons are all done but whose practice hasn't
+   * reached the bar yet, so the topic isn't complete (lib/curriculum/topic-progress).
+   */
+  practiseNext: { title: string; href: string; percent: number }[];
+};
 
 /** Fewer answers than this say too little to call a topic weak or strong. */
 const MIN_ANSWERS = 3;
@@ -26,12 +37,12 @@ export function sortTopics(rows: Row[]): Pick<ProgressReport, "weak" | "improvin
 }
 
 export async function getProgressReport({ admin, supabase, user }: ApiContext): Promise<ProgressReport> {
-  const [quizzes, lessons, practice, attempts, completed] = await Promise.all([
+  const [quizzes, lessons, practice, attempts, completed, links, topicList] = await Promise.all([
     admin.from("lesson_quiz_results").select("lesson_id, correct, total").eq("user_id", user.id),
     supabase.from("lessons").select("id, title, slug").eq("is_published", true).order("order_index"),
     admin
       .from("curriculum_topic_progress")
-      .select("topic_id, questions_answered, questions_correct")
+      .select("topic_id, progress_percent, questions_answered, questions_correct")
       .eq("user_id", user.id),
     admin
       .from("assessment_attempts")
@@ -40,10 +51,12 @@ export async function getProgressReport({ admin, supabase, user }: ApiContext): 
       .order("submitted_at", { ascending: false })
       .limit(5),
     admin.from("user_progress").select("lesson_id").eq("user_id", user.id).eq("completed", true),
+    supabase.from("lesson_topics").select("lesson_id, topic_id"),
+    supabase.from("curriculum_topics").select("id, title, module_id").eq("is_published", true).order("order_index"),
   ]);
 
   // Each source is independent: one failing must not hide the others.
-  for (const result of [quizzes, lessons, practice, attempts, completed]) {
+  for (const result of [quizzes, lessons, practice, attempts, completed, topicList]) {
     if (result.error) console.error("[PROGRESS_REPORT]", result.error);
   }
 
@@ -96,5 +109,23 @@ export async function getProgressReport({ admin, supabase, user }: ApiContext): 
     .map((row) => lessonById.get(row.lesson_id)!)
     .map((lesson) => ({ title: lesson.title, href: `/learn/${lesson.slug}` }));
 
-  return { ...sortTopics(rows), untested };
+  // Topics whose lessons are done but whose practice isn't, by the same
+  // rule the roadmap uses.
+  const progress = combineTopicProgress({
+    topicIds: (topicList.data ?? []).map((topic) => topic.id),
+    practice: practice.data ?? [],
+    links: linkRows(links, "PROGRESS_REPORT"),
+    publishedLessonIds: new Set(lessonById.keys()),
+    completedLessonIds: new Set((completed.data ?? []).map((row) => row.lesson_id)),
+  });
+  const practiseNext = (topicList.data ?? [])
+    .map((topic) => ({ topic, state: progress.get(topic.id)! }))
+    .filter(({ state }) => state.linkedLessons > 0 && state.completedLessons === state.linkedLessons && !state.completed)
+    .map(({ topic, state }) => ({
+      title: topic.title,
+      href: `/practice?topicId=${encodeURIComponent(topic.id)}&moduleId=${encodeURIComponent(topic.module_id)}`,
+      percent: state.percent,
+    }));
+
+  return { ...sortTopics(rows), untested, practiseNext };
 }
