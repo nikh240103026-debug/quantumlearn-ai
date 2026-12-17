@@ -1,6 +1,7 @@
 import {
   Atom,
   Award,
+  BadgeIndianRupee,
   Blocks,
   BookOpen,
   Bot,
@@ -31,7 +32,7 @@ export type NavItem = {
   description?: string;
   icon?: LucideIcon;
   premium?: boolean;
-  /** Too many links for the desktop bar below 1440px: there it is only in search and the phone menu. */
+  /** Too many links for the desktop bar below 1600px: there it is only in search and the phone menu. */
   wideOnly?: boolean;
 };
 
@@ -137,6 +138,7 @@ export const navGroups: NavGroup[] = [
 export const standaloneNavigation: NavItem[] = [
   { name: "About", href: "/about", icon: Info },
   { name: "Resources", href: "/resources", icon: Library },
+  { name: "Pricing", href: "/pricing", icon: BadgeIndianRupee },
   { name: "Quantum Computer", href: "/quantum-computer", icon: Atom, wideOnly: true },
   { name: "Help Center", href: "/help", icon: LifeBuoy },
 ];
