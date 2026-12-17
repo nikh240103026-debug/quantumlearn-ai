@@ -36,6 +36,7 @@ import {
   apiRequest,
   inputClass,
   selectClass,
+  surface,
   textareaClass,
   timeAgo,
   useAdminFeedback,
@@ -69,6 +70,8 @@ type Draft = {
   orderIndex: string;
   durationMinutes: string;
   isPublished: boolean;
+  /** Curriculum topics this lesson counts towards (lesson_topics), sorted. */
+  topicIds: string[];
 };
 
 type Status = "all" | "published" | "draft";
@@ -79,7 +82,7 @@ type ListResponse = {
   nextOrder?: number | null;
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 };
-type OneResponse = { lesson: Lesson; progressCount: number; chapterCount: number };
+type OneResponse = { lesson: Lesson; progressCount: number; chapterCount: number; topicIds?: string[] };
 type Editor = {
   id: string | null;
   record: Lesson | null;
@@ -105,7 +108,10 @@ const EMPTY: Draft = {
   orderIndex: "",
   durationMinutes: "",
   isPublished: false,
+  topicIds: [],
 };
+
+const MAX_TOPICS = 3;
 
 /*
  * Dark preview styles. Tailwind has no typography plugin here, so the
@@ -135,7 +141,7 @@ function courseOf(lesson: Lesson): Course | null {
   return Array.isArray(lesson.courses) ? lesson.courses[0] ?? null : lesson.courses ?? null;
 }
 
-function toDraft(lesson: Lesson): Draft {
+function toDraft(lesson: Lesson, topicIds: string[] = []): Draft {
   return {
     courseId: lesson.course_id,
     title: lesson.title,
@@ -145,11 +151,84 @@ function toDraft(lesson: Lesson): Draft {
     orderIndex: String(lesson.order_index),
     durationMinutes: lesson.duration_minutes ? String(lesson.duration_minutes) : "",
     isPublished: lesson.is_published,
+    topicIds: [...topicIds].sort(),
   };
 }
 
 function sameDraft(a: Draft, b: Draft) {
-  return (Object.keys(a) as (keyof Draft)[]).every((key) => a[key] === b[key]);
+  return (Object.keys(a) as (keyof Draft)[]).every((key) =>
+    key === "topicIds" ? a.topicIds.join("|") === b.topicIds.join("|") : a[key] === b[key],
+  );
+}
+
+type TopicModule = { id: string; moduleNumber: number; title: string; topics: { id: string; title: string }[] };
+
+/**
+ * The curriculum topics a lesson counts towards: finishing the lesson moves
+ * these topics on the roadmap (lib/curriculum/topic-progress).
+ */
+function LessonTopicPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const [modules, setModules] = useState<TopicModule[] | null>(null);
+  const [problem, setProblem] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/curriculum", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then((data: { modules?: TopicModule[] }) => {
+        if (!cancelled) setModules(data.modules ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setProblem("The topic list didn't load. Close the lesson and open it again to retry.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const full = value.length >= MAX_TOPICS;
+  const toggle = (id: string) =>
+    onChange(value.includes(id) ? value.filter((item) => item !== id) : [...value, id].sort());
+
+  return (
+    <Field
+      label="Curriculum topics"
+      hint={`Finishing this lesson counts towards these topics on the roadmap. Pick up to ${MAX_TOPICS}.`}
+    >
+      <div className={`${surface} space-y-3 p-4`}>
+        {problem && <p className="text-xs text-amber-300">{problem}</p>}
+        {!modules && !problem && <p className="text-xs text-white/40">Loading topics…</p>}
+        {modules?.map((module) => (
+          <div key={module.id}>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/40">
+              M{module.moduleNumber} · {module.title}
+            </p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {module.topics.map((topic) => {
+                const on = value.includes(topic.id);
+                return (
+                  <button
+                    key={topic.id}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={!on && full}
+                    onClick={() => toggle(topic.id)}
+                    className={`rounded-full px-3 py-1 text-xs transition ${
+                      on
+                        ? "bg-blue-500/25 text-blue-100 hover:bg-blue-500/35"
+                        : "bg-white/[.06] text-white/70 hover:bg-white/[.1] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/[.06]"
+                    }`}
+                  >
+                    {topic.title}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Field>
+  );
 }
 
 function wholeNumberIn(value: string, min: number, max: number) {
@@ -279,7 +358,7 @@ export default function AdminLessonsPage() {
       try {
         // Fresh copy: the list leaves out content, and someone may have edited it since.
         const data = await apiRequest<OneResponse>(`${ENDPOINT}?id=${encodeURIComponent(id)}`);
-        const start = toDraft(data.lesson);
+        const start = toDraft(data.lesson, data.topicIds ?? []);
         setEditor({ id, record: data.lesson, original: start, progressCount: data.progressCount, chapterCount: data.chapterCount, loading: false });
         setDraft(start);
         setSlugTouched(true);
@@ -341,9 +420,10 @@ export default function AdminLessonsPage() {
         orderIndex: draft.orderIndex.trim() || null,
         durationMinutes: draft.durationMinutes.trim() || null,
         isPublished: draft.isPublished,
+        topicIds: draft.topicIds,
       };
-      const data = await apiRequest<{ lesson: Lesson }>(ENDPOINT, { method: editor.id ? "PATCH" : "POST", body: JSON.stringify(body) });
-      const saved = toDraft(data.lesson);
+      const data = await apiRequest<{ lesson: Lesson; topicIds?: string[] }>(ENDPOINT, { method: editor.id ? "PATCH" : "POST", body: JSON.stringify(body) });
+      const saved = toDraft(data.lesson, data.topicIds ?? draft.topicIds);
       // Stay in the editor; a new lesson becomes an existing one.
       setEditor((current) => (current ? { ...current, id: data.lesson.id, record: data.lesson, original: saved } : current));
       setDraft(saved);
@@ -667,6 +747,8 @@ export default function AdminLessonsPage() {
                   />
                 </div>
               </div>
+
+              <LessonTopicPicker value={draft.topicIds} onChange={(ids) => update("topicIds", ids)} />
 
               <section aria-label="Lesson content" className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">

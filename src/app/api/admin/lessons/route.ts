@@ -142,6 +142,66 @@ async function assertCourse(db: Db, courseId: string) {
   if (!data) throw new ApiFailure("The selected course no longer exists.", 404);
 }
 
+/*
+ * Curriculum topics a lesson counts towards on the roadmap (lesson_topics).
+ * Optional on POST and PATCH: leaving `topicIds` out keeps the links as
+ * they are, so older clients (the admin phone app) are unaffected.
+ */
+const MAX_LESSON_TOPICS = 3;
+
+function cleanTopicIds(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.some((id) => typeof id !== "string" || !id.trim() || id.length > 100)) {
+    throw new ApiFailure("Topics must be a list of topic ids.", 400);
+  }
+  const ids = [...new Set(value.map((id: string) => id.trim()))].sort();
+  if (ids.length > MAX_LESSON_TOPICS) throw new ApiFailure(`Pick up to ${MAX_LESSON_TOPICS} topics.`, 400);
+  return ids;
+}
+
+/** The lesson's topic ids, sorted; [] while lesson_topics doesn't exist yet. */
+async function lessonTopicIds(db: Db, lessonId: string): Promise<string[]> {
+  const { data, error } = await db.from("lesson_topics").select("topic_id").eq("lesson_id", lessonId);
+  if (error) {
+    if (MISSING_TABLE.has(error.code)) return [];
+    throw error;
+  }
+  return (data ?? []).map((row) => String(row.topic_id)).sort();
+}
+
+/** Replaces the lesson's topic links. Returns the old ids when anything changed, else null. */
+async function syncLessonTopics(db: Db, lessonId: string, topicIds: string[]): Promise<string[] | null> {
+  const previous = await lessonTopicIds(db, lessonId);
+  if (previous.join("|") === topicIds.join("|")) return null;
+
+  if (topicIds.length) {
+    const { data, error } = await db.from("curriculum_topics").select("id").in("id", topicIds);
+    if (error) throw error;
+    const known = new Set((data ?? []).map((row) => String(row.id)));
+    const unknown = topicIds.filter((id) => !known.has(id));
+    if (unknown.length) throw new ApiFailure(`Unknown topic: ${unknown[0]}.`, 400);
+  }
+
+  const removed = previous.filter((id) => !topicIds.includes(id));
+  const added = topicIds.filter((id) => !previous.includes(id));
+
+  if (removed.length) {
+    const { error } = await db.from("lesson_topics").delete().eq("lesson_id", lessonId).in("topic_id", removed);
+    if (error) {
+      if (MISSING_TABLE.has(error.code)) throw new ApiFailure("Topic links need the lesson_topics migration. Run it first.", 503);
+      throw error;
+    }
+  }
+  if (added.length) {
+    const { error } = await db.from("lesson_topics").insert(added.map((topicId) => ({ lesson_id: lessonId, topic_id: topicId })));
+    if (error) {
+      if (MISSING_TABLE.has(error.code)) throw new ApiFailure("Topic links need the lesson_topics migration. Run it first.", 503);
+      throw error;
+    }
+  }
+  return previous;
+}
+
 function conflict(error: { code?: string }): never {
   if (error.code === "23505") throw new ApiFailure("Another lesson already uses this slug or order.", 409);
   throw error;
@@ -158,11 +218,12 @@ export async function GET(request: NextRequest) {
       const { data, error } = await db.from("lessons").select(FULL_FIELDS).eq("id", id).maybeSingle();
       if (error) throw error;
       if (!data) throw new ApiFailure("Lesson not found. It may have been deleted.", 404);
-      const [progressCount, chapterCount] = await Promise.all([
+      const [progressCount, chapterCount, topicIds] = await Promise.all([
         count(db, "user_progress", "lesson_id", id),
         count(db, "chapters", "lesson_id", id),
+        lessonTopicIds(db, id),
       ]);
-      return { lesson: data, progressCount, chapterCount };
+      return { lesson: data, progressCount, chapterCount, topicIds };
     }
 
     const page = Math.max(1, Math.floor(Number(params.get("page")) || 1));
@@ -211,6 +272,7 @@ export async function POST(request: NextRequest) {
     const courseId = uuid(body.courseId, "Pick a course for this lesson.");
     const title = cleanTitle(body.title);
     const slug = cleanSlug(body.slug || title);
+    const topicIds = cleanTopicIds(body.topicIds);
 
     await assertCourse(db, courseId);
     await assertSlugFree(db, slug);
@@ -235,17 +297,19 @@ export async function POST(request: NextRequest) {
     const { data: lesson, error } = await db.from("lessons").insert(row).select(FULL_FIELDS).single();
     if (error) conflict(error);
 
+    if (topicIds?.length) await syncLessonTopics(db, lesson!.id, topicIds);
+
     await writeAdminAuditLog({
       supabase,
       action: "lesson.created",
       resourceType: "lesson",
       resourceId: lesson!.id,
       newData: { ...lesson!, content: undefined, content_length: lesson!.content?.length ?? 0 },
-      metadata: { adminUserId: admin.id, courseId },
+      metadata: { adminUserId: admin.id, courseId, ...(topicIds?.length ? { topicIds } : {}) },
       ...clientMeta(request),
     });
 
-    return NextResponse.json({ lesson }, { status: 201 });
+    return NextResponse.json({ lesson, topicIds: topicIds ?? [] }, { status: 201 });
   });
 }
 
@@ -272,7 +336,31 @@ export async function PATCH(request: NextRequest) {
     for (const key of Object.keys(updates)) {
       if (updates[key] === (previous as Record<string, unknown>)[key]) delete updates[key];
     }
-    if (!Object.keys(updates).length) return { lesson: previous, unchanged: true };
+
+    // Topic links are their own table. They are saved after the lesson
+    // itself, so a refused lesson change leaves them as they were.
+    const topicIds = cleanTopicIds(body.topicIds);
+    const saveTopics = async () => {
+      const previousTopicIds = topicIds ? await syncLessonTopics(db, id, topicIds) : null;
+      if (previousTopicIds) {
+        await writeAdminAuditLog({
+          supabase,
+          action: "lesson.topics_updated",
+          resourceType: "lesson",
+          resourceId: id,
+          previousData: { topicIds: previousTopicIds },
+          newData: { topicIds },
+          metadata: { adminUserId: admin.id },
+          ...clientMeta(request),
+        });
+      }
+      return { topicIds: topicIds ?? (await lessonTopicIds(db, id)), changed: Boolean(previousTopicIds) };
+    };
+
+    if (!Object.keys(updates).length) {
+      const topics = await saveTopics();
+      return { lesson: previous, topicIds: topics.topicIds, unchanged: !topics.changed };
+    }
 
     const nextCourse = (updates.course_id as string | undefined) ?? previous.course_id;
     if (updates.course_id !== undefined) {
@@ -312,7 +400,7 @@ export async function PATCH(request: NextRequest) {
       ...clientMeta(request),
     });
 
-    return { lesson };
+    return { lesson, topicIds: (await saveTopics()).topicIds };
   });
 }
 
