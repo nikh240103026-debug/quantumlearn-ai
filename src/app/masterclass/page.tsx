@@ -7,7 +7,7 @@ import { PassOffer } from "@/components/masterclass/PassOffer";
 import { PremiumBadge } from "@/components/masterclass/PremiumBadge";
 import { MASTERCLASS_MODULES } from "@/data/masterclassSyllabus";
 import { MODULE_PLAYLISTS } from "@/data/masterclassVideos";
-import { rupees } from "@/lib/billing";
+import { price } from "@/lib/billing-format";
 import {
   ALL_LECTURES,
   FREE_MODULES,
@@ -93,7 +93,7 @@ export default async function MasterclassPage({ searchParams }: { searchParams: 
             ) : access.product ? (
               <PassOffer
                 signedIn={Boolean(user)}
-                product={{ id: access.product.id, title: access.product.title, price: rupees(access.product.amount_paise), days: access.product.days }}
+                product={{ id: access.product.id, title: access.product.title, price: price(access.product.amount_paise), days: access.product.days }}
               />
             ) : (
               <div className="rounded-2xl bg-gradient-to-br from-amber-500/15 via-white/[.04] to-white/[.04] p-5 text-sm leading-6 text-white/80">
