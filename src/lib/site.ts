@@ -12,7 +12,7 @@ export const site = {
   tagline: "Learn quantum computing by building it.",
   description:
     "An AI-powered platform for learning quantum computing through structured lessons, a live circuit simulator, multi-SDK coding and an AI tutor.",
-  url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://quantumlearnai.vercel.app",
+  url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.quantumlearnai.app",
   youtubeChannel: "https://www.youtube.com/@QuantumLearn_ai",
 
   // Contact mailboxes
