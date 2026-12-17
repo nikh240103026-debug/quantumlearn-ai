@@ -1,4 +1,8 @@
+"use client";
+
 import { Crown } from "lucide-react";
+
+import { useOnSale } from "@/components/premium/premium-client";
 
 const TONES = {
   /** The Masterclass as a whole. */
@@ -8,11 +12,23 @@ const TONES = {
 };
 
 /**
- * The tag of the Quantum Lab Masterclass. Everything on the site is free
- * for now, so it says so instead of "Premium" (which read as paid). Put
- * "Premium" back here when paid plans exist.
+ * The tag of the Quantum Lab Masterclass. It says "Premium" once the pass is
+ * on sale, and "Free" until then (premium read as paid while nothing was).
+ * Pages that know pass `premium`; otherwise it asks what is on sale.
  */
-export function PremiumBadge({ size = "sm", tone = "gold", className = "" }: { size?: "xs" | "sm"; tone?: keyof typeof TONES; className?: string }) {
+export function PremiumBadge({
+  size = "sm",
+  tone = "gold",
+  premium,
+  className = "",
+}: {
+  size?: "xs" | "sm";
+  tone?: keyof typeof TONES;
+  premium?: boolean;
+  className?: string;
+}) {
+  const onSale = useOnSale("masterclass");
+  const paid = premium ?? onSale === true;
   const small = size === "xs";
   return (
     <span
@@ -20,7 +36,7 @@ export function PremiumBadge({ size = "sm", tone = "gold", className = "" }: { s
         small ? "px-1.5 py-px text-[9px]" : "px-2.5 py-0.5 text-[10px]"
       } ${className}`}
     >
-      <Crown size={small ? 9 : 11} strokeWidth={2.5} aria-hidden="true" /> {small ? "Free" : "Free while in release"}
+      <Crown size={small ? 9 : 11} strokeWidth={2.5} aria-hidden="true" /> {paid ? "Premium" : small ? "Free" : "Free while in release"}
     </span>
   );
 }
