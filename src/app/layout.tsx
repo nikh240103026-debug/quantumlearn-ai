@@ -12,6 +12,7 @@ import { ReturnTracker } from "@/components/layout/ReturnTracker";
 import { SiteAnalytics } from "@/components/layout/SiteAnalytics";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import FloatingAITutor from "@/components/ai/FloatingAITutor";
+import { PremiumHost } from "@/components/premium/PremiumHost";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { site } from "@/lib/site";
 
@@ -162,6 +163,7 @@ export default function RootLayout({
         <CookieNotice />
         <SiteChrome>
           <FloatingAITutor />
+          <PremiumHost />
         </SiteChrome>
         <InviteClaim />
         <ReturnTracker />
