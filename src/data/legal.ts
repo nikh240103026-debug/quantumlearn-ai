@@ -31,7 +31,7 @@ const officer = site.grievanceOfficer || 'Grievance Officer';
 
 export const PRIVACY: LegalDoc = {
   title: 'Privacy Policy',
-  summary: 'We collect what we need to run your learning account, we never sell your data, and you can download or delete it yourself.',
+  summary: 'We collect what we need to run your learning account, we never sell your data, Razorpay handles payments, and you can download or delete your data yourself.',
   updated: site.policiesUpdated,
   webPath: '/privacy',
   sections: [
@@ -55,6 +55,7 @@ export const PRIVACY: LegalDoc = {
           'Community: questions, answers, comments, reviews, reports, and your leaderboard nickname if you take part.',
           'Classes and colleges: membership, assignments, and which live classes you joined, if you join one.',
           'Messages: support requests, complaints and feedback, with screenshots you attach.',
+          'Purchases: what you bought, the price, any coupon, when you paid, the receipt number, the kind of payment (such as UPI or card), Razorpay\'s order and payment numbers, and any refund. You type card, UPI or bank details into Razorpay\'s window, not ours: we never receive your full card number, CVV, UPI PIN or bank password.',
           'Technical: IP address, device and browser type, request and security logs, crash reports, and a notification address for your phone if you allow notifications.',
           'Choices: settings, and when and which version of these documents you accepted.',
           'From others, only if you choose it: Google or your college gives us your name and email when you sign in with them; your college\'s learning site gives us its identifier for you when you connect it.',
@@ -68,6 +69,7 @@ export const PRIVACY: LegalDoc = {
       blocks: [
         list(
           'To provide what you asked for: your account, lessons, grading, certificates, AI answers, classes and support. We rely on your consent at signup and, where the law uses it, on our agreement with you.',
+          'To sell you what you choose to buy: take the payment, give access, show receipts, handle refunds and disputes, and stop payment fraud. We rely on our agreement with you, and on the law for keeping payment records.',
           'To recommend what to study next from your own results. Nobody is refused anything by an automated decision alone.',
           'To keep people safe: prevent abuse, moderate posts, fix errors and secure accounts. We rely on the law and our legitimate interest in a safe service.',
           'To send service messages. Study reminders, leaderboard and phone notifications happen only if you turn them on.',
@@ -102,7 +104,7 @@ export const PRIVACY: LegalDoc = {
         ),
         p('People: your teacher sees your name, assigned work and live-class attendance if you join a class. Your college or company sees your name, email, last active day and learning totals if you join it, and receives a score when you press Send. Teachers see projects you submit. Live classes open on the meeting service your teacher chose, under its own rules.'),
         p('Authorities: only when the law requires it, or to protect someone from harm.'),
-        p('We take no payments now. If that changes, this policy will name the payment company before you can pay.'),
+        p('Payments: when you buy something, Razorpay Payments Private Limited ("Razorpay") runs the payment window. We give it your name, email, the amount and our order number. Its window may also ask for your phone number, and takes your payment details, which go to your bank, card network or UPI app to make the payment. Razorpay is responsible for the data it collects, under its own buyer privacy notice at razorpay.com/buyer-privacy-notice. It tells us whether you paid, how, and about any refund.'),
       ],
     },
     {
@@ -123,7 +125,7 @@ export const PRIVACY: LegalDoc = {
       id: 'cookies',
       title: 'Cookies and device storage',
       blocks: [
-        p('We use only necessary cookies: to keep you signed in and, for a short time, to open work from a college site safely. Device storage remembers things like drafts and preferences. The app keeps your session in the phone\'s secure storage, and saved programs and blocked users on that device only. There are no advertising or cross-site tracking cookies, and the app does not use your camera, microphone, contacts, photos or location.'),
+        p('We use only necessary cookies: to keep you signed in and, for a short time, to open work from a college site safely. A checkout page also opens Razorpay\'s payment window, which may use its own cookies and device details to secure the payment and prevent fraud. Device storage remembers things like drafts and preferences. The app keeps your session in the phone\'s secure storage, and saved programs and blocked users on that device only. There are no advertising or cross-site tracking cookies, and the app does not use your camera, microphone, contacts, photos or location.'),
       ],
     },
     {
@@ -133,6 +135,7 @@ export const PRIVACY: LegalDoc = {
         list(
           'Account and learning data: until you delete it or your account.',
           'Crash reports: about 90 days after the error was last seen.',
+          'Payment records (what was bought, amounts, dates, receipt, payment and refund numbers): 8 years after the end of the financial year of the payment, as Indian tax and accounting law requires, then deleted. If you delete your account, they are kept without the link to it.',
           'Registration details (name, email, account number, dates): 180 days after an account closes, as India\'s intermediary rules require, then deleted.',
           'Provider logs and backups: for our providers\' limited periods, after which they are overwritten.',
           'Public community posts: may stay without your name so discussions make sense.',
@@ -190,7 +193,7 @@ export const PRIVACY: LegalDoc = {
 
 export const TERMS: LegalDoc = {
   title: 'Terms of Service',
-  summary: 'Plain rules: be 18 or older, be honest, be respectful, and use the platform to learn.',
+  summary: 'Plain rules: be 18 or older, be honest, be respectful, and use the platform to learn. Anything you buy is a one-time payment that never renews.',
   updated: site.policiesUpdated,
   webPath: '/terms',
   sections: [
@@ -215,9 +218,53 @@ export const TERMS: LegalDoc = {
     },
     {
       id: 'price',
-      title: 'Free service',
+      title: 'Free and paid features',
       blocks: [
-        p('The service is free today and we take no payments. If we add paid features, the price, tax, renewal, cancellation and refund terms will be shown before you can buy, and you will not be charged without choosing it.'),
+        p(`Most of ${site.name} is free. Some things may be sold for a one-time price, such as Plus (a higher daily AI limit), the Masterclass pass and some courses. Before you pay, the checkout page shows what you get, how long access lasts and the full price.`),
+        list(
+          'Prices are in Indian rupees. The price at checkout is the total you pay, including any taxes. Your bank or card company may add its own charges.',
+          'Every payment is one-time. Nothing renews, and we never charge you again unless you choose to buy again.',
+          'Payments are made through Razorpay, by UPI, card, netbanking or wallet. Razorpay\'s terms also apply to the payment.',
+          'The person paying must be an adult: you, or an adult paying for you.',
+          'What you buy is for your own account. Do not share, sell or transfer it.',
+          'A new price or offer does not change what you already paid for.',
+          'If a price was clearly a mistake, we may cancel the order and refund it in full.',
+          'Nothing is sold inside the mobile app.',
+        ),
+      ],
+    },
+    {
+      id: 'delivery',
+      title: 'Getting what you bought',
+      blocks: [
+        p('Everything we sell is digital, and nothing is shipped. Access is added to your account as soon as Razorpay confirms the payment, usually within a minute, with a receipt under Plan & payments. If you paid but have no access, press Check payment there, or contact us with your receipt or order number. If we cannot give you access, we refund you in full.'),
+      ],
+    },
+    {
+      id: 'coupons',
+      title: 'Coupon codes',
+      blocks: [
+        list(
+          'A coupon takes money off one purchase. Enter it at checkout before you pay. It cannot be added afterwards, and an order takes only one.',
+          'Each code works once per person, only for what it is for, and only until its last day or until it is used up.',
+          'Coupons have no cash value and cannot be exchanged.',
+          'A coupon that covers the whole price gives access with no payment. There is nothing to refund, but you can ask us to end it.',
+          'We may stop a code at any time. Purchases already made with it are not affected.',
+        ),
+      ],
+    },
+    {
+      id: 'refunds',
+      title: 'Refunds and cancellations',
+      blocks: [
+        list(
+          'Changed your mind? Ask within 7 days of paying and we refund the full price, unless you have already earned a certificate with what you bought.',
+          'Something went wrong? If you were charged twice, paid without getting access, or something you bought does not work and we cannot fix it, we refund it in full.',
+          'If we stop offering something you paid for before your access ends, we refund the part you could not use.',
+          'Nothing to cancel: purchases never renew. A checkout you leave unpaid simply expires, and you are not charged.',
+        ),
+        p(`To ask, open a support request and choose "Payment or refund", or write to ${site.supportEmail}, with your receipt number. We answer within 7 days. Razorpay sends refunds back to the way you paid, and banks usually take 5 to 7 working days. A refund ends your access to what was refunded.`),
+        p('If you dispute a payment with your bank instead, we may pause access to what you bought until the dispute is settled. Asking us first is usually quicker.'),
       ],
     },
     {
@@ -289,7 +336,7 @@ export const TERMS: LegalDoc = {
       id: 'availability',
       title: 'Availability',
       blocks: [
-        p('We may change, limit, pause or end parts of the service, and it may be unavailable at times. If we close it, we will try to give you notice and time to download your data.'),
+        p('We may change, limit, pause or end parts of the service, and it may be unavailable at times. If we close it, we will try to give you notice and time to download your data. If a change ends something you paid for early, see "Refunds and cancellations".'),
       ],
     },
     {
@@ -304,7 +351,8 @@ export const TERMS: LegalDoc = {
       id: 'termination',
       title: 'Ending',
       blocks: [
-        p('You can delete your account at any time in Settings. We may suspend or close accounts that break these terms, put others at risk, or where the law requires it. We tell you why unless the law or safety prevents it, and you can appeal.'),
+        p('You can delete your account at any time in Settings. Deleting it ends anything you paid for, so ask for any refund you are due first. We may suspend or close accounts that break these terms, put others at risk, or where the law requires it. We tell you why unless the law or safety prevents it, and you can appeal.'),
+        p('If we close an account for fraud, cheating, or sharing or reselling what was bought, paid access ends without a refund, unless the law requires one.'),
       ],
     },
     {
