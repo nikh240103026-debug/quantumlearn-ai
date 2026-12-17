@@ -42,7 +42,7 @@ export default async function CoursesPage() {
       .eq("completed", true),
     supabase.from("course_enrollments").select("course_id").eq("user_id", user.id),
     admin.rpc("course_rating_summary"),
-    admin.from("products").select("course_id").eq("active", true).eq("kind", "course"),
+    admin.from("products").select("id, course_id").eq("active", true).eq("kind", "course"),
   ]);
 
   for (const [name, result] of Object.entries({ courses, lessons, progress, enrollments, ratings })) {
@@ -73,6 +73,7 @@ export default async function CoursesPage() {
         next: own.find((lesson) => !done.has(String(lesson.id))) ?? own[0],
         // The database hides the lessons of a course this learner must buy.
         locked: own.length === 0 && (forSale.data ?? []).some((row) => row.course_id === course.id),
+        productId: (forSale.data ?? []).find((row) => row.course_id === course.id)?.id as string | undefined,
         enrolled: joined.has(String(course.id)),
       };
     })
@@ -152,7 +153,7 @@ export default async function CoursesPage() {
                     </Link>
                   )}
                   {course.locked && (
-                    <Link href="/pricing" className="rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-slate-200">See price</Link>
+                    <Link href={course.productId ? `/checkout/${course.productId}` : "/pricing"} className="rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-slate-200">Buy course</Link>
                   )}
                   {!enrollments.error && !course.locked && (
                     <EnrollButton courseId={String(course.id)} enrolled={course.enrolled} />
