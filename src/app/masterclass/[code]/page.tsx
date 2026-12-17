@@ -11,7 +11,7 @@ import { railTarget, type SectionId } from "@/lib/masterclass-sections";
 import { PassOffer } from "@/components/masterclass/PassOffer";
 import { PremiumBadge } from "@/components/masterclass/PremiumBadge";
 import { ageBlocks, getAgeStatus } from "@/lib/age-gate";
-import { rupees } from "@/lib/billing";
+import { price } from "@/lib/billing-format";
 import { findLecture, formatDuration, isComplete, isFreeLecture, LEVELS, MASTERCLASS_TITLE } from "@/lib/masterclass";
 import { getLab, getQuiz } from "@/lib/masterclass-grading";
 import { getAccess, getProgress, getVideo } from "@/lib/masterclass-server";
@@ -144,7 +144,7 @@ export default async function LecturePage({ params }: Props) {
                 <PassOffer
                   compact
                   signedIn
-                  product={{ id: access.product.id, title: access.product.title, price: rupees(access.product.amount_paise), days: access.product.days }}
+                  product={{ id: access.product.id, title: access.product.title, price: price(access.product.amount_paise), days: access.product.days }}
                 />
               )
             )}
