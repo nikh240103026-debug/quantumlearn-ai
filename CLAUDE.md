@@ -62,6 +62,8 @@ The Python quantum service (`quantum-api/`, FastAPI, `uvicorn main:app`) is depl
 
 **Feature flags by env.** Missing config turns a feature off rather than erroring: Google sign-in (`NEXT_PUBLIC_GOOGLE_AUTH_ENABLED`), college SAML SSO (`NEXT_PUBLIC_SSO_ENABLED`), email (`BREVO_API_KEY` + `EMAIL_FROM`), the study-reminders cron (`CRON_SECRET`; schedule in `vercel.json`), Razorpay payments (`RAZORPAY_KEY_ID/SECRET/WEBHOOK_SECRET`), and LTI score sending (`LTI_PRIVATE_KEY`; without it `/api/lti/jwks` lists no keys, but launches still work). Core env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `QUANTUM_API_URL`, `NEXT_PUBLIC_SITE_URL`.
 
+**Payments** (`lib/billing.ts`; pure price/coupon/receipt helpers in `lib/billing-format.ts`): Razorpay Standard Checkout. `/checkout/[productId]` opens Razorpay's window on our page (`components/billing/`); access is granted only by `confirmOrder`, which asks Razorpay itself, never trusting the browser or a webhook's contents. Coupons: `priceWith` does the maths, the `create_order` RPC checks limits under a lock; a coupon covering the whole price grants access with no payment (`payment_method` `coupon`). Razorpay webhook → `/api/billing/webhook`, events `order.paid` and `refund.processed`. Admin coupons: `/api/admin/coupons`. E2E fakes the window with `page.route` on checkout.razorpay.com.
+
 **Security headers/CSP** are set in `next.config.ts`. A new external origin (scripts, frames, fetch targets) must be added there or it will be blocked in production.
 
 **Errors and monitoring.** `instrumentation*.ts` + `lib/monitoring/*` record client and server errors (redacted) through the `record_app_error` RPC into `app_errors`, shown in `/admin/errors`.
