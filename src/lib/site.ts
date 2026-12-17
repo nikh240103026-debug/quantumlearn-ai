@@ -30,5 +30,5 @@ export const site = {
   grievancePhone: "",
   grievanceEmail: "ai.quantumlearn@gmail.com",
   legalName: "QuantumLearn AI",
-  policiesUpdated: "December 14, 2026",
+  policiesUpdated: "December 18, 2026",
 } as const;
