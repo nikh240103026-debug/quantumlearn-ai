@@ -180,7 +180,8 @@ test("chapter videos open from the roadmap and notes save with their time", asyn
   equal(await premium.getAttribute("target"), "_blank");
   equal(await premium.textContent().then((t) => t.includes("Getting started and the maths toolkit") && t.includes("10 of 10 videos")), true);
   equal(await page.locator("#masterclass a[href^='/masterclass?module=']").count(), 14);
-  equal(await page.locator("#masterclass a[href='/masterclass?module=6#module-6'] >> text=Coming soon").count(), 1);
+  // The last module has no videos yet.
+  equal(await page.locator("#masterclass a[href='/masterclass?module=14#module-14'] >> text=Coming soon").count(), 1);
   for (const batch of ["Beginner batch", "Intermediate batch", "Advanced batch"]) equal(await page.locator(`#masterclass >> text=${batch}`).count(), 1);
   equal(await page.getAttribute("#masterclass a[href='/masterclass']", "target"), "_blank");
   equal(await page.locator("#masterclass >> text=Quantum Lab Masterclass").count(), 1);
@@ -382,7 +383,7 @@ test("paying grants access once Razorpay confirms it", async ({ page }) => {
   await fakeRazorpay(page);
   await ctl({ coupons: [coupon({ code: "WELCOME20", percent_off: 20 })] });
   await page.goto(B + "/pricing");
-  await page.click("a:has-text('Buy')");
+  await page.click("a:has-text('Get Plus')");
   await page.waitForURL(`**/checkout/${ID}`);
   await page.waitForSelector("text=Pay ₹199");
 
@@ -684,7 +685,8 @@ test("error reports need this site or a signed-in app", async () => {
 test("the Masterclass lists all lectures and plays one with chapters, quiz and lab", async ({ anonymous, page }) => {
   await anonymous.goto(B + "/masterclass");
   equal(await anonymous.locator("a[href^='/masterclass/L']").count() >= 150, true);
-  await anonymous.waitForSelector("text=10 of 150");
+  // How many are published grows as videos are added.
+  await anonymous.waitForSelector("text=/\\d+ of 150/");
   // The roadmap plates open a module by number, with its YouTube playlist.
   await anonymous.goto(B + "/masterclass?module=6#module-6");
   equal(await anonymous.locator("details#module-6[open]").count(), 1);
@@ -819,46 +821,114 @@ test("the lecture player is ours, and the side bar reaches every section, in ful
   }
 });
 
-test("Masterclass extras need the pass once it is on sale, except module 01", async ({ page }) => {
+test("Masterclass lectures need the pass once it is on sale, except module 01", async ({ page }) => {
+  const PASS = "33333333-3333-4333-8333-333333333333";
   // Nothing on sale: open to everyone (L011 has no quiz written yet).
   await page.goto(B + "/masterclass");
   equal(await api(page, "/api/masterclass/L011/quiz"), { status: 200, body: { questions: [] } });
   await ctl({ mcSale: true, mcPass: false });
   try {
+    // A premium lecture's video never reaches the page; pressing play offers the pass.
     await page.goto(B + "/masterclass/L011");
     await page.waitForSelector("text=Get the pass");
     equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-    await page.waitForSelector("text=This lecture is being recorded");
+    equal(await page.locator("iframe").count(), 0);
+    equal((await page.content()).includes("youtube.com/watch"), false);
+    await page.click("a[aria-label^='Unlock']");
+    const box = page.locator("[role=dialog]");
+    await box.locator("text=Unlock the Quantum Lab Masterclass").waitFor();
+    equal(await box.locator(`a[href='/checkout/${PASS}']`).innerText(), "Get the pass · ₹999");
+    await page.keyboard.press("Escape");
+    await box.waitFor({ state: "detached" });
     equal((await api(page, "/api/masterclass/L011/quiz")).status, 402);
+    equal((await api(page, "/api/masterclass/L011/quiz")).body.premium.kind, "masterclass");
     equal((await api(page, "/api/masterclass/L011/lab", "POST", { answer: "A" })).status, 402);
     equal((await api(page, "/api/masterclass/L011/watched", "POST")).body, { saved: false });
     equal((await api(page, "/api/masterclass/L001/quiz")).status, 200);
-    await page.goto(B + "/masterclass");
+
+    // In the list, a premium lecture opens the box instead of the page.
+    await page.goto(B + "/masterclass?module=2");
     await page.waitForSelector("text=Masterclass pass");
+    await page.click("details#module-2 a[href='/masterclass/L011']");
+    await box.locator(`a[href='/checkout/${PASS}']`).waitFor();
+    equal(new URL(page.url()).pathname, "/masterclass");
+    await box.locator("button[aria-label=Close]").click();
+    await box.waitFor({ state: "detached" });
+    // The free module still plays.
+    await page.goto(B + "/masterclass?module=1");
+    await page.click("details#module-1 a[href='/masterclass/L001']");
+    await page.waitForURL("**/masterclass/L001");
+    await page.waitForSelector("iframe[src*='enablejsapi']");
+
+    // With the pass, everything opens.
     await ctl({ mcPass: true });
     await page.goto(B + "/masterclass/L011");
     await page.waitForSelector("text=being written");
+    await page.waitForSelector("iframe[src*='enablejsapi']");
     equal(await page.locator("text=Get the pass").count(), 0);
   } finally {
     await ctl({ mcSale: false, mcPass: false });
   }
 });
 
+test("Premium is offered on the home page, and Plus when the free AI runs out", async ({ anonymous, page }) => {
+  // Only what is on sale: Plus here, then the Masterclass pass as well.
+  await anonymous.goto(B + "/");
+  const premium = anonymous.locator("section#premium");
+  await premium.locator("h3", { hasText: "Plus month" }).waitFor();
+  equal(await premium.locator(`a[href='/checkout/${ID}']`).count(), 1);
+  equal(await premium.locator("h3", { hasText: "Masterclass pass" }).count(), 0);
+  await ctl({ mcSale: true });
+  try {
+    await anonymous.reload();
+    await premium.locator("h3", { hasText: "Masterclass pass" }).waitFor();
+    // Pricing no longer promises every Masterclass video for free.
+    await anonymous.goto(B + "/pricing");
+    await anonymous.waitForSelector("text=Masterclass module 01, with its quizzes and labs");
+  } finally {
+    await ctl({ mcSale: false });
+  }
+
+  // Out of free AI questions: the box offers Plus, to a learner without it
+  // (the payment test earlier bought it, so that order is set aside for now).
+  const bought = (await db("/state")).order;
+  const setOrder = (status) => fetch(`${DB}/rest/v1/orders?id=eq.${bought.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+  if (bought) await setOrder("refunded");
+  await ctl({ aiLimited: true });
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(B + "/ai-tutor");
+    await page.fill("[aria-label='Message the AI Tutor']", "What is a qubit?");
+    await page.keyboard.press("Enter");
+    const box = page.locator("[role=dialog]");
+    await box.locator("text=Get more from the AI tutor").waitFor();
+    equal(await box.locator(`a[href='/checkout/${ID}']`).innerText(), "Get Plus · ₹199");
+    await page.waitForSelector("text=You've used today's free AI questions");
+  } finally {
+    await ctl({ aiLimited: false });
+    if (bought) await setOrder(bought.status);
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+});
+
 test("admins add a lecture video with chapters", async ({ page }) => {
   await page.goto(B + "/admin/masterclass");
-  await page.waitForSelector("text=10 of 150 lectures published");
-  const row = page.locator("li", { hasText: "What is a qubit?" });
+  const counter = page.locator("text=/[1-9]\\d* of 150 lectures published/");
+  await counter.waitFor();
+  const before = Number((await counter.innerText()).match(/(\d+) of 150/)[1]);
+  // The very last lecture, which has no video yet.
+  const row = page.locator("li", { hasText: "Where to go next" });
   await row.locator("text=Add video").click();
   await row.locator("[aria-label='YouTube link']").fill("https://www.youtube.com/watch?v=_TJu0Fov7cs&list=PLWso827Lsw6U");
   await row.locator("[aria-label=Length]").fill("7:49");
   await row.locator("[aria-label=Chapters]").fill(["Chapters", "0:00 Opening the Lab", "0:45 The layout in one look"].join("\n"));
   await row.locator("text=Save").click();
-  await page.waitForSelector("text=11 of 150 lectures published");
-  const saved = (await db("/state")).mcVideos.find((v) => v.code === "L011");
+  await page.waitForSelector(`text=${before + 1} of 150 lectures published`);
+  const saved = (await db("/state")).mcVideos.find((v) => v.code === "L150");
   equal([saved.youtube_id, saved.duration_seconds, saved.chapters.length], ["_TJu0Fov7cs", 469, 2]);
-  equal((await api(page, "/api/admin/masterclass", "PUT", { code: "L011", youtube: "https://example.com/x" })).status, 400);
+  equal((await api(page, "/api/admin/masterclass", "PUT", { code: "L150", youtube: "https://example.com/x" })).status, 400);
   equal((await api(page, "/api/admin/masterclass", "PUT", { code: "L999", youtube: "_TJu0Fov7cs" })).status, 400);
-  equal((await api(page, "/api/admin/masterclass", "DELETE", { code: "L011" })).status, 200);
+  equal((await api(page, "/api/admin/masterclass", "DELETE", { code: "L150" })).status, 200);
   equal((await db("/state")).mcVideos.length, 1);
   // Built-in videos show as published, and say so.
   await page.reload();
