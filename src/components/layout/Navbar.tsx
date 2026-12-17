@@ -506,7 +506,7 @@ export function Navbar() {
               {standaloneNavigation.map((item) => {
                 const active = isRouteActive(pathname, item.href);
                 return (
-                  <li key={item.href} className={`relative h-full items-center ${item.wideOnly ? "hidden min-[1440px]:flex" : "flex"}`}>
+                  <li key={item.href} className={`relative h-full items-center ${item.wideOnly ? "hidden min-[1600px]:flex" : "flex"}`}>
                     <Link
                       href={item.href}
                       ref={(element) => {
@@ -630,7 +630,7 @@ export function Navbar() {
                     aria-haspopup="menu"
                   >
                     <Avatar name={displayName} />
-                    <span className="hidden max-w-[110px] truncate text-[14px] font-medium text-white min-[1360px]:inline">{displayName}</span>
+                    <span className="hidden max-w-[110px] truncate text-[14px] font-medium text-white min-[1440px]:inline">{displayName}</span>
                     <ChevronDown size={14} className={`shrink-0 text-white/40 transition-transform ${accountOpen ? "rotate-180" : ""}`} />
                   </button>
 
