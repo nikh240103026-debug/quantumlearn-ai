@@ -28,6 +28,7 @@ import {
 import { ExamShell } from "@/components/exam/ExamShell";
 import { OmrOption, type OmrState } from "@/components/exam/OmrOption";
 import { ConfirmDialog } from "@/components/exam/ConfirmDialog";
+import { initialPracticeScope, moduleLabel, scopeTitle } from "@/lib/practice/practice-scope";
 
 type Difficulty = "easy" | "medium" | "difficult";
 
@@ -45,11 +46,14 @@ interface PracticeQuestion {
 }
 
 interface PracticeQuizProps {
-  chapterNumber?: number;
   difficulty?: Difficulty;
   limit?: number;
   topicId?: string;
   moduleId?: string;
+  // The learner's current "study next" topic, used when the link names
+  // no topic or module.
+  recommendedTopicId?: string;
+  recommendedModuleId?: string;
   // Checking answers requires an account; guests are asked to sign
   // in before starting instead of failing on the first answer.
   isSignedIn?: boolean;
@@ -78,11 +82,6 @@ interface NextTopicRecommendation {
   reason?: string | null;
   priority?: number;
 }
-
-const CHAPTERS = Array.from(
-  { length: 10 },
-  (_, index) => index + 1,
-);
 
 const DIFFICULTIES: {
   value: Difficulty;
@@ -120,40 +119,38 @@ function shuffleQuestions(
 }
 
 function PracticeQuizContent({
-  chapterNumber: initialChapter = 1,
   difficulty: initialDifficulty = "easy",
   limit = 10,
   topicId: initialTopicId,
   moduleId: initialModuleId,
+  recommendedTopicId,
+  recommendedModuleId,
   isSignedIn = true,
 }: PracticeQuizProps) {
   const searchParams = useSearchParams();
 
   // ==========================================================
   // URL CONTEXT
+  //
+  // The form always has a module. A link may name a topic or a
+  // module; an old ?chapterNumber= link opens the module that
+  // chapter's questions belong to. Otherwise the learner's
+  // recommended topic, else Module 1 with all topics.
   // ==========================================================
 
-  const urlTopicId =
-    searchParams.get("topicId")?.trim() ||
-    initialTopicId;
+  const initialScope = initialPracticeScope({
+    topicId: searchParams.get("topicId")?.trim() || initialTopicId,
+    moduleId: searchParams.get("moduleId")?.trim() || initialModuleId,
+    chapterNumber: searchParams.get("chapterNumber"),
+    recommendedTopicId,
+    recommendedModuleId,
+  });
 
-  const urlModuleId =
-    searchParams.get("moduleId")?.trim() ||
-    initialModuleId;
-
-  const urlChapter =
-    searchParams.get("chapterNumber");
+  const urlTopicId = initialScope.topicId;
+  const urlModuleId = initialScope.moduleId;
 
   const urlDifficulty =
     searchParams.get("difficulty");
-
-  const resolvedInitialChapter =
-    urlChapter &&
-    Number.isInteger(Number(urlChapter)) &&
-    Number(urlChapter) >= 1 &&
-    Number(urlChapter) <= 10
-      ? Number(urlChapter)
-      : initialChapter;
 
   const resolvedInitialDifficulty =
     urlDifficulty === "easy" ||
@@ -165,9 +162,6 @@ function PracticeQuizContent({
   // ==========================================================
   // PRACTICE SETUP
   // ==========================================================
-
-  const [selectedChapter, setSelectedChapter] =
-    useState<number>(resolvedInitialChapter);
 
   const [selectedDifficulty, setSelectedDifficulty] =
     useState<Difficulty>(resolvedInitialDifficulty);
@@ -181,7 +175,7 @@ function PracticeQuizContent({
     useState<string | undefined>(urlTopicId);
 
   const [selectedModuleId, setSelectedModuleId] =
-    useState<string | undefined>(urlModuleId);
+    useState<string>(urlModuleId);
 
   const [started, setStarted] =
     useState(false);
@@ -299,14 +293,12 @@ function PracticeQuizContent({
   useEffect(() => {
     setSelectedTopicId(urlTopicId);
     setSelectedModuleId(urlModuleId);
-    setSelectedChapter(resolvedInitialChapter);
     setSelectedDifficulty(
       resolvedInitialDifficulty,
     );
   }, [
     urlTopicId,
     urlModuleId,
-    resolvedInitialChapter,
     resolvedInitialDifficulty,
   ]);
 
@@ -358,7 +350,7 @@ function PracticeQuizContent({
 
         if (!cancelled) {
           setCurriculumError(
-            "Curriculum selection is temporarily unavailable.",
+            "The module list didn't load.",
           );
         }
       } finally {
@@ -374,6 +366,31 @@ function PracticeQuizContent({
       cancelled = true;
     };
   }, []);
+
+  // A link (or an old recommendation) may name a topic in another
+  // module, or one that no longer exists: show the module that has the
+  // topic, else drop the topic; an unknown module falls back to the
+  // first one. Nothing changes when the choice is already valid.
+  useEffect(() => {
+    if (curriculumModules.length === 0) return;
+
+    const owner = selectedTopicId
+      ? curriculumModules.find((module) =>
+          module.topics?.some((topic) => topic.id === selectedTopicId),
+        )
+      : undefined;
+
+    if (owner) {
+      if (owner.id !== selectedModuleId) setSelectedModuleId(owner.id);
+      return;
+    }
+
+    if (selectedTopicId) setSelectedTopicId(undefined);
+
+    if (!curriculumModules.some((module) => module.id === selectedModuleId)) {
+      setSelectedModuleId(curriculumModules[0].id);
+    }
+  }, [curriculumModules, selectedModuleId, selectedTopicId]);
 
   // ==========================================================
   // SELECTED MODULE
@@ -520,8 +537,7 @@ function PracticeQuizContent({
     });
 
     if (selectedTopicId) params.set("topicId", selectedTopicId);
-    else if (selectedModuleId) params.set("moduleId", selectedModuleId);
-    else params.set("chapterNumber", String(selectedChapter));
+    else params.set("moduleId", selectedModuleId);
 
     setAvailable(null);
 
@@ -538,7 +554,7 @@ function PracticeQuizContent({
       });
 
     return () => controller.abort();
-  }, [started, selectedTopicId, selectedModuleId, selectedChapter, selectedDifficulty]);
+  }, [started, selectedTopicId, selectedModuleId, selectedDifficulty]);
 
   // What the learner will actually get.
   const paperLength =
@@ -561,28 +577,17 @@ function PracticeQuizContent({
       const params =
         new URLSearchParams();
 
-      /*
-       * Priority:
-       *
-       * 1. Topic
-       * 2. Module
-       * 3. Legacy chapter
-       */
-
+      // A topic, else the whole module. (The API's chapter mode is
+      // kept for the phone app; the website no longer uses it.)
       if (selectedTopicId) {
         params.set(
           "topicId",
           selectedTopicId,
         );
-      } else if (selectedModuleId) {
+      } else {
         params.set(
           "moduleId",
           selectedModuleId,
-        );
-      } else {
-        params.set(
-          "chapterNumber",
-          String(selectedChapter),
         );
       }
 
@@ -626,14 +631,8 @@ function PracticeQuizContent({
           );
         }
 
-        if (selectedModule) {
-          throw new Error(
-            `No ${selectedDifficulty} questions are available for ${selectedModule.title}.`,
-          );
-        }
-
         throw new Error(
-          `No ${selectedDifficulty} questions are available for Chapter ${selectedChapter}.`,
+          `No ${selectedDifficulty} questions are available for ${selectedModule?.title ?? moduleLabel(selectedModuleId)}.`,
         );
       }
 
@@ -704,11 +703,7 @@ function PracticeQuizContent({
   function handleModuleChange(
     moduleId: string,
   ) {
-    if (!moduleId) {
-      setSelectedModuleId(undefined);
-      setSelectedTopicId(undefined);
-      return;
-    }
+    if (!moduleId) return;
 
     setSelectedModuleId(moduleId);
     setSelectedTopicId(undefined);
@@ -1047,12 +1042,7 @@ function PracticeQuizContent({
               lessonSlug:
                 selectedTopicId
                   ? `topic-${selectedTopicId}`
-                  : selectedModuleId
-                    ? `module-${selectedModuleId}`
-                    : `chapter-${selectedChapter}`,
-
-              chapterNumber:
-                selectedChapter,
+                  : `module-${selectedModuleId}`,
 
               difficulty:
                 selectedDifficulty,
@@ -1080,8 +1070,7 @@ function PracticeQuizContent({
                 null,
 
               curriculumModuleId:
-                selectedModuleId ??
-                null,
+                selectedModuleId,
             }),
           },
         );
@@ -1384,11 +1373,11 @@ function PracticeQuizContent({
   const [confirmExit, setConfirmExit] =
     useState(false);
 
-  const scopeTitle = selectedTopic
-    ? selectedTopic.title
-    : selectedModule
-      ? selectedModule.title
-      : `Chapter ${selectedChapter}`;
+  const scopeName =
+    selectedTopic?.title ??
+    (selectedTopicId
+      ? scopeTitle({ moduleId: selectedModuleId, topicId: selectedTopicId })
+      : (selectedModule?.title ?? scopeTitle({ moduleId: selectedModuleId })));
 
   const difficultyLabel =
     DIFFICULTIES.find((item) => item.value === selectedDifficulty)?.label ??
@@ -1427,7 +1416,7 @@ function PracticeQuizContent({
     return (
       <ExamShell
         eyebrow="Practice · marked script"
-        title={`${scopeTitle} · ${difficultyLabel}`}
+        title={`${scopeName} · ${difficultyLabel}`}
         onExit={handleChangePractice}
         exitLabel="Close"
       >
@@ -1619,11 +1608,11 @@ function PracticeQuizContent({
   // ==========================================================
 
   if (!started) {
-    const scopeKind = selectedTopic
+    const scopeKind = selectedTopicId
       ? "Topic"
       : selectedModule
         ? `Module ${selectedModule.moduleNumber}`
-        : "Chapter";
+        : moduleLabel(selectedModuleId);
 
     return (
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
@@ -1635,73 +1624,16 @@ function PracticeQuizContent({
             </span>
           </div>
 
-          {/* Section A — syllabus */}
-          <FormSection letter="A" title="Syllabus" hint="Choose a curriculum module, then narrow it to a topic if you like.">
-            {curriculumLoading ? (
-              <div className="space-y-2">
-                {Array.from({ length: 4 }, (_, index) => (
-                  <div key={index} className="h-12 animate-pulse rounded-md bg-paper" />
-                ))}
-              </div>
-            ) : (
-              <div role="radiogroup" aria-label="Syllabus" className="divide-y divide-rule overflow-hidden rounded-lg border border-rule">
-                <SyllabusRow
-                  active={!selectedModuleId}
-                  onClick={() => handleModuleChange("")}
-                  code="CH"
-                  title="Whole chapter"
-                  meta={`Chapters 1–${CHAPTERS.length}`}
-                />
-                {curriculumModules.map((module) => (
-                  <SyllabusRow
-                    key={module.id}
-                    active={selectedModuleId === module.id}
-                    onClick={() => handleModuleChange(module.id)}
-                    code={`M${module.moduleNumber}`}
-                    title={module.title}
-                    meta={`${module.topics?.length ?? 0} topics`}
-                  />
-                ))}
-              </div>
-            )}
-
-            {curriculumError && (
-              <p className="mt-3 flex items-center gap-2 text-xs text-exam-amber">
-                <AlertTriangle size={13} />
-                {curriculumError} Chapter practice still works.
-              </p>
-            )}
-
-            {selectedModule ? (
-              <div className="mt-5">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-soft">Topic</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <TopicTag active={!selectedTopicId} onClick={() => handleTopicChange("")}>
-                    All topics
-                  </TopicTag>
-                  {selectedModule.topics?.map((topic) => (
-                    <TopicTag
-                      key={topic.id}
-                      active={selectedTopicId === topic.id}
-                      onClick={() => handleTopicChange(topic.id)}
-                    >
-                      {topic.title}
-                    </TopicTag>
-                  ))}
-                </div>
-              </div>
-            ) : !selectedModuleId ? (
-              <div className="mt-5">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-soft">Chapter</p>
-                <BubbleRow
-                  label="Chapter"
-                  options={CHAPTERS.map((chapter) => ({ value: chapter, label: String(chapter).padStart(2, "0") }))}
-                  value={selectedChapter}
-                  onChange={setSelectedChapter}
-                />
-              </div>
-            ) : null}
-          </FormSection>
+          {/* Section A — syllabus: a module, then optionally one of its topics */}
+          <PracticeSyllabus
+            modules={curriculumModules}
+            loading={curriculumLoading}
+            error={curriculumError}
+            moduleId={selectedModuleId}
+            topicId={selectedTopicId}
+            onModule={handleModuleChange}
+            onTopic={handleTopicChange}
+          />
 
           {/* Section B — level */}
           <FormSection letter="B" title="Level" hint="Pre-filled from Settings → Learning.">
@@ -1755,7 +1687,7 @@ function PracticeQuizContent({
             </div>
 
             <dl className="divide-y divide-dashed divide-rule px-5 text-sm">
-              <TicketRow label={scopeKind} value={scopeTitle} />
+              <TicketRow label={scopeKind} value={scopeName} />
               <TicketRow label="Level" value={difficultyLabel} />
               <TicketRow label="Questions" value={shortBank ? `${paperLength} (of ${questionLimit} asked)` : String(questionLimit)} />
               <TicketRow label="Est. time" value={`~${Math.max(paperLength, 1)} min`} />
@@ -1837,7 +1769,7 @@ function PracticeQuizContent({
         <div className="sticky bottom-4 z-30 mr-16 lg:hidden">
           <div className="flex items-center gap-3 rounded-lg border border-ink bg-sheet p-2 pl-4 shadow-[4px_4px_0_var(--color-ink)]">
             <p className="min-w-0 flex-1 truncate text-xs text-ink-soft">
-              <span className="font-semibold text-ink">{scopeTitle}</span> · {difficultyLabel} ·{" "}
+              <span className="font-semibold text-ink">{scopeName}</span> · {difficultyLabel} ·{" "}
               {shortBank ? `only ${paperLength}` : questionLimit} Qs
             </p>
             {isSignedIn ? (
@@ -1868,7 +1800,7 @@ function PracticeQuizContent({
 
   if (loading || questions.length === 0) {
     return (
-      <ExamShell eyebrow="Practice" title={scopeTitle} onExit={handleChangePractice}>
+      <ExamShell eyebrow="Practice" title={scopeName} onExit={handleChangePractice}>
         <div className="flex h-full flex-col items-center justify-center gap-4 py-24">
           <span className="h-10 w-10 animate-spin rounded-full border-2 border-rule border-t-ink" />
           <p className="font-serif text-lg italic text-ink-soft">Printing your question paper…</p>
@@ -1902,7 +1834,7 @@ function PracticeQuizContent({
   return (
     <ExamShell
       eyebrow={`Practice · ${difficultyLabel}`}
-      title={scopeTitle}
+      title={scopeName}
       onExit={() => setConfirmExit(true)}
       center={
         <div className="flex items-center gap-3">
@@ -2290,6 +2222,79 @@ function FormSection({
       </div>
       <div className="min-w-0">{children}</div>
     </section>
+  );
+}
+
+/**
+ * Section A of the practice form: one of the curriculum modules, then
+ * "All topics" or one topic in it. (Learners no longer see the old
+ * chapter numbers.)
+ */
+export function PracticeSyllabus({
+  modules,
+  loading,
+  error,
+  moduleId,
+  topicId,
+  onModule,
+  onTopic,
+}: {
+  modules: CurriculumModule[];
+  loading: boolean;
+  error: string;
+  moduleId: string;
+  topicId: string | undefined;
+  onModule: (moduleId: string) => void;
+  onTopic: (topicId: string) => void;
+}) {
+  const current = modules.find((module) => module.id === moduleId);
+
+  return (
+    <FormSection letter="A" title="Syllabus" hint="Choose a module, then narrow it to a topic if you like.">
+      {loading ? (
+        <div className="space-y-2">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="h-12 animate-pulse rounded-md bg-paper" />
+          ))}
+        </div>
+      ) : modules.length > 0 ? (
+        <div role="radiogroup" aria-label="Module" className="divide-y divide-rule overflow-hidden rounded-lg border border-rule">
+          {modules.map((module) => (
+            <SyllabusRow
+              key={module.id}
+              active={moduleId === module.id}
+              onClick={() => onModule(module.id)}
+              code={`M${module.moduleNumber}`}
+              title={module.title}
+              meta={`${module.topics?.length ?? 0} topics`}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {error && (
+        <p className="mt-3 flex items-center gap-2 text-xs text-exam-amber">
+          <AlertTriangle size={13} />
+          {error} You can still practise {scopeTitle({ moduleId })}.
+        </p>
+      )}
+
+      {current && (
+        <div className="mt-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-soft">Topic</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <TopicTag active={!topicId} onClick={() => onTopic("")}>
+              All topics
+            </TopicTag>
+            {current.topics?.map((topic) => (
+              <TopicTag key={topic.id} active={topicId === topic.id} onClick={() => onTopic(topic.id)}>
+                {topic.title}
+              </TopicTag>
+            ))}
+          </div>
+        </div>
+      )}
+    </FormSection>
   );
 }
 

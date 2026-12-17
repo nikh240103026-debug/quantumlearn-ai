@@ -31,6 +31,7 @@ type PracticeStats = {
 async function loadPracticeContext(): Promise<{
   difficulty?: QuizDifficulty;
   stats: PracticeStats | null;
+  recommended?: { topicId: string; moduleId?: string };
 }> {
   const supabase = await createSupabaseServerClient();
 
@@ -42,7 +43,7 @@ async function loadPracticeContext(): Promise<{
     return { difficulty: undefined, stats: null };
   }
 
-  const [{ preferred_difficulty: preference }, recentResult, countResult] =
+  const [{ preferred_difficulty: preference }, recentResult, countResult, recommendationResult] =
     await Promise.all([
       getLearningPreferences(supabase, user.id),
       supabase
@@ -55,7 +56,23 @@ async function loadPracticeContext(): Promise<{
         .from("practice_results")
         .select("id", { count: "exact", head: true })
         .eq("user_id", user.id),
+      // The learner's current "study next" topic: the form opens on it.
+      supabase
+        .from("curriculum_recommendations")
+        .select("topic_id, module_id")
+        .eq("user_id", user.id)
+        .eq("recommendation_type", "next_topic")
+        .eq("is_completed", false)
+        .order("priority", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
     ]);
+
+  const recommendation = recommendationResult.data as { topic_id: string | null; module_id: string | null } | null;
+  const recommended = recommendation?.topic_id
+    ? { topicId: recommendation.topic_id, moduleId: recommendation.module_id ?? undefined }
+    : undefined;
 
   const scores = (recentResult.data ?? [])
     .map((row) => Number(row.percentage))
@@ -81,11 +98,11 @@ async function loadPracticeContext(): Promise<{
   else if (recentAverage === null) difficulty = "easy";
   else difficulty = recentAverage >= 80 ? "difficult" : recentAverage >= 50 ? "medium" : "easy";
 
-  return { difficulty, stats };
+  return { difficulty, stats, recommended };
 }
 
 export default async function PracticePage() {
-  const { difficulty, stats } = await loadPracticeContext();
+  const { difficulty, stats, recommended } = await loadPracticeContext();
 
   return (
     <PaperPage
@@ -132,7 +149,12 @@ export default async function PracticePage() {
       }
     >
       <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-        <PracticeQuiz difficulty={difficulty} isSignedIn={stats !== null} />
+        <PracticeQuiz
+          difficulty={difficulty}
+          isSignedIn={stats !== null}
+          recommendedTopicId={recommended?.topicId}
+          recommendedModuleId={recommended?.moduleId}
+        />
       </section>
     </PaperPage>
   );

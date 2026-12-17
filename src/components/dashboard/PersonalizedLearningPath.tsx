@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, RefreshCw, Sparkles } from "lucide-react";
 
+import { moduleForChapter, moduleLabel } from "@/lib/practice/practice-scope";
+
 import { Reveal } from "./motion";
 import { Chip, SectionHeading } from "./ui";
 
@@ -137,24 +139,28 @@ export default function PersonalizedLearningPath() {
 }
 
 function Plan({ analysis }: { analysis: Analysis }) {
+  // The coach still answers with an old chapter number; learners see the
+  // module that chapter's questions belong to.
+  const practiceModule = analysis.recommendedChapter ? moduleForChapter(analysis.recommendedChapter) : null;
+
   return (
     <div className="relative mt-8 space-y-4">
       <div className="rounded-3xl bg-white/[.05] p-6 sm:p-7">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-indigo-300">Do this next</p>
           {analysis.recommendedDifficulty && <Chip tone="attention">{analysis.recommendedDifficulty}</Chip>}
-          {analysis.recommendedChapter && <Chip tone="info">Chapter {analysis.recommendedChapter}</Chip>}
+          {practiceModule && <Chip tone="info">{moduleLabel(practiceModule)}</Chip>}
         </div>
         <p className="mt-4 text-2xl font-medium leading-tight tracking-[-0.03em] text-white sm:text-3xl">
           {analysis.recommendedNextTopic}
         </p>
         {analysis.reason && <p className="mt-3 max-w-3xl text-sm leading-7 text-white/60">{analysis.reason}</p>}
-        {analysis.recommendedChapter && (
+        {practiceModule && (
           <Link
-            href={`/practice?chapterNumber=${analysis.recommendedChapter}`}
+            href={`/practice?moduleId=${encodeURIComponent(practiceModule)}`}
             className="mt-5 inline-flex items-center gap-2 rounded-full bg-white/[.08] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/[.14]"
           >
-            Practise chapter {analysis.recommendedChapter} <ArrowRight size={14} aria-hidden />
+            Practise {moduleLabel(practiceModule)} <ArrowRight size={14} aria-hidden />
           </Link>
         )}
       </div>
