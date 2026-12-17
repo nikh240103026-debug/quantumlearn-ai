@@ -53,7 +53,7 @@ else if(p=="/auth/v1/admin/users/"+U&&q.method=="PUT"){lastPassword=JSON.parse(b
 else if(p.includes("rpc/account_list_sessions"))d=sessions;
 else if(p.includes("rpc/account_revoke_session")){const id=JSON.parse(b).p_session_id,n=sessions.length;sessions=sessions.filter(s=>s.id!=id);d=sessions.length<n}
 else if(p.includes("rpc/account_revoke_other_sessions")){const keep=JSON.parse(b).p_keep,n=sessions.length;sessions=sessions.filter(s=>s.id==keep);d=n-sessions.length}
-else if(p.startsWith("/rest/v1/rpc/"))d=p.includes("leaderboard")?(member?[{user_id:U,nickname:member.nickname,points:40}]:[]):p.includes("reminder_candidates")?[{user_id:U,email:"a@b.c",full_name:"T"}]:p.includes("rating")?[{course_id:C,average:4.5,total:2}]:p.includes("stats")?[{course_id:C,title:"Fundamentals",is_published:true,enrolled:3,completed:1,active:1,inactive:1}]:(p.includes("rate_limit")||p.includes("is_admin"))?true:null;
+else if(p.startsWith("/rest/v1/rpc/"))d=p.includes("leaderboard")?(member?[{user_id:U,nickname:member.nickname,points:40}]:[]):p.includes("reminder_candidates")?[{user_id:U,email:"a@b.c",full_name:"T"}]:p.includes("rating")?[{course_id:C,average:4.5,total:2}]:p.includes("stats")?[{course_id:C,title:"Fundamentals",is_published:true,enrolled:3,completed:1,active:1,inactive:1}]:p.includes("rate_limit")?!(global.aiLimited&&/"p_action":"ai_daily"/.test(b||"")):p.includes("is_admin")?true:null;
 else if(p.startsWith("/rest/v1/")){const t=p.slice(9);const one=(q.headers.accept||"").includes("vnd.pgrst.object");
  if(q.method=="GET"&&t=="masterclass_videos")d=byCode(mcVideos,u);
  else if(t=="masterclass_comments"&&global.mcNoComments){r.writeHead(404,h);return r.end(JSON.stringify({code:"PGRST205",message:"Could not find the table"}))}
@@ -62,7 +62,7 @@ else if(p.startsWith("/rest/v1/")){const t=p.slice(9);const one=(q.headers.accep
  else if(q.method=="GET"&&t=="masterclass_progress")d=byCode(Object.values(mcProgress),u);
  else if(q.method=="GET"&&t=="coupons"){const c=eqp(u,"code");d=(global.coupons||[]).filter(x=>!c||x.code==c)}
  else if(t=="coupons"&&q.method!="GET"){const v=JSON.parse(b||"{}");if(q.method=="POST"){const row={id:require("crypto").randomUUID(),active:true,created_at:new Date().toISOString(),...v};global.coupons=[...(global.coupons||[]),row];d=[row]}else{const id=eqp(u,"id");global.coupons=(global.coupons||[]).map(x=>x.id==id?{...x,...v}:x);d=global.coupons.filter(x=>x.id==id)}}
- else if(q.method=="GET"&&t=="products"&&u.searchParams.get("kind")=="eq.masterclass")d=global.mcSale?[{id:L,title:"Masterclass pass",amount_paise:99900,days:null}]:[];
+ else if(q.method=="GET"&&t=="products"){const k=eqp(u,"kind"),id=eqp(u,"id"),a=eqp(u,"active");d=[...tables.products(),...(global.mcSale?[{id:L,kind:"masterclass",course_id:null,title:"Masterclass pass",description:"",amount_paise:99900,days:null,active:true}]:[])].filter(x=>(!k||x.kind==k)&&(!id||x.id==id)&&(!a||String(x.active)==a));h["content-range"]="0-0/"+d.length}
  else if(q.method=="GET"&&t=="security_events"){const et=eqp(u,"event_type");d=events.filter(e=>!et||e.event_type==et).slice(0,+u.searchParams.get("limit")||99)}
  else if(q.method=="GET"||q.method=="HEAD"){d=(tables[t]||(()=>[]))();h["content-range"]="0-0/"+(t=="assessment_attempts"?(u.searchParams.has("submitted_at")?0:attempts):d.length)}
  else{console.log(q.method,t,u.search,b);
