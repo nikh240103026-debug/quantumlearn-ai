@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Crown, Lock } from "lucide-react";
 
 import { EnrollButton } from "@/components/learning/EnrollButton";
+import { PremiumLink, PremiumOnArrival } from "@/components/premium/PremiumLink";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
   description: "Browse quantum computing courses, enroll and track your progress.",
 };
 
-export default async function CoursesPage() {
+export default async function CoursesPage({ searchParams }: { searchParams: Promise<{ unlock?: string | string[] }> }) {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -23,6 +24,8 @@ export default async function CoursesPage() {
   // Visitors see the public course and lesson list, with a sign-up prompt.
   if (!user) redirect("/lessons?from=courses");
 
+  // ?unlock=<course id>: a locked lesson sent the learner here, so offer its course.
+  const unlock = (await searchParams).unlock;
   const admin = createSupabaseAdminClient();
   const [courses, lessons, progress, enrollments, ratings, forSale] = await Promise.all([
     supabase
@@ -97,6 +100,15 @@ export default async function CoursesPage() {
           </p>
         ) : (
           <ul className="mt-10 space-y-5">
+            {typeof unlock === "string" && items.some((course) => course.locked && String(course.id) === unlock) && (
+              <PremiumOnArrival
+                request={{
+                  kind: "course",
+                  courseId: unlock,
+                  reason: `That lesson is part of ${items.find((course) => String(course.id) === unlock)?.title ?? "a premium course"}. Buy the course once to open every lesson.`,
+                }}
+              />
+            )}
             {items.map((course) => (
               <li key={course.id} className="rounded-2xl bg-white/[.04] p-6 sm:p-8">
                 <p className="text-xs text-white/45">
@@ -109,7 +121,14 @@ export default async function CoursesPage() {
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-tight">{course.title}</h2>
+                <h2 className="mt-2 flex flex-wrap items-center gap-2.5 text-2xl font-semibold tracking-tight">
+                  {course.title}
+                  {course.locked && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-violet-300 to-fuchsia-400 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-950">
+                      <Crown size={11} strokeWidth={2.5} aria-hidden="true" /> Premium
+                    </span>
+                  )}
+                </h2>
                 {course.description && (
                   <p className="mt-3 max-w-3xl text-sm leading-6 text-white/55">{course.description}</p>
                 )}
@@ -153,7 +172,13 @@ export default async function CoursesPage() {
                     </Link>
                   )}
                   {course.locked && (
-                    <Link href={course.productId ? `/checkout/${course.productId}` : "/pricing"} className="rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-slate-200">Buy course</Link>
+                    <PremiumLink
+                      href={course.productId ? `/checkout/${course.productId}` : "/pricing"}
+                      request={{ kind: "course", courseId: String(course.id), reason: `${course.title} is a premium course. Buy it once to open every lesson and earn its certificate.` }}
+                      className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-violet-400 to-fuchsia-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-900/30 transition hover:brightness-110"
+                    >
+                      <Lock size={14} aria-hidden="true" /> Unlock course
+                    </PremiumLink>
                   )}
                   {!enrollments.error && !course.locked && (
                     <EnrollButton courseId={String(course.id)} enrolled={course.enrolled} />
