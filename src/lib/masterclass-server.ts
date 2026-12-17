@@ -112,7 +112,9 @@ export async function getAccess(userId: string | null) {
 
 export async function requireExtras(userId: string, code: string) {
   if (!(await canUseExtras(userId, code))) {
-    throw new ApiFailure("Quizzes, lab exercises and progress are part of the Quantum Lab Masterclass pass.", 402);
+    throw new ApiFailure("Quizzes, lab exercises and progress are part of the Quantum Lab Masterclass pass.", 402, {
+      premium: { kind: "masterclass", reason: `${code} is part of the Masterclass pass.` },
+    });
   }
 }
 
