@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { notePremium } from "@/components/premium/premium-client";
+
 export async function callApi<T = unknown>(url: string, method = "GET", body?: unknown): Promise<T> {
   let response: Response;
   try {
@@ -17,7 +19,11 @@ export async function callApi<T = unknown>(url: string, method = "GET", body?: u
     throw new Error("Unable to reach the server. Check your connection.");
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Something went wrong. Please try again.");
+  if (!response.ok) {
+    // Locked behind something on sale: offer it.
+    notePremium(data);
+    throw new Error(data.error || "Something went wrong. Please try again.");
+  }
   return data as T;
 }
 
