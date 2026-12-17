@@ -17,6 +17,8 @@ export class ApiFailure extends Error {
   constructor(
     message: string,
     public status: number,
+    /** Sent with the error, e.g. { premium } so the page can offer what unlocks it. */
+    public extra?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -80,7 +82,7 @@ export async function withUser(
     return result instanceof NextResponse ? result : NextResponse.json(result ?? { ok: true });
   } catch (error) {
     if (error instanceof ApiFailure) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
+      return NextResponse.json({ ...error.extra, error: error.message }, { status: error.status });
     }
 
     console.error(`[${label}]`, error);
