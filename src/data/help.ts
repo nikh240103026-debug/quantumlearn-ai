@@ -610,12 +610,13 @@ export const HELP_GUIDES: HelpGuide[] = [
     notes: [
       "Every payment is a one-time purchase. Nothing renews by itself and we don't keep your card.",
       "Prices and what each plan includes are on the Pricing page.",
+      "Have a coupon code? Enter it on the checkout page before you pay. Each code works once per person.",
     ],
     links: [
       { label: "Plan & payments", href: "/settings#billing" },
       { label: "Pricing", href: "/pricing" },
     ],
-    keywords: "billing invoice receipt plus subscription price cost refund",
+    keywords: "billing invoice receipt plus subscription price cost refund coupon discount code upi",
   },
 
   /* -------------------------------------------------------------- privacy */
