@@ -9,6 +9,7 @@ import { Sparkles } from "lucide-react";
 import "katex/dist/katex.min.css";
 
 import { ReportAiReply } from "@/components/ai/ReportAiReply";
+import { notePremium } from "@/components/premium/premium-client";
 import type { CircuitDocument } from "@/lib/quantum/types";
 import type { EngineResult } from "@/lib/quantum/engine";
 import { displayName } from "@/lib/quantum/gates";
@@ -117,7 +118,10 @@ export default function TutorPanel({ doc, live, reports }: Props) {
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "The tutor couldn't answer right now.");
+      if (!response.ok) {
+        notePremium(data);
+        throw new Error(data.error || "The tutor couldn't answer right now.");
+      }
       setAnswer(typeof data.answer === "string" ? data.answer : "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
