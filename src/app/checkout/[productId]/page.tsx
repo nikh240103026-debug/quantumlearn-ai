@@ -32,10 +32,10 @@ const KINDS: Record<Kind, { label: string; icon: LucideIcon; tone: string; fill:
     fill: "bg-amber-400/[.08]",
     go: { href: "/masterclass", label: "Go to the Masterclass" },
     gets: [
+      "Every lecture video, beginner to advanced (module 01 is free)",
       "A graded quiz and a Lab exercise for every lecture",
       "Your progress saved across all 150 lectures",
       "A certificate for each level you complete",
-      "Every video stays free to watch",
     ],
   },
   course: {
