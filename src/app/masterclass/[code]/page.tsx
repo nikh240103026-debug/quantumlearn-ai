@@ -9,6 +9,7 @@ import { LectureRoom } from "@/components/masterclass/LectureRoom";
 import { LectureShell } from "@/components/masterclass/LectureShell";
 import { railTarget, type SectionId } from "@/lib/masterclass-sections";
 import { PassOffer } from "@/components/masterclass/PassOffer";
+import { LockedVideo } from "@/components/premium/LockedVideo";
 import { PremiumBadge } from "@/components/masterclass/PremiumBadge";
 import { ageBlocks, getAgeStatus } from "@/lib/age-gate";
 import { price } from "@/lib/billing-format";
@@ -39,9 +40,13 @@ export default async function LecturePage({ params }: Props) {
   if (!user) redirect(signInPath(`/masterclass/${encodeURIComponent((await params).code)}`));
   if (ageBlocks(await getAgeStatus(user.id))) redirect("/age-check");
 
-  const [video, access, progressMap] = await Promise.all([getVideo(lecture.code), getAccess(user.id), getProgress(supabase, user.id)]);
+  const [stored, access, progressMap] = await Promise.all([getVideo(lecture.code), getAccess(user.id), getProgress(supabase, user.id)]);
   const free = isFreeLecture(lecture.code);
+  // Once the pass is on sale, everything but the free module needs it: the video too.
   const extras = free || access.open;
+  const locked = Boolean(stored) && !extras;
+  // A locked lecture's video never reaches the page.
+  const video = locked ? null : stored;
   const progress = progressMap.get(lecture.code);
   const quiz = getQuiz(lecture.code);
   const lab = getLab(lecture.code);
@@ -65,7 +70,9 @@ export default async function LecturePage({ params }: Props) {
           { id: "comments" as const, label: "Comments & doubts" },
           { id: "notes" as const, label: "My notes" },
         ]
-      : []),
+      : locked
+        ? [{ id: "video" as const, label: "Video" }]
+        : []),
     ...(extras && quiz.length ? [{ id: "quiz" as const, label: "Lecture quiz" }] : []),
     ...(extras && lab ? [{ id: "lab" as const, label: "Lab exercise" }] : []),
     { id: "about", label: "In this lecture" },
@@ -84,13 +91,13 @@ export default async function LecturePage({ params }: Props) {
         <header className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2 font-mono text-sm text-[var(--tier)]">
-              {lecture.code}{lecture.labSession && " · Lab session"} <PremiumBadge tone="tier" />
+              {lecture.code}{lecture.labSession && " · Lab session"} <PremiumBadge tone="tier" premium={Boolean(access.product) && !free} />
               <span className="font-sans text-xs font-semibold uppercase tracking-[.2em] text-white/55">{tier.metal} batch</span>
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl"><span className={TIER_TEXT}>{lecture.title}</span></h1>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
-            {video?.durationSeconds && <span className="rounded-full bg-[rgb(var(--tier-rgb)/.12)] px-3 py-1.5 text-[var(--tier-light)]">{formatDuration(video.durationSeconds)}</span>}
+            {stored?.durationSeconds && <span className="rounded-full bg-[rgb(var(--tier-rgb)/.12)] px-3 py-1.5 text-[var(--tier-light)]">{formatDuration(stored.durationSeconds)}</span>}
             {free && <span className="rounded-full bg-emerald-500/15 px-3 py-1.5 text-emerald-200">Free sample module</span>}
             {extras && isComplete(progress) && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1.5 text-emerald-200"><CheckCircle2 size={13} /> Lecture complete</span>}
           </div>
@@ -110,6 +117,10 @@ export default async function LecturePage({ params }: Props) {
               watched={Boolean(progress?.watched)}
               next={next ? { href: `/masterclass/${next.code}`, title: next.title } : undefined}
             />
+          ) : locked ? (
+            <div {...railTarget("video")} className="scroll-mt-24">
+              <LockedVideo code={lecture.code} title={lecture.title} duration={stored?.durationSeconds ? formatDuration(stored.durationSeconds) : undefined} />
+            </div>
           ) : (
             <div className="grid min-h-[220px] w-full place-items-center rounded-2xl sm:aspect-[21/9] bg-gradient-to-br from-[rgb(var(--tier-rgb)/.14)] to-white/[.03] p-6 text-center">
               <div>
