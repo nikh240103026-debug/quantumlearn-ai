@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Check, CreditCard, Crown, Landmark, ShieldCheck, Smartphone, Sparkles, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, CreditCard, Landmark, ShieldCheck, Smartphone, Wallet } from "lucide-react";
 
-import { paymentsEnabled } from "@/lib/billing";
 import { price } from "@/lib/billing-format";
+import { getOffers } from "@/lib/offers";
+import { benefitsOf, KINDS } from "@/lib/premium-catalog";
 import { site } from "@/lib/site";
-import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -14,59 +14,12 @@ export const metadata: Metadata = {
   description: `What ${site.name} costs.`,
 };
 
-type Plan = { id: string; kind: string; title: string; description: string; amount_paise: number; days: number | null };
-
-const KINDS: Record<string, { label: string; icon: LucideIcon; tone: string; fill: string; card: string; gets: string[] }> = {
-  plus: {
-    label: "Plus",
-    icon: Sparkles,
-    tone: "text-blue-300",
-    fill: "bg-blue-500/10",
-    card: "bg-white/[.045]",
-    gets: ["A higher daily limit for the AI tutor", "Everything in Free"],
-  },
-  masterclass: {
-    label: "Masterclass pass",
-    icon: Crown,
-    tone: "text-amber-300",
-    fill: "bg-amber-400/[.08]",
-    card: "bg-gradient-to-br from-amber-500/15 via-white/[.04] to-white/[.04]",
-    gets: ["A graded quiz and Lab exercise for every lecture", "Progress across all 150 lectures", "A certificate for each level"],
-  },
-  course: {
-    label: "Course",
-    icon: BookOpen,
-    tone: "text-violet-300",
-    fill: "bg-violet-500/10",
-    card: "bg-white/[.045]",
-    gets: ["Every lesson of the course", "A certificate when you finish"],
-  },
-};
-const ORDER = ["plus", "masterclass", "course"];
-
 const METHODS = [
   [Smartphone, "UPI"],
   [CreditCard, "Debit and credit cards"],
   [Landmark, "Netbanking"],
   [Wallet, "Wallets"],
 ] as const;
-
-async function getPlans(): Promise<Plan[]> {
-  if (!paymentsEnabled()) return [];
-  const { data, error } = await createSupabaseAdminClient()
-    .from("products")
-    .select("id, kind, title, description, amount_paise, days")
-    .eq("active", true)
-    .order("amount_paise");
-  if (error) console.error("[PRICING]", error);
-  return ((data ?? []) as Plan[]).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
-}
-
-const lines = (text: string) =>
-  text
-    .split("\n")
-    .map((line) => line.replace(/^\s*[-•*]\s*/, "").trim())
-    .filter(Boolean);
 
 function Bullets({ items, tone, fill }: { items: string[]; tone: string; fill: string }) {
   return (
@@ -91,8 +44,9 @@ const FAQ = [
 ];
 
 export default async function PricingPage() {
-  const plans = await getPlans();
+  const plans = await getOffers();
   const selling = plans.length > 0;
+  const passOnSale = plans.some((plan) => plan.kind === "masterclass");
 
   return (
     <main className="min-h-screen bg-[#05070d] text-white">
@@ -127,7 +81,7 @@ export default async function PricingPage() {
               fill="bg-emerald-500/10"
               items={[
                 `${selling ? "Free courses" : "Courses"}, practice, assessments and the Quantum Lab`,
-                "Every Quantum Lab Masterclass video",
+                passOnSale ? "Masterclass module 01, with its quizzes and labs" : "Every Quantum Lab Masterclass video",
                 "The AI tutor, with a fair-use daily limit",
                 "Certificates you earn",
               ]}
@@ -138,9 +92,8 @@ export default async function PricingPage() {
           </article>
 
           {plans.map((plan) => {
-            const kind = KINDS[plan.kind] ?? KINDS.plus;
+            const kind = KINDS[plan.kind];
             const Icon = kind.icon;
-            const written = lines(plan.description);
             return (
               <article key={plan.id} className={`flex flex-col rounded-3xl p-7 ${kind.card}`}>
                 <p className={`inline-flex w-fit items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${kind.fill} ${kind.tone}`}>
@@ -151,12 +104,12 @@ export default async function PricingPage() {
                   <span className="text-5xl font-semibold tracking-tight">{price(plan.amount_paise)}</span>
                   <span className="text-sm text-white/50">{plan.days ? `for ${plan.days} days` : "once, yours to keep"}</span>
                 </p>
-                <Bullets items={written.length ? written : kind.gets} tone={kind.tone} fill={kind.fill} />
+                <Bullets items={benefitsOf(plan)} tone={kind.tone} fill={kind.fill} />
                 <Link
                   href={`/checkout/${plan.id}`}
-                  className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition mt-8 ${plan.kind === "masterclass" ? "bg-amber-400 text-slate-950 hover:bg-amber-300" : "bg-blue-600 text-white hover:bg-blue-500"}`}
+                  className={`ql-sheen mt-8 inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold shadow-lg transition ${kind.button}`}
                 >
-                  Buy<span className="sr-only"> {plan.title}</span> <ArrowRight size={15} />
+                  {kind.cta}<span className="sr-only">: {plan.title}</span> <ArrowRight size={15} />
                 </Link>
               </article>
             );
