@@ -1,11 +1,11 @@
 import { ApiFailure, idField, limitRate, readBody, unwrap, withUser } from "@/lib/api-route";
-import { confirmOrder, createPaymentLink, paymentsEnabled } from "@/lib/billing";
-import { site } from "@/lib/site";
+import { OPEN_ORDER_MS } from "@/lib/billing-format";
+import { checkoutOptions, confirmOrder, paymentsEnabled, placeOrder, quote } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
-const REUSE_MS = 40 * 60 * 1000;
-const COLUMNS = "id, title, amount_paise, status, created_at, paid_at, access_until, payment_id";
+const COLUMNS =
+  "id, title, amount_paise, list_paise, discount_paise, coupon_code, status, created_at, paid_at, access_until, payment_id, payment_method, receipt_no";
 
 // GET: what I bought.
 export async function GET() {
@@ -18,7 +18,11 @@ export async function GET() {
   }, { allowDuringMaintenance: true });
 }
 
-// POST { productId, adult }: start paying. Returns Razorpay's payment page.
+/*
+ * POST { productId, code?, adult }: start paying.
+ * Returns { orderId, checkout } for Razorpay's window, or { orderId, done: true }
+ * when nothing is left to pay (a full coupon, or a payment that already arrived).
+ */
 export async function POST(request: Request) {
   return withUser("BILLING", async (context) => {
     const { admin, user } = context;
@@ -27,21 +31,14 @@ export async function POST(request: Request) {
     if (body.adult !== true) throw new ApiFailure("An adult must make the payment.", 400);
     await limitRate(context, "billing_start", 10, 3600);
 
-    const product = unwrap(
-      await admin
-        .from("products")
-        .select("id, kind, course_id, title, amount_paise, days")
-        .eq("id", idField(body.productId))
-        .eq("active", true)
-        .maybeSingle(),
-    );
-    if (!product) throw new ApiFailure("This is no longer for sale.", 404);
+    const quoted = await quote(user.id, body.productId, body.code);
+    const { product } = quoted;
 
     const mine =
       unwrap(
         await admin
           .from("orders")
-          .select("id, status, link_url, amount_paise, access_until, created_at")
+          .select("id, status, rzp_order_id, amount_paise, coupon_code, access_until, created_at, title")
           .eq("user_id", user.id)
           .eq("product_id", product.id)
           .order("created_at", { ascending: false }),
@@ -49,26 +46,28 @@ export async function POST(request: Request) {
     if (mine.some((order) => order.status === "paid" && !order.access_until)) {
       throw new ApiFailure("You already own this.", 409);
     }
+
+    // The same checkout again within half an hour: don't open a second order.
     const open = mine.find(
       (order) =>
         order.status === "created" &&
-        order.link_url &&
-        order.amount_paise === product.amount_paise &&
-        Date.now() - Date.parse(order.created_at) < REUSE_MS,
+        order.rzp_order_id &&
+        order.amount_paise === quoted.total &&
+        (order.coupon_code ?? null) === (quoted.coupon?.code ?? null) &&
+        Date.now() - Date.parse(order.created_at) < OPEN_ORDER_MS,
     );
     if (open) {
       // Paid already, but the webhook hasn't arrived: don't charge twice.
-      if ((await confirmOrder(open.id)) === "paid") return { url: `/billing?order=${open.id}` };
-      return { url: open.link_url };
+      if ((await confirmOrder(open.id)) === "paid") return { orderId: open.id, done: true };
+      return { orderId: open.id, checkout: checkoutOptions(open, buyer(user)) };
     }
 
-    const { id: product_id, ...snapshot } = product;
-    const order = unwrap(
-      await admin.from("orders").insert({ user_id: user.id, product_id, ...snapshot }).select("id").single(),
-    )!;
-    const link = await createPaymentLink({ ...product, id: order.id }, `${site.url}/billing?order=${order.id}`);
-    unwrap(await admin.from("orders").update({ link_id: link.id, link_url: link.short_url }).eq("id", order.id));
-    return { url: link.short_url };
+    const placed = await placeOrder(user.id, quoted);
+    if (placed.free) return { orderId: placed.id, done: true };
+    return {
+      orderId: placed.id,
+      checkout: checkoutOptions({ id: placed.id, rzp_order_id: placed.rzpOrderId, amount_paise: quoted.total, title: product.title }, buyer(user)),
+    };
   });
 }
 
@@ -82,4 +81,9 @@ export async function PATCH(request: Request) {
     if (!order) throw new ApiFailure("Order not found.", 404);
     return { status: await confirmOrder(order.id) };
   });
+}
+
+function buyer(user: { email?: string | null; user_metadata?: Record<string, unknown> }) {
+  const name = user.user_metadata?.full_name;
+  return { email: user.email, name: typeof name === "string" ? name.slice(0, 80) : "" };
 }
