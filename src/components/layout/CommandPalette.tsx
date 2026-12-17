@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { HELP_GUIDES } from "@/data/help";
 import {
   ArrowRight,
+  BadgeIndianRupee,
   BookOpen,
   Bot,
   ClipboardCheck,
@@ -74,6 +75,7 @@ const COMMANDS: Command[] = [
   { group: "Account", label: "Payments", href: "/billing", icon: FileText, keywords: "billing receipt plus orders" },
   { group: "Account", label: "Support", href: "/support", icon: HelpCircle, keywords: "help ticket request" },
   { group: "Company", label: "About", href: "/about", icon: BookOpen },
+  { group: "Company", label: "Pricing", href: "/pricing", icon: BadgeIndianRupee, keywords: "plans plus masterclass pass price premium buy refund" },
   { group: "Company", label: "Help Center", href: "/help", icon: HelpCircle, keywords: "support faq" },
   // Every Help Centre guide, so "change password" or "certificate" finds its steps.
   ...HELP_GUIDES.map((guide) => ({ group: "Help", label: guide.title, href: `/help/${guide.slug}`, icon: HelpCircle, keywords: guide.keywords })),
