@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 
 import { getAgeStatus, ageBlocks, AGE_MESSAGE } from "@/lib/age-gate";
 import { featurePause, maintenancePause } from "@/lib/maintenance";
+import { getOffers } from "@/lib/offers";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
@@ -31,9 +32,10 @@ const PLUS_EXTRA_LIMIT = 700;
 const DAILY_WINDOW_SECONDS = 24 * 60 * 60;
 
 // Only asked once the free allowance is used up. Any error means no extra.
-async function consumePlusAllowance(supabase: SupabaseServerClient, userId: string): Promise<boolean> {
+// "extra": a Plus member still has some; "used": a Plus member used it all; "none": no Plus.
+async function plusAllowance(supabase: SupabaseServerClient, userId: string): Promise<"extra" | "used" | "none"> {
   const { data: plus, error } = await createSupabaseAdminClient().rpc("has_plus", { p_user_id: userId });
-  if (error || plus !== true) return false;
+  if (error || plus !== true) return "none";
 
   const { data: allowed } = await supabase.rpc("consume_account_rate_limit", {
     p_user_id: userId,
@@ -41,7 +43,7 @@ async function consumePlusAllowance(supabase: SupabaseServerClient, userId: stri
     p_limit: PLUS_EXTRA_LIMIT,
     p_window_seconds: DAILY_WINDOW_SECONDS,
   });
-  return allowed === true;
+  return allowed === true ? "extra" : "used";
 }
 
 export async function enforceAiRateLimit(
@@ -89,10 +91,19 @@ export async function enforceAiRateLimit(
       continue;
     }
 
-    if (
-      allowed === false &&
-      !(window.action === "ai_daily" && (await consumePlusAllowance(supabase, userId)))
-    ) {
+    if (allowed === false) {
+      const plus = window.action === "ai_daily" ? await plusAllowance(supabase, userId) : "used";
+      if (plus === "extra") continue;
+      // Out of the free daily allowance: offer Plus, if it is on sale.
+      if (plus === "none" && (await getOffers()).some((offer) => offer.kind === "plus")) {
+        return NextResponse.json(
+          {
+            error: "You've used today's free AI questions. Get Plus for a much higher daily limit, or try again tomorrow.",
+            premium: { kind: "plus", reason: "You've used today's free AI questions. Plus gives you a much higher daily limit for the AI tutor." },
+          },
+          { status: 429 },
+        );
+      }
       return NextResponse.json(
         {
           error:
