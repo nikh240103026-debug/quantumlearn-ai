@@ -12,6 +12,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { platformFacts } from "@/lib/platform-facts";
 import { site } from "@/lib/site";
 import { FinalCTA } from "@/components/landing/FinalCTA";
+import { PremiumSection } from "@/components/landing/PremiumSection";
 import { Footer } from "@/components/layout/Footer";
 
 export const metadata: Metadata = {
@@ -69,6 +70,7 @@ export default function Home() {
       <CurriculumExplorer />
       <SdkExport />
       <TrustSection />
+      <PremiumSection />
       <FaqSection />
       <FinalCTA />
       <Footer />
