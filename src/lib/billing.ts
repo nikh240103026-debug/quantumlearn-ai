@@ -262,7 +262,18 @@ export async function refundOrder(orderId: string): Promise<"refunded" | "ended"
     `/payments/${encodeURIComponent(order.payment_id)}/refund`,
     { speed: "normal" },
     { "X-Refund-Idempotency": `refund-${order.id}` },
-  );
+  ).catch(async (error: unknown) => {
+    // Razorpay pays refunds out of our balance and keeps its fee, so a refund can be
+    // bigger than what is there. Its answer then is only "invalid request sent".
+    const balance: { balance?: number } | null = await razorpay("/balance").catch(() => null);
+    if (typeof balance?.balance === "number" && balance.balance < order.amount_paise) {
+      throw new ApiFailure(
+        `Your Razorpay balance (${rupees(balance.balance)}) is less than this refund (${rupees(order.amount_paise)}). Wait for more payments to come in, or top up your balance in the Razorpay dashboard, then try again.`,
+        409,
+      );
+    }
+    throw error;
+  });
   if (refund.status === "failed") throw new ApiFailure("Razorpay could not refund this payment.", 502);
   unwrap(
     await admin
