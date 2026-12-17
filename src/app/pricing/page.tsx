@@ -192,8 +192,10 @@ export default async function PricingPage() {
               <div className="rounded-2xl bg-white/[.035] p-6 md:col-span-2">
                 <h3 className="font-semibold">Refunds and problems with a payment</h3>
                 <p className="mt-2 text-sm leading-6 text-white/65">
-                  For a refund or any problem with a payment, <Link href="/support" className="font-medium text-blue-300 hover:text-blue-200">contact support</Link> with
+                  Changed your mind? Ask within 7 days of paying for a full refund. For a refund or any problem with a payment,{" "}
+                  <Link href="/support" className="font-medium text-blue-300 hover:text-blue-200">contact support</Link> with
                   your receipt number. If you were charged but don&apos;t have access, open Payments in your account and press Check payment.
+                  The full rules are in our <Link href="/terms#refunds" className="font-medium text-blue-300 hover:text-blue-200">Terms</Link>.
                 </p>
               </div>
             </div>
