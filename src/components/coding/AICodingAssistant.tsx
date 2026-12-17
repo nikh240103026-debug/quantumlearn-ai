@@ -7,6 +7,7 @@ import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { ArrowUp, Check, Copy, CornerDownLeft, Play, RotateCcw, Sparkles, Square } from "lucide-react";
 import { ReportAiReply } from "@/components/ai/ReportAiReply";
+import { notePremium } from "@/components/premium/premium-client";
 import { takeAssistantHandoff } from "@/lib/coding-storage";
 import { runPython, type RunResult } from "@/lib/coding-run";
 import { useRunnerStatus } from "@/lib/use-runner-status";
@@ -102,6 +103,7 @@ function AssistantWorkspace() {
         }
 
         if (!response.ok) {
+          notePremium(data);
           throw new Error(data?.error || "Unable to contact the AI assistant.");
         }
 
