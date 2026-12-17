@@ -1,7 +1,8 @@
 import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { paidBy, validWebhook, type PaymentLink } from "@/lib/billing";
+import { paymentFor, validWebhook, type RazorpayPayment } from "@/lib/billing";
+import { accessText, couponProblem, normalizeCode, price, priceWith, receiptNumber, rupees } from "@/lib/billing-format";
 import { isMeetingHost, sessionCalendar, sessionPhase } from "@/lib/live-classes";
 import { lineItemOf, scoresUrl, targetOf, verifyIdToken, type LtiClaims } from "@/lib/lti";
 import { toCsv } from "@/lib/safe-csv";
@@ -75,23 +76,78 @@ describe("LTI launch tokens", () => {
 });
 
 describe("payments", () => {
-  const order = { id: "o", link_id: "plink", amount_paise: 5000 };
-  const link: PaymentLink = {
-    id: "plink", short_url: "", status: "paid", amount: 5000, amount_paid: 5000, currency: "INR", reference_id: "o",
-    payments: [{ payment_id: "pay", status: "captured", amount: 5000 }],
-  };
+  const order = { rzp_order_id: "order_1", amount_paise: 5000 };
+  const captured: RazorpayPayment = { id: "pay", order_id: "order_1", status: "captured", amount: 5000, currency: "INR", method: "upi" };
+
   it("accepts only a full payment of this order", () => {
-    expect(paidBy(link, order)).toBe("pay");
-    for (const change of [{ status: "created" }, { amount_paid: 100 }, { amount: 100 }, { currency: "USD" }, { reference_id: "x" }, { id: "x" }, { payments: null }]) {
-      expect(paidBy({ ...link, ...change }, order)).toBeNull();
+    expect(paymentFor([captured], order)?.id).toBe("pay");
+    for (const change of [{ status: "failed" }, { status: "created" }, { amount: 100 }, { currency: "USD" }, { order_id: "order_2" }]) {
+      expect(paymentFor([{ ...captured, ...change }], order)).toBeNull();
     }
+    expect(paymentFor([captured], { ...order, rzp_order_id: null })).toBeNull();
+    expect(paymentFor(null, order)).toBeNull();
   });
+
+  it("prefers a captured payment, and takes an authorized one to capture", () => {
+    const authorized = { ...captured, id: "auth", status: "authorized" };
+    const failed = { ...captured, id: "fail", status: "failed" };
+    expect(paymentFor([failed, authorized, captured], order)?.id).toBe("pay");
+    expect(paymentFor([failed, authorized], order)?.id).toBe("auth");
+  });
+
   it("checks webhook signatures", () => {
     process.env.RAZORPAY_WEBHOOK_SECRET = "s";
     const signature = createHmac("sha256", "s").update("{}").digest("hex");
     expect([validWebhook("{}", signature), validWebhook("{ }", signature), validWebhook("{}", "x"), validWebhook("{}", null)]).toEqual([true, false, false, false]);
     delete process.env.RAZORPAY_WEBHOOK_SECRET;
     expect(validWebhook("{}", signature)).toBe(false);
+  });
+});
+
+describe("coupons", () => {
+  const coupon = { code: "WELCOME20", percent_off: 20, amount_off_paise: null, product_id: null, ends_at: null, active: true };
+
+  it("takes percent off in whole rupees", () => {
+    expect(priceWith(19900, coupon)).toEqual({ discount: 3900, total: 16000 });
+    expect(priceWith(19900, { percent_off: 15, amount_off_paise: null })).toEqual({ discount: 2900, total: 17000 });
+    expect(priceWith(19900, null)).toEqual({ discount: 0, total: 19900 });
+  });
+
+  it("takes rupees off, never more than the price", () => {
+    expect(priceWith(19900, { percent_off: null, amount_off_paise: 5000 })).toEqual({ discount: 5000, total: 14900 });
+    expect(priceWith(19900, { percent_off: null, amount_off_paise: 50000 })).toEqual({ discount: 19900, total: 0 });
+  });
+
+  it("makes it free rather than leave less than Razorpay's one rupee", () => {
+    expect(priceWith(19900, { percent_off: 100, amount_off_paise: null })).toEqual({ discount: 19900, total: 0 });
+    expect(priceWith(19900, { percent_off: null, amount_off_paise: 19850 })).toEqual({ discount: 19900, total: 0 });
+    expect(priceWith(19900, { percent_off: null, amount_off_paise: 19800 })).toEqual({ discount: 19800, total: 100 });
+  });
+
+  it("reads codes the way people type them", () => {
+    expect(normalizeCode(" welcome 20 ")).toBe("WELCOME20");
+    expect(normalizeCode("diwali-2026")).toBe("DIWALI-2026");
+    for (const bad of ["", "ab", "-START", "x".repeat(25), "50%OFF", "<b>", 42, null]) expect(normalizeCode(bad)).toBeNull();
+  });
+
+  it("says why a code can't be used", () => {
+    const now = new Date("2026-12-17T10:00:00Z");
+    expect(couponProblem(coupon, "p1", now)).toBeNull();
+    expect(couponProblem(null, "p1", now)).toBe("invalid");
+    expect(couponProblem({ ...coupon, active: false }, "p1", now)).toBe("invalid");
+    expect(couponProblem({ ...coupon, product_id: "p2" }, "p1", now)).toBe("other_product");
+    expect(couponProblem({ ...coupon, product_id: "p1" }, "p1", now)).toBeNull();
+    expect(couponProblem({ ...coupon, ends_at: "2026-12-17T09:59:59Z" }, "p1", now)).toBe("ended");
+    expect(couponProblem({ ...coupon, ends_at: "2026-12-18T00:00:00Z" }, "p1", now)).toBeNull();
+  });
+
+  it("formats prices and receipts", () => {
+    expect(price(19900)).toBe("₹199");
+    expect(price(19950)).toBe("₹199.50");
+    expect(rupees(19900)).toBe("₹199.00");
+    expect(receiptNumber({ id: "abcdef12-0000", receipt_no: 42, paid_at: "2026-12-17T10:00:00Z" })).toBe("QL-2026-000042");
+    expect(receiptNumber({ id: "abcdef12-0000", receipt_no: null })).toBe("ABCDEF12");
+    expect([accessText(null), accessText(30), accessText(365), accessText(730)]).toEqual(["Yours to keep", "30 days of access", "1 year of access", "2 years of access"]);
   });
 });
 
