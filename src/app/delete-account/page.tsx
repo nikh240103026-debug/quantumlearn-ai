@@ -33,7 +33,8 @@ export default function DeleteAccountPage() {
       <h2 id="what">What is deleted</h2>
       <p>
         Your login, and the personal data linked to it, such as progress, notes, flashcards and certificates.
-        Your name, email and account dates are kept for 180 days, as Indian law requires. Public community posts may stay without your name, and limited records may be kept for legal or
+        Your name, email and account dates are kept for 180 days, as Indian law requires. Payment records are kept for 8 years
+        without the link to your account, as tax law requires. Public community posts may stay without your name, and limited records may be kept for legal or
         security reasons. See the <Link href="/privacy#retention">Privacy Policy</Link>.
       </p>
       <h2 id="help">If you can&apos;t sign in</h2>
