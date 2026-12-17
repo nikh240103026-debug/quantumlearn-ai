@@ -9,7 +9,7 @@ export async function GET() {
   return withAdmin("ADMIN_PAYMENTS", async ({ adminSupabase: db }) => {
     const [products, orders, courses] = await Promise.all([
       db.from("products").select("*").order("created_at"),
-      db.from("orders").select("id, user_id, title, amount_paise, status, payment_id, created_at").neq("status", "created").order("created_at", { ascending: false }).limit(200),
+      db.from("orders").select("id, user_id, title, amount_paise, list_paise, discount_paise, coupon_code, status, payment_id, payment_method, created_at").neq("status", "created").order("created_at", { ascending: false }).limit(200),
       db.from("courses").select("id, title").order("title"),
     ]);
     const list = unwrap(orders) ?? [];
@@ -44,16 +44,18 @@ export async function POST(request: Request) {
   });
 }
 
-// PATCH { id, active } puts a product on or off sale. PATCH { refund } refunds an order.
+// PATCH { id, active } puts a product on or off sale. PATCH { refund } refunds an order
+// (or, for one made free by a coupon, ends its access) and says { result: "refunded" | "ended" }.
 export async function PATCH(request: Request) {
   return withAdmin("ADMIN_PAYMENTS", async ({ adminSupabase: db, supabase }) => {
     const body = await readBody(request);
 
     if (body.refund) {
       const id = idField(body.refund);
-      await refundOrder(id);
-      await writeAdminAuditLog({ supabase, action: "order.refunded", resourceType: "order", resourceId: id });
-      return;
+      // "ended": a free coupon order, so only the access ends.
+      const result = await refundOrder(id);
+      await writeAdminAuditLog({ supabase, action: result === "ended" ? "order.access_ended" : "order.refunded", resourceType: "order", resourceId: id });
+      return { result };
     }
 
     const id = idField(body.id);
