@@ -371,20 +371,42 @@ test("reminders need the secret, and unsubscribing needs a press", async ({ anon
   equal((await db("/state")).settings.notification_preferences.study_reminders, false);
 });
 
-test("paying grants access once Razorpay confirms it", async ({ page }) => {
-  await page.goto(B + "/pricing");
-  const buy = page.locator("button:has-text('Buy')");
-  equal(await buy.isDisabled(), true);
-  await page.check("input[type=checkbox]");
-  await buy.click();
-  await page.waitForURL("**/pay");
+// Razorpay's checkout window, faked: it only remembers what it was asked to open.
+const fakeRazorpay = (page) =>
+  page.route("https://checkout.razorpay.com/**", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: "window.Razorpay=function(o){this.on=function(){};this.open=function(){window.__rzp=o}}" }),
+  );
+const coupon = (fields) => ({ id: "77777777-7777-4777-8777-777777777777", amount_off_paise: null, percent_off: null, product_id: null, max_uses: null, ends_at: null, active: true, note: "", ...fields });
 
-  // The return address alone proves nothing.
-  await page.goto(`${B}/billing?order=${ID}`);
-  await page.waitForSelector("text=hasn't arrived yet");
+test("paying grants access once Razorpay confirms it", async ({ page }) => {
+  await fakeRazorpay(page);
+  await ctl({ coupons: [coupon({ code: "WELCOME20", percent_off: 20 })] });
+  await page.goto(B + "/pricing");
+  await page.click("a:has-text('Buy')");
+  await page.waitForURL(`**/checkout/${ID}`);
+  await page.waitForSelector("text=Pay ₹199");
+
+  await page.click("text=Have a coupon code?");
+  await page.fill("[aria-label='Coupon code']", "nope-code");
+  await page.click("button:text-is('Apply')");
+  await page.waitForSelector("text=That code isn't valid.");
+  await page.fill("[aria-label='Coupon code']", "welcome20");
+  await page.click("button:text-is('Apply')");
+  const pay = page.locator("button:has-text('Pay ₹160')");
+  await pay.waitFor();
+  equal(await pay.isDisabled(), true);
+  await page.check("input[type=checkbox]");
+  await pay.click();
+  await page.waitForFunction(() => window.__rzp);
+  equal(await page.evaluate(() => [window.__rzp.key, window.__rzp.order_id, window.__rzp.amount]), ["test", "order_1", 16000]);
+  equal([(await db("/state")).order.coupon_code, (await db("/state")).order.amount_paise], ["WELCOME20", 16000]);
+
+  // The window saying "paid" proves nothing: the server asks Razorpay.
+  await page.evaluate(() => window.__rzp.handler({ razorpay_payment_id: "pay_1", razorpay_order_id: "order_1", razorpay_signature: "x" }));
+  await page.waitForSelector("text=Waiting for Razorpay", { timeout: 20_000 });
   equal((await db("/state")).order.status, "created");
 
-  const raw = JSON.stringify({ event: "payment_link.paid", payload: { payment_link: { entity: { reference_id: ID, status: "paid" } } } });
+  const raw = JSON.stringify({ event: "order.paid", payload: { order: { entity: { id: "order_1", receipt: ID } }, payment: { entity: { id: "pay_1", order_id: "order_1" } } } });
   const hook = (signature) => fetch(B + "/api/billing/webhook", { method: "POST", body: raw, headers: { "x-razorpay-signature": signature } }).then((r) => r.status);
   equal(await hook("bad"), 403);
   const signature = createHmac("sha256", "hook").update(raw).digest("hex");
@@ -392,12 +414,19 @@ test("paying grants access once Razorpay confirms it", async ({ page }) => {
   equal((await db("/state")).order.status, "created");
   await ctl({ paid: true });
   equal(await hook(signature), 200);
-  equal((await db("/state")).order.status, "paid");
+  equal([(await db("/state")).order.status, (await db("/state")).order.payment_method], ["paid", "upi"]);
+
+  await page.click("button:text-is('Check again')");
+  await page.waitForSelector("text=Payment received");
+  await page.click("[aria-label='Dismiss cookie notice']");
+  await page.click("text=See receipt");
+  await page.waitForSelector("text=not a tax invoice");
+  await page.waitForSelector("text=/QL-\\d{4}-000042/");
+  await page.waitForSelector("text=Coupon WELCOME20");
 
   await page.goto(`${B}/billing`);
-  await page.waitForSelector("text=You have Plus");
-  await page.click("text=Receipt");
-  await page.waitForSelector("text=not a tax invoice");
+  await page.waitForSelector("text=higher daily AI limit");
+  await page.waitForSelector("text=WELCOME20: saved ₹39");
   await ctl({ role: "student" });
   equal((await api(page, "/api/admin/payments", "PATCH", { refund: ID })).status, 403);
   await ctl({ role: "admin" });
@@ -407,6 +436,40 @@ test("paying grants access once Razorpay confirms it", async ({ page }) => {
   await page.click("button:text-is('Yes, refund')");
   await page.waitForSelector("button:text-is('Refund')", { state: "detached" });
   equal((await db("/state")).order.status, "refunded");
+  await ctl({ coupons: [] });
+});
+
+test("a coupon for the whole price gives access without a payment", async ({ page }) => {
+  await fakeRazorpay(page);
+  await ctl({ coupons: [coupon({ code: "FREEPASS", percent_off: 100, max_uses: 5 })] });
+  await page.goto(`${B}/checkout/${ID}`);
+  await page.click("text=Have a coupon code?");
+  await page.fill("[aria-label='Coupon code']", " freepass ");
+  await page.click("button:text-is('Apply')");
+  await page.check("input[type=checkbox]");
+  await page.click("button:has-text('Get it free')");
+  await page.waitForSelector("text=It's yours");
+  const { order } = await db("/state");
+  equal([order.status, order.amount_paise, order.discount_paise, order.payment_id, order.payment_method], ["paid", 0, 19900, null, "coupon"]);
+  equal(await page.evaluate(() => Boolean(window.__rzp)), false);
+  await ctl({ coupons: [] });
+});
+
+test("admins make coupon codes", async ({ page }) => {
+  await ctl({ coupons: [] });
+  await page.goto(B + "/admin/payments");
+  await page.click("button:has-text('New coupon')");
+  await page.fill("[aria-label=Code]", "launch-50");
+  await page.fill("[aria-label='Discount value']", "50");
+  await page.click("button:has-text('Make coupon')");
+  await page.waitForSelector("text=Coupon made");
+  const [made] = (await db("/state")).coupons;
+  equal([made.code, made.percent_off, made.amount_off_paise, made.max_uses, made.ends_at, made.product_id], ["LAUNCH-50", 50, null, null, null, null]);
+  equal((await api(page, "/api/admin/coupons", "POST", { code: "x", kind: "percent", value: 10 })).status, 400);
+  equal((await api(page, "/api/admin/coupons", "POST", { code: "TOO-MUCH", kind: "percent", value: 101 })).status, 400);
+  await ctl({ role: "student" });
+  equal((await api(page, "/api/admin/coupons")).status, 403);
+  await ctl({ role: "admin", coupons: [] });
 });
 
 test("support requests get answers", async ({ page }) => {
