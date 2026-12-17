@@ -364,6 +364,66 @@
   animation: ql-palette-in 0.22s var(--ql-ease) both;
 }
 
+/* The premium box: rises in, its medal glows, its button catches the light. */
+@keyframes ql-premium-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ql-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ql-halo {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+
+@keyframes ql-sheen {
+  from { transform: translateX(-120%) skewX(-18deg); }
+  to { transform: translateX(320%) skewX(-18deg); }
+}
+
+.ql-premium-in {
+  animation: ql-premium-in 0.34s var(--ql-ease) both;
+}
+
+.ql-fade-in {
+  animation: ql-fade-in 0.2s ease-out both;
+}
+
+.ql-halo {
+  animation: ql-halo 3.2s ease-in-out infinite;
+}
+
+.ql-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.ql-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.5), transparent);
+  animation: ql-sheen 3s ease-in-out 0.8s infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ql-premium-in,
+  .ql-fade-in,
+  .ql-halo {
+    animation: none;
+  }
+
+  .ql-sheen::after {
+    display: none;
+  }
+}
+
 /* Quiz feedback */
 @keyframes ql-shake {
   10%, 90% { transform: translateX(-1px); }
