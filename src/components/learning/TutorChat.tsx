@@ -1,6 +1,7 @@
 "use client";
 
 import { ReportAiReply } from "@/components/ai/ReportAiReply";
+import { notePremium } from "@/components/premium/premium-client";
 import { useEffect, useState } from "react";
 import {
   Bot,
@@ -376,6 +377,7 @@ export default function TutorChat({
       const data = await response.json();
 
       if (!response.ok) {
+        notePremium(data);
         throw new Error(
           data?.error ||
             "Something went wrong while contacting the AI Tutor.",
