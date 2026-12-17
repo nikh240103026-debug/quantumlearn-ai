@@ -20,6 +20,7 @@ import { ArrowUp, Atom, Check, Copy, Menu, Pencil, Plus, Search, Trash2, X } fro
 
 import { QuantumField } from "@/components/ai/QuantumField";
 import { ReportAiReply } from "@/components/ai/ReportAiReply";
+import { notePremium } from "@/components/premium/premium-client";
 
 type TutorContext = {
   topic?: string;
@@ -89,6 +90,8 @@ async function request(url: string, init?: RequestInit): Promise<Record<string, 
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (response.status === 401) throw new Error("Your session has ended. Please sign in again.");
   if (!response.ok) {
+    // Out of free AI questions: offer Plus, if it is on sale.
+    notePremium(data);
     throw new Error(typeof data.error === "string" ? data.error : `Something went wrong (${response.status}). Please try again.`);
   }
   return data;
