@@ -93,11 +93,12 @@ export default async function LessonPage({
     // A published lesson of a paid course this learner hasn't bought.
     const { data: hidden } = await createSupabaseAdminClient()
       .from("lessons")
-      .select("id")
+      .select("id, course_id")
       .eq("slug", slug)
       .eq("is_published", true)
       .maybeSingle();
-    if (hidden) redirect("/pricing");
+    // Its course page offers the course in the premium box.
+    if (hidden) redirect(hidden.course_id ? `/courses?unlock=${encodeURIComponent(String(hidden.course_id))}` : "/pricing");
     notFound();
   }
 
