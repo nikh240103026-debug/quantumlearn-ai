@@ -68,7 +68,7 @@ export function FeaturesSection() {
             icon={Route}
             label="Roadmap"
             title="A path, not a pile of videos."
-            description={`${platformFacts.chapters} chapters from linear algebra to advanced quantum programming, in order.`}
+            description={`${platformFacts.modules} modules and ${platformFacts.topics} topics, from linear algebra to quantum programming, in order.`}
           >
             <PathVisual />
           </BentoCard>

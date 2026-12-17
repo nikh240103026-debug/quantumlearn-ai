@@ -12,8 +12,8 @@ import { platformFacts } from "@/lib/platform-facts";
 const ROTATING_WORDS = ["building it.", "simulating it.", "coding it.", "questioning it."];
 
 const STATS = [
-  { value: platformFacts.chapters, label: "Curriculum chapters" },
-  { value: platformFacts.topics, label: "Mapped topics" },
+  { value: platformFacts.modules, label: "Modules" },
+  { value: platformFacts.topics, label: "Topics" },
   { value: platformFacts.algorithmTemplates, label: "Algorithm templates" },
   { value: platformFacts.sdks.length, label: "SDK targets" },
 ];
