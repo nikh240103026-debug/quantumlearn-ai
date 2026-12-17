@@ -11,16 +11,13 @@ import {
 import {
   ArrowRight,
   Atom,
-  Award,
   BookOpen,
   Brain,
   CheckCircle2,
   ChevronRight,
   Circle,
-  Code2,
   Cpu,
   FlaskConical,
-  Lock,
   Sparkles,
   Target,
   Trophy,
@@ -59,189 +56,17 @@ type CurriculumTopic = {
   order_index: number;
 };
 
-type RoadmapStage = {
-  number: number;
-  title: string;
-  shortTitle: string;
-  description: string;
-  topics: string[];
-  icon: typeof Atom;
-  practiceChapter: number;
-  tutorTopic: string;
-};
+/** One icon per curriculum module, in module order. */
+const MODULE_ICONS = [Atom, Brain, Cpu, Zap, Sparkles, FlaskConical];
 
-const ROADMAP_STAGES: RoadmapStage[] = [
-  {
-    number: 1,
-    title: "Quantum Foundations & Mathematics",
-    shortTitle: "Foundations",
-    description:
-      "Build the mathematical and conceptual foundation required to understand quantum computing.",
-    topics: [
-      "Complex numbers",
-      "Linear algebra",
-      "Vectors & matrices",
-      "Probability",
-      "Quantum notation",
-    ],
-    icon: Atom,
-    practiceChapter: 1,
-    tutorTopic: "Quantum Foundations & Mathematics",
-  },
-  {
-    number: 2,
-    title: "Quantum Mechanics Foundations",
-    shortTitle: "Quantum Mechanics",
-    description:
-      "Understand the physical principles that make quantum information different from classical information.",
-    topics: [
-      "Quantum states",
-      "Superposition",
-      "Observables",
-      "Operators",
-      "Unitary evolution",
-    ],
-    icon: Brain,
-    practiceChapter: 2,
-    tutorTopic: "Quantum Mechanics Foundations",
-  },
-  {
-    number: 3,
-    title: "Qubits, States & Quantum Gates",
-    shortTitle: "Qubits & Gates",
-    description:
-      "Learn how qubits represent information and how quantum gates transform their states.",
-    topics: [
-      "Qubit representation",
-      "Bloch sphere",
-      "Pauli gates",
-      "Hadamard gate",
-      "Rotation gates",
-    ],
-    icon: Cpu,
-    practiceChapter: 3,
-    tutorTopic: "Qubits, States & Quantum Gates",
-  },
-  {
-    number: 4,
-    title: "Quantum Measurement & Entanglement",
-    shortTitle: "Measurement",
-    description:
-      "Understand measurement, probability, entanglement and the correlations between quantum systems.",
-    topics: [
-      "Measurement",
-      "Born rule",
-      "Entanglement",
-      "Bell states",
-      "Quantum correlations",
-    ],
-    icon: Zap,
-    practiceChapter: 4,
-    tutorTopic: "Quantum Measurement & Entanglement",
-  },
-  {
-    number: 5,
-    title: "Quantum Circuits & Computational Model",
-    shortTitle: "Quantum Circuits",
-    description:
-      "Move from individual gates to complete quantum circuits and computational workflows.",
-    topics: [
-      "Circuit model",
-      "Multi-qubit circuits",
-      "CNOT",
-      "Circuit depth",
-      "Interference",
-    ],
-    icon: Code2,
-    practiceChapter: 5,
-    tutorTopic: "Quantum Circuits & Computational Model",
-  },
-  {
-    number: 6,
-    title: "Quantum Algorithms",
-    shortTitle: "Algorithms",
-    description:
-      "Study the major algorithms that demonstrate how quantum computation can solve specific problems differently.",
-    topics: [
-      "Deutsch-Jozsa",
-      "Grover's algorithm",
-      "Quantum Fourier Transform",
-      "Phase estimation",
-      "Shor's algorithm",
-    ],
-    icon: Brain,
-    practiceChapter: 6,
-    tutorTopic: "Quantum Algorithms",
-  },
-  {
-    number: 7,
-    title: "Quantum Information & Communication",
-    shortTitle: "Information",
-    description:
-      "Explore quantum information theory, communication protocols and quantum channels.",
-    topics: [
-      "Density matrices",
-      "Quantum channels",
-      "Entropy",
-      "Fidelity",
-      "Quantum communication",
-    ],
-    icon: Sparkles,
-    practiceChapter: 7,
-    tutorTopic: "Quantum Information & Communication",
-  },
-  {
-    number: 8,
-    title: "Quantum Hardware & Physical Systems",
-    shortTitle: "Hardware",
-    description:
-      "Understand how real quantum computers are physically built and controlled.",
-    topics: [
-      "Superconducting qubits",
-      "Trapped ions",
-      "Photonic qubits",
-      "Quantum control",
-      "Cryogenics",
-    ],
-    icon: FlaskConical,
-    practiceChapter: 8,
-    tutorTopic: "Quantum Hardware & Physical Systems",
-  },
-  {
-    number: 9,
-    title: "Quantum Noise & Error Correction",
-    shortTitle: "Error Correction",
-    description:
-      "Learn why real quantum systems are noisy and how quantum error correction addresses those limitations.",
-    topics: [
-      "Decoherence",
-      "Noise models",
-      "T1 & T2",
-      "Quantum error correction",
-      "Surface codes",
-    ],
-    icon: Target,
-    practiceChapter: 9,
-    tutorTopic: "Quantum Noise & Error Correction",
-  },
-  {
-    number: 10,
-    title: "Quantum Programming & Advanced Computing",
-    shortTitle: "Advanced",
-    description:
-      "Bring everything together through quantum programming, advanced algorithms and practical quantum workflows.",
-    topics: [
-      "Qiskit",
-      "Quantum programming",
-      "Variational algorithms",
-      "Hybrid computing",
-      "Advanced applications",
-    ],
-    icon: Award,
-    practiceChapter: 10,
-    tutorTopic: "Quantum Programming & Advanced Computing",
-  },
-];
+function moduleIcon(moduleNumber: number) {
+  return MODULE_ICONS[(moduleNumber - 1) % MODULE_ICONS.length] ?? Atom;
+}
+
+/** A module is done when every one of its topics is completed. */
+function isModuleDone(module: CurriculumOverviewModule): boolean {
+  return module.totalTopics > 0 && module.completedTopics === module.totalTopics;
+}
 
 function getDisplayName(user: {
   email?: string | null;
@@ -283,21 +108,6 @@ function getInitials(name: string): string {
   }
 
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function getStageStatus(
-  stageNumber: number,
-  currentStage: number,
-): "completed" | "current" | "upcoming" {
-  if (stageNumber < currentStage) {
-    return "completed";
-  }
-
-  if (stageNumber === currentStage) {
-    return "current";
-  }
-
-  return "upcoming";
 }
 
 function getProgressLabel(progress: number): string {
@@ -507,26 +317,24 @@ export default async function RoadmapPage() {
   }
 
   // ------------------------------------------------------------
-  // CURRENT ROADMAP STAGE
+  // CURRENT MODULE: the recommended one, else the first not done
   // ------------------------------------------------------------
 
-  const currentStage =
-    overallProgress >= 100
-      ? ROADMAP_STAGES.length
-      : Math.min(
-          ROADMAP_STAGES.length,
-          Math.max(
-            1,
-            Math.floor(
-              (overallProgress / 100) *
-                ROADMAP_STAGES.length,
-            ) + 1,
-          ),
-        );
+  const focusModule =
+    curriculumModules.find(
+      (module) => module.id === recommendedModule?.id,
+    ) ??
+    curriculumModules.find((module) => !isModuleDone(module)) ??
+    null;
 
-  const activeStage =
-    ROADMAP_STAGES[currentStage - 1] ??
-    ROADMAP_STAGES[0];
+  const curriculumDone =
+    curriculumModules.length > 0 &&
+    curriculumModules.every(isModuleDone);
+
+  const practiceHrefFor = (module: CurriculumOverviewModule) =>
+    recommendedTopic && recommendedTopic.module_id === module.id
+      ? `/practice?topicId=${encodeURIComponent(recommendedTopic.id)}&moduleId=${encodeURIComponent(module.id)}`
+      : `/practice?moduleId=${encodeURIComponent(module.id)}`;
 
   const remainingLessons = Math.max(
     0,
@@ -584,7 +392,7 @@ export default async function RoadmapPage() {
 
                 <Link
                   href={`/ai-tutor?topic=${encodeURIComponent(
-                    activeStage.tutorTopic,
+                    focusModule?.title ?? "Quantum computing",
                   )}&source=roadmap`}
                   className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
                 >
@@ -683,7 +491,7 @@ export default async function RoadmapPage() {
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {curriculumModules.map((module) => {
                 const isComplete =
-                  module.progress >= 100;
+                  isModuleDone(module);
 
                 const isCurrent =
                   recommendedModule?.id === module.id;
@@ -899,18 +707,18 @@ export default async function RoadmapPage() {
           <div className="bg-slate-950 px-5 py-6">
             <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
               <Target size={14} />
-              Current stage
+              Current module
             </div>
 
             <p className="mt-2 text-2xl font-bold">
-              {currentStage}
+              {focusModule ? focusModule.module_number : "—"}
               <span className="text-sm font-normal text-slate-400">
-                /10
+                /{curriculumModules.length || "—"}
               </span>
             </p>
 
             <p className="mt-1 truncate text-xs text-slate-400">
-              {activeStage.shortTitle}
+              {curriculumDone ? "All modules done" : (focusModule?.title ?? "Not available")}
             </p>
           </div>
 
@@ -950,147 +758,122 @@ export default async function RoadmapPage() {
           CURRENT FOCUS
       ======================================================== */}
 
-      <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="rounded-2xl bg-gradient-to-br from-blue-500/10 via-slate-900 to-slate-900 p-5 sm:p-6">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-300">
-                <activeStage.icon size={24} />
-              </div>
-
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-blue-300">
-                    {overallProgress >= 100
-                      ? "Roadmap Complete"
-                      : "Current Focus"}
-                  </span>
-
-                  <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">
-                    Stage {currentStage}
-                  </span>
+      {focusModule && (
+        <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+          <div className="rounded-2xl bg-gradient-to-br from-blue-500/10 via-slate-900 to-slate-900 p-5 sm:p-6">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-300">
+                  {(() => {
+                    const FocusIcon = moduleIcon(focusModule.module_number);
+                    return <FocusIcon size={24} />;
+                  })()}
                 </div>
 
-                <h2 className="mt-1 text-lg font-semibold text-white">
-                  {activeStage.title}
-                </h2>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-blue-300">
+                      Current focus
+                    </span>
 
-                <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-400">
-                  {activeStage.description}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 flex-wrap gap-2">
-              <Link
-                href={`/practice?chapterNumber=${activeStage.practiceChapter}`}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
-              >
-                <Target size={14} />
-                Practice
-              </Link>
-
-              <Link
-                href={`/ai-tutor?topic=${encodeURIComponent(
-                  activeStage.tutorTopic,
-                )}&source=roadmap`}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-slate-200"
-              >
-                <Brain size={14} />
-                Learn with AI
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================
-          EXISTING 10-STAGE ROADMAP
-      ======================================================== */}
-
-      <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
-        <div className="mb-7">
-          <h2 className="text-2xl font-bold text-white">
-            Quantum Computing Roadmap
-          </h2>
-
-          <p className="mt-2 text-sm text-slate-400">
-            Progress from fundamentals to advanced quantum
-            computing.
-          </p>
-        </div>
-
-        <div className="relative">
-          <div className="absolute bottom-0 left-[23px] top-0 hidden w-px bg-slate-800 sm:block" />
-
-          <div className="space-y-5">
-            {ROADMAP_STAGES.map((stage) => {
-              const status = getStageStatus(
-                stage.number,
-                currentStage,
-              );
-
-              const StageIcon = stage.icon;
-
-              const isCompleted =
-                status === "completed";
-
-              const isCurrent =
-                status === "current";
-
-              return (
-                <article
-                  key={stage.number}
-                  className="relative sm:pl-16"
-                >
-                  <div
-                    className={`absolute left-0 top-6 hidden h-12 w-12 items-center justify-center rounded-full border sm:flex ${
-                      isCompleted
-                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
-                        : isCurrent
-                          ? "border-blue-400/50 bg-blue-500/15 text-blue-300 shadow-lg shadow-blue-500/10"
-                          : "border-slate-800 bg-slate-900 text-slate-400"
-                    }`}
-                  >
-                    {isCompleted ? (
-                      <CheckCircle2 size={21} />
-                    ) : isCurrent ? (
-                      <StageIcon size={21} />
-                    ) : (
-                      <Lock size={18} />
-                    )}
+                    <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-slate-400">
+                      Module {focusModule.module_number}
+                    </span>
                   </div>
 
-                  <div
-                    className={`overflow-hidden rounded-2xl border transition ${
-                      isCurrent
-                        ? "border-transparent bg-slate-900 shadow-xl shadow-blue-950/20"
-                        : isCompleted
-                          ? "border-transparent bg-slate-900/70"
-                          : "border-slate-800 bg-slate-900/40"
-                    }`}
-                  >
-                    <div className="flex flex-col gap-4 p-5 sm:p-6">
-                      <div className="flex items-start gap-4">
-                        <div
-                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl sm:hidden ${
-                            isCompleted
-                              ? "bg-emerald-500/10 text-emerald-400"
-                              : isCurrent
-                                ? "bg-blue-500/10 text-blue-300"
-                                : "bg-slate-800 text-slate-400"
-                          }`}
-                        >
-                          {isCompleted ? (
-                            <CheckCircle2 size={21} />
-                          ) : isCurrent ? (
-                            <StageIcon size={21} />
-                          ) : (
-                            <Lock size={18} />
-                          )}
-                        </div>
+                  <h2 className="mt-1 text-lg font-semibold text-white">
+                    {focusModule.title}
+                  </h2>
 
-                        <div className="min-w-0 flex-1">
+                  {focusModule.description && (
+                    <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-400">
+                      {focusModule.description}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <Link
+                  href={practiceHrefFor(focusModule)}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+                >
+                  <Target size={14} />
+                  Practice
+                </Link>
+
+                <Link
+                  href={`/ai-tutor?topic=${encodeURIComponent(
+                    focusModule.title,
+                  )}&source=roadmap`}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-slate-200"
+                >
+                  <Brain size={14} />
+                  Learn with AI
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ========================================================
+          THE PATH: every module and its topics
+      ======================================================== */}
+
+      {curriculumModules.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+          <div className="mb-7">
+            <h2 className="text-2xl font-bold text-white">
+              Quantum Computing Roadmap
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-400">
+              Every module and its topics, from fundamentals to
+              advanced quantum computing. A topic is complete when
+              its lessons are done and your practice reaches 80%.
+            </p>
+          </div>
+
+          <div className="relative">
+            <div className="absolute bottom-0 left-[23px] top-0 hidden w-px bg-slate-800 sm:block" />
+
+            <ol className="space-y-5">
+              {curriculumModules.map((module) => {
+                const ModuleIcon = moduleIcon(module.module_number);
+                const isCompleted = isModuleDone(module);
+                const isCurrent = !isCompleted && module.id === focusModule?.id;
+
+                return (
+                  <li
+                    key={module.id}
+                    className="relative sm:pl-16"
+                  >
+                    <div
+                      className={`absolute left-0 top-6 hidden h-12 w-12 items-center justify-center rounded-full sm:flex ${
+                        isCompleted
+                          ? "bg-emerald-500/10 text-emerald-400"
+                          : isCurrent
+                            ? "bg-blue-500/15 text-blue-300 shadow-lg shadow-blue-500/10"
+                            : "bg-slate-900 text-slate-400"
+                      }`}
+                    >
+                      {isCompleted ? (
+                        <CheckCircle2 size={21} />
+                      ) : (
+                        <ModuleIcon size={21} />
+                      )}
+                    </div>
+
+                    <article
+                      className={`overflow-hidden rounded-2xl transition ${
+                        isCurrent
+                          ? "bg-slate-900 shadow-xl shadow-blue-950/20"
+                          : "bg-slate-900/60"
+                      }`}
+                    >
+                      <div className="flex flex-col gap-4 p-5 sm:p-6">
+                        <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span
                               className={`text-xs font-bold ${
@@ -1101,10 +884,7 @@ export default async function RoadmapPage() {
                                     : "text-slate-400"
                               }`}
                             >
-                              {String(stage.number).padStart(
-                                2,
-                                "0",
-                              )}
+                              Module {module.module_number}
                             </span>
 
                             {isCompleted && (
@@ -1115,59 +895,57 @@ export default async function RoadmapPage() {
 
                             {isCurrent && (
                               <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-300">
-                                Current stage
+                                Current module
                               </span>
                             )}
 
-                            {status === "upcoming" && (
-                              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-400">
-                                Upcoming
-                              </span>
-                            )}
+                            <span className="text-[11px] text-slate-400">
+                              {module.completedTopics}/{module.totalTopics} topics · {module.progress}%
+                            </span>
                           </div>
 
-                          <h3
-                            className={`mt-1 text-lg font-semibold ${
-                              status === "upcoming"
-                                ? "text-slate-400"
-                                : "text-white"
-                            }`}
-                          >
-                            {stage.title}
+                          <h3 className="mt-1 text-lg font-semibold text-white">
+                            {module.title}
                           </h3>
 
-                          <p
-                            className={`mt-2 max-w-3xl text-sm leading-6 ${
-                              status === "upcoming"
-                                ? "text-slate-400"
-                                : "text-slate-400"
-                            }`}
-                          >
-                            {stage.description}
-                          </p>
+                          {module.description && (
+                            <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
+                              {module.description}
+                            </p>
+                          )}
                         </div>
-                      </div>
 
-                      <div className="flex flex-wrap gap-2 sm:ml-[60px]">
-                        {stage.topics.map((topic) => (
-                          <span
-                            key={topic}
-                            className={`rounded-lg border px-2.5 py-1 text-[11px] ${
-                              status === "upcoming"
-                                ? "border-slate-800 text-slate-400"
-                                : "border-slate-700 bg-slate-950/50 text-slate-400"
-                            }`}
-                          >
-                            {topic}
-                          </span>
-                        ))}
-                      </div>
+                        <ul className="flex flex-wrap gap-2">
+                          {module.topics.map((topic) => {
+                            const recommended = topic.id === recommendedTopic?.id;
+                            return (
+                              <li key={topic.id}>
+                                <Link
+                                  href={`/practice?topicId=${encodeURIComponent(topic.id)}&moduleId=${encodeURIComponent(module.id)}`}
+                                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] transition ${
+                                    topic.progress.completed
+                                      ? "bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15"
+                                      : recommended
+                                        ? "bg-blue-500/15 text-blue-200 hover:bg-blue-500/20"
+                                        : "bg-slate-950/60 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                                  }`}
+                                >
+                                  {topic.progress.completed && <CheckCircle2 size={12} aria-hidden />}
+                                  {topic.title}
+                                  {!topic.progress.completed && topic.progress.percent > 0 && (
+                                    <span className="tabular-nums opacity-80">{topic.progress.percent}%</span>
+                                  )}
+                                  {topic.progress.completed && <span className="sr-only">(completed)</span>}
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
 
-                      {status !== "upcoming" && (
-                        <div className="flex flex-wrap gap-2 sm:ml-[60px]">
+                        <div className="flex flex-wrap gap-2">
                           <Link
-                            href={`/practice?chapterNumber=${stage.practiceChapter}`}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
+                            href={practiceHrefFor(module)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-700"
                           >
                             Practice
                             <ChevronRight size={13} />
@@ -1175,31 +953,23 @@ export default async function RoadmapPage() {
 
                           <Link
                             href={`/ai-tutor?topic=${encodeURIComponent(
-                              stage.tutorTopic,
+                              module.title,
                             )}&source=roadmap`}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-700"
                           >
                             AI Tutor
                             <ChevronRight size={13} />
                           </Link>
                         </div>
-                      )}
-
-                      {status === "upcoming" && (
-                        <div className="flex items-center gap-2 text-xs text-slate-400 sm:ml-[60px]">
-                          <Lock size={13} />
-                          Complete earlier stages to
-                          reach this topic.
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+                      </div>
+                    </article>
+                  </li>
+                );
+              })}
+            </ol>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ========================================================
           CONTINUE LEARNING
