@@ -34,11 +34,11 @@ if(p=="/ctl"){Object.assign(global,JSON.parse(b));}
 else if(p=="/brevo"){}
 else if(p=="/jwks")d={keys:[{...publicKey.export({format:"jwk"}),kid:"k1"}]};
 else if(p=="/lti-sign"){const t=["eyJhbGciOiJSUzI1NiIsImtpZCI6ImsxIn0",Buffer.from(b).toString("base64url")].join(".");d={token:t+"."+require("crypto").sign("RSA-SHA256",Buffer.from(t),privateKey).toString("base64url"),state:ltiState}}
-else if(p=="/rzp/payment_links")global.link={...JSON.parse(b),id:"plink_1",short_url:"http://127.0.0.1:5999/pay",status:"created",amount_paid:0,payments:null},d=global.link;
-else if(p=="/pay"){}
-else if(p.startsWith("/rzp/payment_links/"))d=global.paid?{...global.link,status:"paid",amount_paid:global.link.amount,payments:[{payment_id:"pay_1",status:"captured"}]}:global.link;
+else if(p=="/rzp/orders")global.rzpOrder={...JSON.parse(b),id:"order_1",status:"created",amount_paid:0},d=global.rzpOrder;
+else if(p=="/rzp/orders/order_1/payments")d={items:global.paid?[{id:"pay_1",order_id:"order_1",amount:global.rzpOrder.amount,currency:"INR",status:"captured",method:"upi"}]:[]};
 else if(p.startsWith("/rzp/payments/"))d={id:"rfnd_1",status:"processed"};
-else if(p.includes("rpc/mark_order_paid")){order={...order,status:"paid",payment_id:"pay_1",paid_at:new Date().toISOString(),access_until:new Date(Date.now()+30*864e5).toISOString()};d=true}
+else if(p.includes("rpc/mark_order_paid")){const v=JSON.parse(b);d=order?.status=="created";if(d)order={...order,status:"paid",payment_id:v.p_payment_id,receipt_no:42,paid_at:new Date().toISOString(),access_until:new Date(Date.now()+30*864e5).toISOString()}}
+else if(p.includes("rpc/create_order")){const v=JSON.parse(b),c=(global.coupons||[]).find(x=>x.id==v.p_coupon_id);if(v.p_dry_run)d={id:null};else{order={id:C,user_id:U,product_id:v.p_product_id,kind:"plus",course_id:null,title:"Plus month",days:30,list_paise:19900,discount_paise:v.p_discount_paise,amount_paise:19900-v.p_discount_paise,coupon_id:c?.id||null,coupon_code:c?.code||null,status:"created",created_at:new Date().toISOString(),access_until:null,payment_id:null,rzp_order_id:null};d={id:C}}}
 else if(p.includes("rpc/has_plus"))d=order?.status=="paid";
 else if(p.includes("rpc/has_masterclass"))d=!!global.mcPass;
 else if(p.includes("rpc/report_masterclass_comment"))d=1;
@@ -60,6 +60,8 @@ else if(p.startsWith("/rest/v1/")){const t=p.slice(9);const one=(q.headers.accep
  else if(q.method=="GET"&&t=="masterclass_comments"){const id=eqp(u,"id"),c=eqp(u,"code"),k=eqp(u,"kind");const ids=id.startsWith("in.(")?id.slice(4,-1).split(","):id?[id]:null;d=mcComments.filter(x=>(!ids||ids.includes(x.id))&&(!c||x.code==c)&&(!k||x.kind==k))}
  else if(t=="masterclass_comments"){const id=eqp(u,"id");if(q.method=="POST"){const v={id:require("crypto").randomUUID(),resolved_at:null,hidden_at:null,created_at:new Date().toISOString(),...JSON.parse(b)};mcComments.push(v);d=[v]}else if(q.method=="PATCH"){mcComments=mcComments.map(x=>x.id==id?{...x,...JSON.parse(b)}:x);d=[]}else if(q.method=="DELETE"){mcComments=mcComments.filter(x=>x.id!=id&&x.parent_id!=id);d=[]}}
  else if(q.method=="GET"&&t=="masterclass_progress")d=byCode(Object.values(mcProgress),u);
+ else if(q.method=="GET"&&t=="coupons"){const c=eqp(u,"code");d=(global.coupons||[]).filter(x=>!c||x.code==c)}
+ else if(t=="coupons"&&q.method!="GET"){const v=JSON.parse(b||"{}");if(q.method=="POST"){const row={id:require("crypto").randomUUID(),active:true,created_at:new Date().toISOString(),...v};global.coupons=[...(global.coupons||[]),row];d=[row]}else{const id=eqp(u,"id");global.coupons=(global.coupons||[]).map(x=>x.id==id?{...x,...v}:x);d=global.coupons.filter(x=>x.id==id)}}
  else if(q.method=="GET"&&t=="products"&&u.searchParams.get("kind")=="eq.masterclass")d=global.mcSale?[{id:L,title:"Masterclass pass",amount_paise:99900,days:null}]:[];
  else if(q.method=="GET"&&t=="security_events"){const et=eqp(u,"event_type");d=events.filter(e=>!et||e.event_type==et).slice(0,+u.searchParams.get("limit")||99)}
  else if(q.method=="GET"||q.method=="HEAD"){d=(tables[t]||(()=>[]))();h["content-range"]="0-0/"+(t=="assessment_attempts"?(u.searchParams.has("submitted_at")?0:attempts):d.length)}
@@ -88,4 +90,4 @@ else if(p.startsWith("/rest/v1/")){const t=p.slice(9);const one=(q.headers.accep
   else if(t=="flashcards")d=q.method=="POST"?{id:L,...JSON.parse(b),interval_days:0,due_at:new Date().toISOString()}:[];
   else d=(tables[t]||(()=>[{}]))()}
  if(one&&Array.isArray(d))d=d[0]||null}
-if(p=="/state")d={sessions:sessions.length,events,lastPassword,lastEmail,aiCleared:!!global.aiCleared,mcComments,mcVideos,mcProgress,videoNotes,order,ticket,messages,attended,launch,ltiLink,settings,quiz,lastAttempt:global.lastAttempt,consent,codes:codes.length,mfa:!!global.mfa};r.writeHead(200,h);r.end(JSON.stringify(d))})}).listen(5999);
+if(p=="/state")d={coupons:global.coupons||[],sessions:sessions.length,events,lastPassword,lastEmail,aiCleared:!!global.aiCleared,mcComments,mcVideos,mcProgress,videoNotes,order,ticket,messages,attended,launch,ltiLink,settings,quiz,lastAttempt:global.lastAttempt,consent,codes:codes.length,mfa:!!global.mfa};r.writeHead(200,h);r.end(JSON.stringify(d))})}).listen(5999);
