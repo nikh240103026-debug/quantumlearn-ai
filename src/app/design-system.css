@@ -918,6 +918,42 @@
   color: transparent;
 }
 
+/* Premium members: the bar wears gold (Premium) or violet and gold (Premium
+   Pro) as a soft glow, the wordmark says so, and the avatar gets a gold ring.
+   Attribute + data-site-nav outranks the scrolled-bar background shorthand. */
+.ql-nav-bar[data-site-nav][data-premium="premium"] {
+  background-image:
+    radial-gradient(560px 130px at 6% -40%, rgb(245 180 60 / 0.2), transparent 70%),
+    radial-gradient(640px 120px at 96% -50%, rgb(245 180 60 / 0.12), transparent 70%);
+}
+
+.ql-nav-bar[data-site-nav][data-premium="pro"] {
+  background-image:
+    radial-gradient(560px 130px at 6% -40%, rgb(217 120 255 / 0.22), transparent 70%),
+    radial-gradient(640px 120px at 96% -50%, rgb(245 180 60 / 0.16), transparent 70%);
+}
+
+.ql-nav-wordmark-premium {
+  background-image: linear-gradient(100deg, #fde68a, #f59e0b 55%, #fbbf24);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ql-nav-bar[data-premium="pro"] .ql-nav-wordmark-premium {
+  background-image: linear-gradient(100deg, #f5d0fe, #c084fc 45%, #fbbf24);
+}
+
+.ql-nav-bar[data-premium="premium"] .ql-nav-avatar {
+  background: linear-gradient(135deg, #fde68a, #f59e0b 55%, #b45309);
+  box-shadow: 0 0 18px -4px rgb(245 180 60 / 0.7);
+}
+
+.ql-nav-bar[data-premium="pro"] .ql-nav-avatar {
+  background: linear-gradient(135deg, #f5d0fe, #a855f7 50%, #f59e0b);
+  box-shadow: 0 0 18px -4px rgb(200 120 255 / 0.75);
+}
+
 /* Logo "superposition": two tinted copies split apart on hover, then
    collapse back into one when the pointer leaves. */
 .ql-nav-logo {
