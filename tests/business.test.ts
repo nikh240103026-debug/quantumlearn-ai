@@ -6,6 +6,7 @@ import { accessText, couponProblem, normalizeCode, price, priceWith, receiptNumb
 import { isMeetingHost, sessionCalendar, sessionPhase } from "@/lib/live-classes";
 import { lineItemOf, scoresUrl, targetOf, verifyIdToken, type LtiClaims } from "@/lib/lti";
 import { toCsv } from "@/lib/safe-csv";
+import { site as siteConfig } from "@/lib/site";
 import { emailDomain } from "@/lib/sso";
 
 const CLAIM = "https://purl.imsglobal.org/spec/lti/claim/";
@@ -58,8 +59,11 @@ describe("LTI launch tokens", () => {
 
   it("only opens lessons and assessments of this site", () => {
     const target = (url: string) => targetOf({ sub: "s", [`${CLAIM}target_link_uri`]: url } as LtiClaims);
-    const site = "https://quantumlearnai.vercel.app";
+    // The site's own address, whatever its domain is.
+    const site = siteConfig.url;
     expect(target(`${site}/learn/entanglement`)).toBe("/learn/entanglement");
+    // Colleges set up with the older address still work.
+    expect(target("https://quantumlearnai.vercel.app/learn/entanglement")).toBe("/learn/entanglement");
     expect(target(`${site}/practice/assessment/x-1`)).toBe("/practice/assessment/x-1");
     for (const url of ["https://evil.example/learn/a", `${site}/admin`, `${site}/learn/../admin`, "nope"]) expect(target(url)).toBe("/dashboard");
   });
