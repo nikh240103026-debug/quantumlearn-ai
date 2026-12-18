@@ -1,6 +1,7 @@
 import { ApiFailure, idField, limitRate, readBody, unwrap, withUser } from "@/lib/api-route";
 import { OPEN_ORDER_MS } from "@/lib/billing-format";
 import { checkoutOptions, confirmOrder, paymentsEnabled, placeOrder, quote } from "@/lib/billing";
+import { getMembership } from "@/lib/premium";
 
 export const dynamic = "force-dynamic";
 
@@ -10,11 +11,12 @@ const COLUMNS =
 // GET: what I bought.
 export async function GET() {
   return withUser("BILLING", async ({ admin, user }) => {
-    const [orders, plus] = await Promise.all([
+    const [orders, plus, premium] = await Promise.all([
       admin.from("orders").select(COLUMNS).eq("user_id", user.id).order("created_at", { ascending: false }).limit(100),
       admin.rpc("has_plus", { p_user_id: user.id }),
+      getMembership(user.id),
     ]);
-    return { enabled: paymentsEnabled(), plus: Boolean(unwrap(plus)), orders: unwrap(orders) ?? [] };
+    return { enabled: paymentsEnabled(), plus: Boolean(unwrap(plus)), premium, orders: unwrap(orders) ?? [] };
   }, { allowDuringMaintenance: true });
 }
 
