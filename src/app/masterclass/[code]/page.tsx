@@ -11,6 +11,7 @@ import { railTarget, type SectionId } from "@/lib/masterclass-sections";
 import { PassOffer } from "@/components/masterclass/PassOffer";
 import { LockedVideo } from "@/components/premium/LockedVideo";
 import { PremiumBadge } from "@/components/masterclass/PremiumBadge";
+import { PublicLecture } from "@/components/masterclass/PublicLecture";
 import { ageBlocks, getAgeStatus } from "@/lib/age-gate";
 import { price } from "@/lib/billing-format";
 import { findLecture, formatDuration, isComplete, isFreeLecture, LEVELS, MASTERCLASS_TITLE } from "@/lib/masterclass";
@@ -27,7 +28,20 @@ type Props = { params: Promise<{ code: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const found = findLecture((await params).code);
-  return { title: found ? `${found.lecture.code} · ${found.lecture.title}` : MASTERCLASS_TITLE, robots: { index: false } };
+  if (!found) return { title: MASTERCLASS_TITLE, robots: { index: false } };
+  const { lecture, module } = found;
+  // Recorded lectures are worth finding in search; ones still being recorded aren't yet.
+  const recorded = Boolean(await getVideo(lecture.code));
+  const title = `${lecture.title}: ${MASTERCLASS_TITLE} lecture ${lecture.code}`;
+  const description = `${lecture.goals}. A video lecture of the ${MASTERCLASS_TITLE}, module ${module.number} (${module.title}), with a graded quiz and a Quantum Lab exercise: ${lecture.lab}.`;
+  const path = `/masterclass/${lecture.code}`;
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: { type: "video.other", title, description, url: path },
+    robots: { index: recorded, follow: true },
+  };
 }
 
 export default async function LecturePage({ params }: Props) {
@@ -37,7 +51,21 @@ export default async function LecturePage({ params }: Props) {
 
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect(signInPath(`/masterclass/${encodeURIComponent((await params).code)}`));
+  // Visitors and search engines see what the lecture teaches, and the way in.
+  if (!user) {
+    const [video, access] = await Promise.all([getVideo(lecture.code), getAccess(null)]);
+    return (
+      <PublicLecture
+        lecture={lecture}
+        module={module}
+        previous={previous}
+        next={next}
+        video={video}
+        offer={access.product ? { title: access.product.title, price: price(access.product.amount_paise) } : null}
+        signIn={signInPath(`/masterclass/${encodeURIComponent(lecture.code)}`)}
+      />
+    );
+  }
   if (ageBlocks(await getAgeStatus(user.id))) redirect("/age-check");
 
   const [stored, access, progressMap] = await Promise.all([getVideo(lecture.code), getAccess(user.id), getProgress(supabase, user.id)]);
