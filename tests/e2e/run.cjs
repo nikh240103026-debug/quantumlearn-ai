@@ -911,6 +911,66 @@ test("Premium is offered on the home page, and Plus when the free AI runs out", 
   }
 });
 
+test("Premium and Premium Pro: offered side by side, AI limits by plan, and the members' look", async ({ page }) => {
+  const PREMIUM = "88888888-8888-4888-8888-888888888888";
+  const PRO = "99999999-9999-4999-8999-999999999999";
+  // A learner without any plan: the payment test bought Plus, which counts as Premium Pro.
+  const bought = (await db("/state")).order;
+  const setOrder = (status) => fetch(`${DB}/rest/v1/orders?id=eq.${bought.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+  if (bought) await setOrder("refunded");
+  await ctl({ tierSale: true, tier: null });
+  try {
+    // The home page offers both plans.
+    await page.goto(B + "/");
+    const premium = page.locator("section#premium");
+    await premium.locator("h3", { hasText: "Premium Pro" }).waitFor();
+    equal(await premium.locator(`a[href='/checkout/${PREMIUM}']`).innerText().then((t) => t.includes("Get Premium")), true);
+
+    // A locked lecture offers both, Premium first; choosing Pro changes the button.
+    await page.goto(B + "/masterclass/L011");
+    await page.waitForSelector("text=Unlock this lecture with Premium");
+    await page.click("a[aria-label^='Unlock']");
+    const box = page.locator("[role=dialog]");
+    equal(await box.locator("[role=radio]").count(), 2);
+    equal(await box.locator(`a[href='/checkout/${PREMIUM}']`).innerText(), "Get Premium · ₹299");
+    await box.locator("[role=radio]", { hasText: "Premium Pro" }).click();
+    equal(await box.locator(`a[href='/checkout/${PRO}']`).innerText(), "Get Premium Pro · ₹799");
+    await page.keyboard.press("Escape");
+
+    // AI messages a day: 10 free, then 30 with Premium, 100 with Premium Pro; out of them, the next plan is offered.
+    await ctl({ aiLimited: true });
+    const ask = () => api(page, "/api/ai-tutor/chat", "POST", { message: "What is a qubit?" });
+    let answer = await ask();
+    equal([answer.status, answer.body.premium?.kind, (await db("/state")).lastAiLimit], [429, "premium", 10]);
+    await ctl({ tier: "premium" });
+    answer = await ask();
+    equal([answer.status, answer.body.premium?.kind, (await db("/state")).lastAiLimit], [429, "pro", 30]);
+    await ctl({ tier: "pro" });
+    answer = await ask();
+    equal([answer.status, answer.body.premium, (await db("/state")).lastAiLimit], [429, undefined, 100]);
+    await ctl({ aiLimited: false });
+
+    // Members: the bar, the home page and the dashboard wear the plan.
+    await page.goto(B + "/");
+    await page.waitForSelector("header[data-premium='pro']");
+    equal(await page.locator("header .ql-nav-wordmark-premium").innerText(), "Pro");
+    await page.waitForSelector("text=Welcome back to");
+    await page.locator("section#premium >> text=You're on").waitFor();
+    equal(await page.locator("section#premium h2").innerText().then((t) => t.includes("Premium Pro")), true);
+    // The lecture plays for a member.
+    await page.goto(B + "/masterclass/L011");
+    await page.waitForSelector("iframe[src*='enablejsapi']");
+    await page.goto(B + "/dashboard");
+    await page.waitForSelector("a[href='/settings#billing'] >> text=Premium Pro");
+  } finally {
+    await ctl({ tierSale: false, tier: null, aiLimited: false });
+    if (bought) await setOrder(bought.status);
+  }
+  // Nothing on sale: the old generous limit.
+  await api(page, "/api/ai-tutor/chat", "POST", { message: "x" });
+  equal((await db("/state")).lastAiLimit, 300);
+});
+
 test("admins add a lecture video with chapters", async ({ page }) => {
   await page.goto(B + "/admin/masterclass");
   const counter = page.locator("text=/[1-9]\\d* of 150 lectures published/");
