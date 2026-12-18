@@ -220,7 +220,7 @@ export const TERMS: LegalDoc = {
       id: 'price',
       title: 'Free and paid features',
       blocks: [
-        p(`Most of ${site.name} is free. Some things may be sold for a one-time price, such as Plus (a higher daily AI limit), the Masterclass pass and some courses. Before you pay, the checkout page shows what you get, how long access lasts and the full price.`),
+        p(`Most of ${site.name} is free. Some things may be sold for a one-time price, such as the Premium and Premium Pro plans (30 days of the whole Masterclass, paid courses and a higher daily AI limit), Plus, the Masterclass pass and some courses. Each plan's daily AI limit is shown on the pricing page. Before you pay, the checkout page shows what you get, how long access lasts and the full price.`),
         list(
           'Prices are in Indian rupees. The price at checkout is the total you pay, including any taxes. Your bank or card company may add its own charges.',
           'Every payment is one-time. Nothing renews, and we never charge you again unless you choose to buy again.',
