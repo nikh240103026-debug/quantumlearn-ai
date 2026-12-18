@@ -129,6 +129,8 @@ export type AccountState = {
     paymentsEnabled: boolean;
     plus: boolean;
     plusUntil: string | null;
+    /** Premium or Premium Pro, and when it ends. */
+    premium: { tier: "premium" | "pro" | null; until: string | null };
     orders: AccountOrder[];
   };
   privacy: {
