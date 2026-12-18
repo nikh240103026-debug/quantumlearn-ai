@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import CodingChallenges from "@/components/coding/CodingChallenges";
 
 export const metadata: Metadata = {
-  title: "Coding challenges",
+  title: "Quantum programming challenges, checked automatically",
   description: "Short quantum programming challenges, checked automatically on the simulator.",
 };
 
