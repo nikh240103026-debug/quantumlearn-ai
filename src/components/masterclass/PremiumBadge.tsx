@@ -27,7 +27,8 @@ export function PremiumBadge({
   premium?: boolean;
   className?: string;
 }) {
-  const onSale = useOnSale("masterclass");
+  // A plan or the older pass on sale: the Masterclass is premium now.
+  const onSale = useOnSale("premium", "pro", "masterclass");
   const paid = premium ?? onSale === true;
   const small = size === "xs";
   return (
