@@ -40,7 +40,8 @@ else if(p.startsWith("/rzp/payments/"))d={id:"rfnd_1",status:"processed"};
 else if(p.includes("rpc/mark_order_paid")){const v=JSON.parse(b);d=order?.status=="created";if(d)order={...order,status:"paid",payment_id:v.p_payment_id,receipt_no:42,paid_at:new Date().toISOString(),access_until:new Date(Date.now()+30*864e5).toISOString()}}
 else if(p.includes("rpc/create_order")){const v=JSON.parse(b),c=(global.coupons||[]).find(x=>x.id==v.p_coupon_id);if(v.p_dry_run)d={id:null};else{order={id:C,user_id:U,product_id:v.p_product_id,kind:"plus",course_id:null,title:"Plus month",days:30,list_paise:19900,discount_paise:v.p_discount_paise,amount_paise:19900-v.p_discount_paise,coupon_id:c?.id||null,coupon_code:c?.code||null,status:"created",created_at:new Date().toISOString(),access_until:null,payment_id:null,rzp_order_id:null};d={id:C}}}
 else if(p.includes("rpc/has_plus"))d=order?.status=="paid";
-else if(p.includes("rpc/has_masterclass"))d=!!global.mcPass;
+else if(p.includes("rpc/has_masterclass"))d=!!global.mcPass||!!global.tier;
+else if(p.includes("rpc/premium_status"))d=global.tier?{tier:global.tier,until:new Date(Date.now()+20*864e5).toISOString()}:{tier:null,until:null};
 else if(p.includes("rpc/report_masterclass_comment"))d=1;
 else if(p=="/mc-comment"){const v={id:require("crypto").randomUUID(),code:"L001",user_id:L,parent_id:null,t:42,kind:"comment",resolved_at:null,hidden_at:null,created_at:new Date().toISOString(),...JSON.parse(b)};mcComments.push(v);d=v}
 else if(p.includes("rpc/join_organization"))d="joined";
@@ -53,7 +54,7 @@ else if(p=="/auth/v1/admin/users/"+U&&q.method=="PUT"){lastPassword=JSON.parse(b
 else if(p.includes("rpc/account_list_sessions"))d=sessions;
 else if(p.includes("rpc/account_revoke_session")){const id=JSON.parse(b).p_session_id,n=sessions.length;sessions=sessions.filter(s=>s.id!=id);d=sessions.length<n}
 else if(p.includes("rpc/account_revoke_other_sessions")){const keep=JSON.parse(b).p_keep,n=sessions.length;sessions=sessions.filter(s=>s.id==keep);d=n-sessions.length}
-else if(p.startsWith("/rest/v1/rpc/"))d=p.includes("leaderboard")?(member?[{user_id:U,nickname:member.nickname,points:40}]:[]):p.includes("reminder_candidates")?[{user_id:U,email:"a@b.c",full_name:"T"}]:p.includes("rating")?[{course_id:C,average:4.5,total:2}]:p.includes("stats")?[{course_id:C,title:"Fundamentals",is_published:true,enrolled:3,completed:1,active:1,inactive:1}]:p.includes("rate_limit")?!(global.aiLimited&&/"p_action":"ai_daily"/.test(b||"")):p.includes("is_admin")?true:null;
+else if(p.startsWith("/rest/v1/rpc/"))d=p.includes("leaderboard")?(member?[{user_id:U,nickname:member.nickname,points:40}]:[]):p.includes("reminder_candidates")?[{user_id:U,email:"a@b.c",full_name:"T"}]:p.includes("rating")?[{course_id:C,average:4.5,total:2}]:p.includes("stats")?[{course_id:C,title:"Fundamentals",is_published:true,enrolled:3,completed:1,active:1,inactive:1}]:p.includes("rate_limit")?(/"p_action":"ai_daily"/.test(b||"")&&(global.lastAiLimit=JSON.parse(b).p_limit),!(global.aiLimited&&/"p_action":"ai_daily"/.test(b||""))):p.includes("is_admin")?true:null;
 else if(p.startsWith("/rest/v1/")){const t=p.slice(9);const one=(q.headers.accept||"").includes("vnd.pgrst.object");
  if(q.method=="GET"&&t=="masterclass_videos")d=byCode(mcVideos,u);
  else if(t=="masterclass_comments"&&global.mcNoComments){r.writeHead(404,h);return r.end(JSON.stringify({code:"PGRST205",message:"Could not find the table"}))}
@@ -62,7 +63,7 @@ else if(p.startsWith("/rest/v1/")){const t=p.slice(9);const one=(q.headers.accep
  else if(q.method=="GET"&&t=="masterclass_progress")d=byCode(Object.values(mcProgress),u);
  else if(q.method=="GET"&&t=="coupons"){const c=eqp(u,"code");d=(global.coupons||[]).filter(x=>!c||x.code==c)}
  else if(t=="coupons"&&q.method!="GET"){const v=JSON.parse(b||"{}");if(q.method=="POST"){const row={id:require("crypto").randomUUID(),active:true,created_at:new Date().toISOString(),...v};global.coupons=[...(global.coupons||[]),row];d=[row]}else{const id=eqp(u,"id");global.coupons=(global.coupons||[]).map(x=>x.id==id?{...x,...v}:x);d=global.coupons.filter(x=>x.id==id)}}
- else if(q.method=="GET"&&t=="products"){const k=eqp(u,"kind"),id=eqp(u,"id"),a=eqp(u,"active");d=[...tables.products(),...(global.mcSale?[{id:L,kind:"masterclass",course_id:null,title:"Masterclass pass",description:"",amount_paise:99900,days:null,active:true}]:[])].filter(x=>(!k||x.kind==k)&&(!id||x.id==id)&&(!a||String(x.active)==a));h["content-range"]="0-0/"+d.length}
+ else if(q.method=="GET"&&t=="products"){const k=eqp(u,"kind"),id=eqp(u,"id"),a=eqp(u,"active"),kin=k.startsWith("in.(")?k.slice(4,-1).split(","):k?[k]:null;d=[...tables.products(),...(global.mcSale?[{id:L,kind:"masterclass",course_id:null,title:"Masterclass pass",description:"",amount_paise:99900,days:null,active:true}]:[]),...(global.tierSale?[{id:"88888888-8888-4888-8888-888888888888",kind:"premium",course_id:null,title:"Premium",description:"",amount_paise:29900,days:30,active:true},{id:"99999999-9999-4999-8999-999999999999",kind:"pro",course_id:null,title:"Premium Pro",description:"",amount_paise:79900,days:30,active:true}]:[])].filter(x=>(!kin||kin.includes(x.kind))&&(!id||x.id==id)&&(!a||String(x.active)==a));h["content-range"]="0-0/"+d.length}
  else if(q.method=="GET"&&t=="security_events"){const et=eqp(u,"event_type");d=events.filter(e=>!et||e.event_type==et).slice(0,+u.searchParams.get("limit")||99)}
  else if(q.method=="GET"||q.method=="HEAD"){d=(tables[t]||(()=>[]))();h["content-range"]="0-0/"+(t=="assessment_attempts"?(u.searchParams.has("submitted_at")?0:attempts):d.length)}
  else{console.log(q.method,t,u.search,b);
@@ -90,4 +91,4 @@ else if(p.startsWith("/rest/v1/")){const t=p.slice(9);const one=(q.headers.accep
   else if(t=="flashcards")d=q.method=="POST"?{id:L,...JSON.parse(b),interval_days:0,due_at:new Date().toISOString()}:[];
   else d=(tables[t]||(()=>[{}]))()}
  if(one&&Array.isArray(d))d=d[0]||null}
-if(p=="/state")d={coupons:global.coupons||[],sessions:sessions.length,events,lastPassword,lastEmail,aiCleared:!!global.aiCleared,mcComments,mcVideos,mcProgress,videoNotes,order,ticket,messages,attended,launch,ltiLink,settings,quiz,lastAttempt:global.lastAttempt,consent,codes:codes.length,mfa:!!global.mfa};r.writeHead(200,h);r.end(JSON.stringify(d))})}).listen(5999);
+if(p=="/state")d={lastAiLimit:global.lastAiLimit??null,coupons:global.coupons||[],sessions:sessions.length,events,lastPassword,lastEmail,aiCleared:!!global.aiCleared,mcComments,mcVideos,mcProgress,videoNotes,order,ticket,messages,attended,launch,ltiLink,settings,quiz,lastAttempt:global.lastAttempt,consent,codes:codes.length,mfa:!!global.mfa};r.writeHead(200,h);r.end(JSON.stringify(d))})}).listen(5999);
