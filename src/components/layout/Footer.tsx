@@ -7,6 +7,7 @@ const COLUMNS = [
     title: "Product",
     links: [
       { label: "Quantum Lab", href: "/quantum-lab" },
+      { label: "Circuit library", href: "/quantum-lab/circuits" },
       { label: "AI Tutor", href: "/ai-tutor" },
       { label: "Coding Workspace", href: "/coding" },
       { label: "Practice", href: "/practice" },
