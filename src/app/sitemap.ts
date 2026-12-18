@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 import { GLOSSARY } from "@/data/glossary";
 import { HELP_GUIDES, HELP_UPDATED } from "@/data/help";
+import { CIRCUITS, circuitPath } from "@/lib/circuit-library";
 import { ALL_LECTURES } from "@/lib/masterclass";
 import { getVideos } from "@/lib/masterclass-server";
 import { getPublicCourses } from "@/lib/public-lessons";
@@ -16,6 +17,7 @@ const PUBLIC_PATHS = [
   "",
   "/about",
   "/quantum-lab",
+  "/quantum-lab/circuits",
   "/quantum-computer",
   "/masterclass",
   "/coding",
@@ -66,7 +68,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   return [
-    ...[...PUBLIC_PATHS, ...GLOSSARY.map((term) => `/glossary/${term.slug}`)].map((path) => ({
+    ...[...PUBLIC_PATHS, ...GLOSSARY.map((term) => `/glossary/${term.slug}`), ...CIRCUITS.map((template) => circuitPath(template.id))].map((path) => ({
       url: `${site.url}${path}`,
     })),
     ...HELP_GUIDES.map((guide) => ({ url: `${site.url}/help/${guide.slug}`, lastModified: HELP_UPDATED })),
