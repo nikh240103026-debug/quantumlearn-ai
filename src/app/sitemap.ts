@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 
 import { GLOSSARY } from "@/data/glossary";
 import { HELP_GUIDES, HELP_UPDATED } from "@/data/help";
+import { ALL_LECTURES } from "@/lib/masterclass";
+import { getVideos } from "@/lib/masterclass-server";
 import { getPublicCourses } from "@/lib/public-lessons";
 import { site } from "@/lib/site";
 
@@ -54,11 +56,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error("[SITEMAP]", error);
   }
 
+  // Every recorded Masterclass lecture has a public page; ones still being recorded aren't listed yet.
+  let lectures: MetadataRoute.Sitemap = [];
+  try {
+    const videos = await getVideos();
+    lectures = ALL_LECTURES.filter((lecture) => videos.has(lecture.code)).map((lecture) => ({ url: `${site.url}/masterclass/${lecture.code}` }));
+  } catch (error) {
+    console.error("[SITEMAP] lectures", error);
+  }
+
   return [
     ...[...PUBLIC_PATHS, ...GLOSSARY.map((term) => `/glossary/${term.slug}`)].map((path) => ({
       url: `${site.url}${path}`,
     })),
     ...HELP_GUIDES.map((guide) => ({ url: `${site.url}/help/${guide.slug}`, lastModified: HELP_UPDATED })),
     ...lessons,
+    ...lectures,
   ];
 }
