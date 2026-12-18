@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Loader2 } from "lucide-react";
+import { ArrowRight, Check, Crown, Loader2 } from "lucide-react";
 
 import { callApi } from "@/components/ui/useApi";
 import type { AccountOrder } from "@/lib/account/types";
+import { AI_PER_DAY, KINDS } from "@/lib/premium-catalog";
 
 import { useAccount } from "./context";
 import { Badge, Card, fullDate, linkButton, primaryButton, quietButton, Row, useToast } from "./ui";
@@ -23,7 +24,8 @@ const PAGE = 6;
 export function BillingSection() {
   const { account, refresh } = useAccount();
   const toast = useToast();
-  const { plus, plusUntil, orders, paymentsEnabled } = account.billing;
+  const { plus, plusUntil, orders, paymentsEnabled, premium } = account.billing;
+  const tier = premium?.tier ?? null;
   const [checking, setChecking] = useState("");
   const [shown, setShown] = useState(PAGE);
 
@@ -47,24 +49,37 @@ export function BillingSection() {
 
   return (
     <>
-      <section className={`rounded-2xl p-5 sm:p-6 ${plus ? "bg-blue-500/15" : "bg-white/[.04]"}`}>
+      <section
+        className={`rounded-2xl p-5 sm:p-6 ${
+          tier === "pro"
+            ? "bg-gradient-to-br from-fuchsia-500/20 via-violet-500/10 to-amber-500/15"
+            : tier
+              ? "bg-gradient-to-br from-amber-500/20 via-amber-400/[.07] to-white/[.04]"
+              : plus
+                ? "bg-blue-500/15"
+                : "bg-white/[.04]"
+        }`}
+      >
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="max-w-xl">
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">Your plan</p>
             <h3 className="mt-2 flex flex-wrap items-center gap-3 text-3xl font-semibold tracking-tight">
-              {plus ? "Plus" : "Free"}
-              {plus && <Badge tone="good"><Check size={12} strokeWidth={3} />Active</Badge>}
+              {tier && <Crown size={26} className={tier === "pro" ? "text-fuchsia-200" : "text-amber-300"} aria-hidden="true" />}
+              {tier ? KINDS[tier].label : plus ? "Plus" : "Free"}
+              {(tier || plus) && <Badge tone="good"><Check size={12} strokeWidth={3} />Active</Badge>}
             </h3>
             <p className="mt-2 text-sm leading-6 text-white/60">
-              {plus
-                ? plusUntil
-                  ? `Your higher daily AI limit lasts until ${fullDate(plusUntil)}. It ends by itself: nothing renews and no card is kept.`
-                  : "You have a higher daily AI limit."
-                : "You're on the free plan. Plus gives you a higher daily AI limit. Nothing renews by itself."}
+              {tier
+                ? `${premium.until ? `Until ${fullDate(premium.until)}: t` : "T"}he whole Masterclass, every paid course and ${AI_PER_DAY[tier]} AI messages a day. It ends by itself: nothing renews and no card is kept. Buy again any time to add 30 more days.`
+                : plus
+                  ? plusUntil
+                    ? `Your higher daily AI limit lasts until ${fullDate(plusUntil)}. It ends by itself: nothing renews and no card is kept.`
+                    : "You have a higher daily AI limit."
+                  : "You're on the free plan. Premium opens the whole Masterclass, paid courses and more AI each day. Nothing renews by itself."}
             </p>
           </div>
-          <Link href="/pricing" className={plus ? quietButton : primaryButton}>
-            {plus ? "See plans" : paymentsEnabled ? "See Plus" : "See pricing"}
+          <Link href="/pricing" className={tier === "pro" || plus ? quietButton : primaryButton}>
+            {tier === "premium" ? "Upgrade to Premium Pro" : tier || plus ? "See plans" : paymentsEnabled ? "See Premium" : "See pricing"}
             <ArrowRight size={15} />
           </Link>
         </div>
