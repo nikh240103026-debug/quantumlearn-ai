@@ -10,6 +10,7 @@ import { DashboardReveal } from "@/components/dashboard/DashboardReveal";
 import { InsightsSection } from "@/components/dashboard/InsightsSection";
 import { LibrarySection } from "@/components/dashboard/LibrarySection";
 import { SpotlightArea } from "@/components/dashboard/motion";
+import { MembershipChip } from "@/components/premium/MembershipChip";
 import PersonalizedLearningPath from "@/components/dashboard/PersonalizedLearningPath";
 import { SectionNav } from "@/components/dashboard/SectionNav";
 import { TodaySection } from "@/components/dashboard/TodaySection";
@@ -138,6 +139,7 @@ export default async function DashboardPage() {
                   <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-400">
                     Learning dashboard
                   </p>
+                  <MembershipChip />
                 </div>
 
                 <h1 className="max-w-4xl text-5xl font-medium leading-[0.96] tracking-[-0.055em] sm:text-6xl lg:text-7xl">
