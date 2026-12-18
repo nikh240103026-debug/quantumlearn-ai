@@ -155,7 +155,7 @@ export default async function LecturePage({ params }: Props) {
                 <PassOffer
                   compact
                   signedIn
-                  product={{ id: access.product.id, title: access.product.title, price: price(access.product.amount_paise), days: access.product.days }}
+                  product={{ id: access.product.id, kind: access.product.kind, title: access.product.title, price: price(access.product.amount_paise), days: access.product.days }}
                 />
               )
             )}
