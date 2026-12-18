@@ -71,7 +71,8 @@ export const deploymentOf = (claims: LtiClaims) => claims[`${CLAIM}deployment_id
 export function targetOf(claims: LtiClaims): string {
   try {
     const url = new URL(String(claims[`${CLAIM}target_link_uri`]));
-    if (url.origin === new URL(site.url).origin && /^\/(learn|practice\/assessment)\/[A-Za-z0-9_-]{1,120}$/.test(url.pathname)) {
+    const own = [site.url, ...site.addresses].map((address) => new URL(address).origin);
+    if (own.includes(url.origin) && /^\/(learn|practice\/assessment)\/[A-Za-z0-9_-]{1,120}$/.test(url.pathname)) {
       return url.pathname;
     }
   } catch {
