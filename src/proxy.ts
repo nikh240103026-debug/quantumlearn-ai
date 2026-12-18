@@ -2,6 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 import { afterSignInPath, safeReturnPath } from "@/lib/return-to";
+import { site } from "@/lib/site";
+
+// The address the site had before its own domain.
+const OLD_HOST = "quantumlearnai.vercel.app";
 
 /*
  * Runs before every page request (not API routes or static files).
@@ -31,6 +35,22 @@ function hasSessionCookie(request: NextRequest): boolean {
 }
 
 export async function proxy(request: NextRequest) {
+  // The site moved to its own domain. Search engines and signed-out visitors on
+  // the old address go there for good, so its search ranking moves too. Sign-in
+  // links (/auth) and signed-in visitors stay, so nobody is signed out, and the
+  // apps' /api calls never come through here.
+  const home = new URL(site.url);
+  if (
+    request.nextUrl.hostname === OLD_HOST &&
+    home.hostname !== OLD_HOST &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    !request.nextUrl.pathname.startsWith("/auth") &&
+    !request.headers.get("authorization") &&
+    !hasSessionCookie(request)
+  ) {
+    return NextResponse.redirect(new URL(`${request.nextUrl.pathname}${request.nextUrl.search}`, home), 308);
+  }
+
   // The mobile app sends a bearer token, not cookies: nothing to refresh.
   if (request.headers.get("authorization") || !hasSessionCookie(request)) {
     return NextResponse.next();
