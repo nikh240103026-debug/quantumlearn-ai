@@ -3,11 +3,12 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, Check, Loader2, Receipt, Sparkles, Tag } from "lucide-react";
+import { ArrowRight, Check, Crown, Loader2, Receipt, Sparkles, Tag } from "lucide-react";
 
 import { Problem } from "@/components/ui/Plain";
 import { callApi, useApi } from "@/components/ui/useApi";
 import { price, rupees } from "@/lib/billing-format";
+import { AI_PER_DAY, KINDS } from "@/lib/premium-catalog";
 
 type Order = {
   id: string;
@@ -21,7 +22,7 @@ type Order = {
   access_until: string | null;
   payment_id: string | null;
 };
-type Billing = { enabled: boolean; plus: boolean; orders: Order[] };
+type Billing = { enabled: boolean; plus: boolean; premium?: { tier: "premium" | "pro" | null; until: string | null }; orders: Order[] };
 
 const STATUS: Record<Order["status"], { label: string; className: string }> = {
   paid: { label: "Paid", className: "bg-emerald-500/15 text-emerald-300" },
@@ -66,6 +67,7 @@ function Orders() {
   }, [returned]);
 
   const paid = data?.orders.filter((order) => order.status === "paid") ?? [];
+  const tier = data?.premium?.tier ?? null;
 
   return (
     <div className="space-y-6">
@@ -78,14 +80,34 @@ function Orders() {
       )}
 
       {data && (
-        <section className={`flex flex-wrap items-center justify-between gap-5 rounded-3xl p-6 sm:p-7 ${data.plus ? "bg-blue-500/15" : "bg-white/[.04]"}`}>
+        <section
+          className={`flex flex-wrap items-center justify-between gap-5 rounded-3xl p-6 sm:p-7 ${
+            tier === "pro"
+              ? "bg-gradient-to-br from-fuchsia-500/20 via-violet-500/10 to-amber-500/15"
+              : tier
+                ? "bg-gradient-to-br from-amber-500/20 via-amber-400/[.07] to-white/[.04]"
+                : data.plus
+                  ? "bg-blue-500/15"
+                  : "bg-white/[.04]"
+          }`}
+        >
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">Your plan</p>
             <h2 className="mt-2 flex items-center gap-3 text-3xl font-semibold tracking-tight">
-              {data.plus ? <><Sparkles size={24} className="text-blue-300" /> Plus</> : "Free"}
+              {tier ? (
+                <><Crown size={24} className={tier === "pro" ? "text-fuchsia-200" : "text-amber-300"} /> {KINDS[tier].label}</>
+              ) : data.plus ? (
+                <><Sparkles size={24} className="text-blue-300" /> Plus</>
+              ) : (
+                "Free"
+              )}
             </h2>
             <p className="mt-2 text-sm text-white/60">
-              {data.plus ? "You have a higher daily AI limit." : "Nothing renews by itself."}
+              {tier
+                ? `${data.premium?.until ? `Until ${day(data.premium.until)}: ` : ""}the whole Masterclass, every paid course and ${AI_PER_DAY[tier]} AI messages a day. Nothing renews by itself.`
+                : data.plus
+                  ? "You have a higher daily AI limit."
+                  : "Nothing renews by itself."}
               {paid.length > 0 && ` ${paid.length} ${paid.length === 1 ? "payment" : "payments"}, ${price(paid.reduce((sum, order) => sum + order.amount_paise, 0))} in total.`}
             </p>
           </div>
