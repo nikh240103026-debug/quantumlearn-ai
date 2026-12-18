@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, ArrowRight, BookOpen, CalendarClock, Check, Crown, Receipt, RefreshCcw, Sparkles, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CalendarClock, Check, Crown, Gem, Receipt, RefreshCcw, Sparkles, type LucideIcon } from "lucide-react";
 
 import { Checkout } from "@/components/billing/Checkout";
 import { UUID } from "@/lib/api-route";
 import { paymentsEnabled } from "@/lib/billing";
 import { accessText, price } from "@/lib/billing-format";
+import { KINDS as CATALOG } from "@/lib/premium-catalog";
 import { signInPath } from "@/lib/return-to";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
@@ -14,9 +15,25 @@ import { createSupabaseServerClient } from "@/lib/supabase-server";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
 
-type Kind = "plus" | "masterclass" | "course";
+type Kind = "premium" | "pro" | "plus" | "masterclass" | "course";
 
 const KINDS: Record<Kind, { label: string; icon: LucideIcon; tone: string; fill: string; go: { href: string; label: string }; gets: string[] }> = {
+  premium: {
+    label: "Premium",
+    icon: Crown,
+    tone: "text-amber-300",
+    fill: "bg-amber-400/[.08]",
+    go: { href: "/masterclass", label: "Go to the Masterclass" },
+    gets: CATALOG.premium.gets,
+  },
+  pro: {
+    label: "Premium Pro",
+    icon: Gem,
+    tone: "text-fuchsia-200",
+    fill: "bg-fuchsia-400/[.1]",
+    go: { href: "/masterclass", label: "Go to the Masterclass" },
+    gets: CATALOG.pro.gets,
+  },
   plus: {
     label: "Plus",
     icon: Sparkles,
