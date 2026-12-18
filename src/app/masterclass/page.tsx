@@ -99,12 +99,12 @@ export default async function MasterclassPage({ searchParams }: { searchParams: 
             {access.pass ? (
               <p className="rounded-2xl bg-emerald-500/10 p-5 text-sm leading-6 text-emerald-100">
                 <CheckCircle2 size={18} className="mb-2 text-emerald-300" />
-                You have the Quantum Lab Masterclass pass: quizzes, lab exercises, progress and certificates for every lecture.
+                The whole Masterclass is yours: every lecture video, quiz, lab exercise, your progress and a certificate for each level.
               </p>
             ) : access.product ? (
               <PassOffer
                 signedIn={Boolean(user)}
-                product={{ id: access.product.id, title: access.product.title, price: price(access.product.amount_paise), days: access.product.days }}
+                product={{ id: access.product.id, kind: access.product.kind, title: access.product.title, price: price(access.product.amount_paise), days: access.product.days }}
               />
             ) : (
               <div className="rounded-2xl bg-gradient-to-br from-amber-500/15 via-white/[.04] to-white/[.04] p-5 text-sm leading-6 text-white/80">
@@ -179,7 +179,7 @@ function LectureLink({
 }) {
   if (!locked) return <Link href={href} className={className}>{children}</Link>;
   return (
-    <PremiumLink href={href} className={className} request={{ kind: "masterclass", reason: `${lecture.code} · ${lecture.title} is a premium lecture. Get the Masterclass pass to watch it, with its quiz, Lab exercise and certificate.` }}>
+    <PremiumLink href={href} className={className} request={{ kind: "masterclass", reason: `${lecture.code} · ${lecture.title} is a premium lecture. Unlock it to watch it, with its quiz, Lab exercise and certificate.` }}>
       {children}
     </PremiumLink>
   );
