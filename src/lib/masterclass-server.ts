@@ -141,16 +141,19 @@ export async function getProgress(supabase: SupabaseClient, userId: string): Pro
   return new Map(((data ?? []) as Row[]).map((row) => [String(row.code), toProgress(row)]));
 }
 
-/** The Masterclass pass on sale, if there is one. */
-export async function getPassProduct(): Promise<{ id: string; title: string; amount_paise: number; days: number | null } | null> {
+export type PassProduct = { id: string; kind: "premium" | "pro" | "masterclass"; title: string; amount_paise: number; days: number | null };
+
+const UNLOCKS: PassProduct["kind"][] = ["premium", "pro", "masterclass"];
+
+/** What on sale opens the Masterclass, cheapest plan first: Premium, Premium Pro, or the older pass. */
+export async function getPassProduct(): Promise<PassProduct | null> {
   const { data, error } = await createSupabaseAdminClient()
     .from("products")
-    .select("id, title, amount_paise, days")
-    .eq("kind", "masterclass")
+    .select("id, kind, title, amount_paise, days")
+    .in("kind", UNLOCKS)
     .eq("active", true)
-    .order("amount_paise")
-    .limit(1)
-    .maybeSingle();
+    .order("amount_paise");
   if (error) console.error("[MASTERCLASS] product:", error);
-  return data ?? null;
+  const rows = (data ?? []) as PassProduct[];
+  return rows.sort((a, b) => UNLOCKS.indexOf(a.kind) - UNLOCKS.indexOf(b.kind))[0] ?? null;
 }
