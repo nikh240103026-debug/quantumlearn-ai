@@ -603,20 +603,20 @@ export const HELP_GUIDES: HelpGuide[] = [
     summary: "Open Your account, then Plan & payments. It shows your plan, every payment and a receipt for each.",
     steps: [
       "Open Settings from the account menu and go to Plan & payments.",
-      "The top card shows whether you are on the free plan or Plus, and until when.",
+      "The top card shows your plan (Free, Premium or Premium Pro) and until when it lasts.",
       "Under Payments, press Receipt next to a payment to open or print it.",
       "If a payment shows Not paid but you were charged, press Check payment.",
     ],
     notes: [
-      "Every payment is a one-time purchase. Nothing renews by itself and we don't keep your card.",
-      "Prices and what each plan includes are on the Pricing page.",
+      "Every payment is a one-time purchase. Premium and Premium Pro last 30 days; buy again to add 30 more. Nothing renews by itself and we don't keep your card.",
+      "Prices, what each plan includes and its daily AI limit are on the Pricing page.",
       "Have a coupon code? Enter it on the checkout page before you pay. Each code works once per person.",
     ],
     links: [
       { label: "Plan & payments", href: "/settings#billing" },
       { label: "Pricing", href: "/pricing" },
     ],
-    keywords: "billing invoice receipt plus subscription price cost refund coupon discount code upi",
+    keywords: "billing invoice receipt premium pro plus subscription membership price cost refund coupon discount code upi",
   },
 
   /* -------------------------------------------------------------- privacy */
