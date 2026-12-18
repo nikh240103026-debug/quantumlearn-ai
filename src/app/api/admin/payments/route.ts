@@ -29,8 +29,8 @@ export async function GET() {
 export async function POST(request: Request) {
   return withAdmin("ADMIN_PAYMENTS", async ({ adminSupabase: db, supabase }) => {
     const body = await readBody(request);
-    const kind = body.kind === "course" || body.kind === "masterclass" ? body.kind : "plus";
-    if (kind === "plus" && !body.days) throw new ApiFailure("Plus needs a number of days.", 400);
+    const kind = ["course", "masterclass", "premium", "pro"].includes(String(body.kind)) ? String(body.kind) : "plus";
+    if ((kind === "plus" || kind === "premium" || kind === "pro") && !body.days) throw new ApiFailure("Plans need a number of days, such as 30.", 400);
     const row = {
       kind,
       course_id: kind === "course" ? idField(body.courseId) : null,
