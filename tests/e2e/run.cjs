@@ -694,7 +694,15 @@ test("the Masterclass lists all lectures and plays one with chapters, quiz and l
   await anonymous.goto(B + "/masterclass?module=1");
   equal(await anonymous.getAttribute("details#module-1 a[href*='youtube.com/playlist']", "href"), "https://www.youtube.com/playlist?list=PLcmvcMBoU2Ig");
   await anonymous.click("a[href='/masterclass/L002']");
-  // Signed-out visitors go to /login?next=/masterclass/L002.
+  // Signed-out visitors (and search engines) see what the lecture teaches, without the video, and the way to sign in.
+  await anonymous.waitForURL("**/masterclass/L002");
+  await anonymous.waitForSelector("text=What you will learn");
+  equal(await anonymous.locator("iframe").count(), 0);
+  equal(await anonymous.getAttribute("a:has-text('Sign in to watch')", "href"), "/login?next=%2Fmasterclass%2FL002");
+  const ld = JSON.parse(await anonymous.locator("script[type='application/ld+json']").last().textContent());
+  equal(ld["@graph"][0]["@type"], "LearningResource");
+  equal(await anonymous.locator("meta[name=robots]").getAttribute("content").then((c) => c.startsWith("index")), true);
+  await anonymous.click("a:has-text('Sign in to watch')");
   await anonymous.waitForURL((url) => url.pathname === "/login");
 
   await page.goto(B + "/masterclass/L001");
