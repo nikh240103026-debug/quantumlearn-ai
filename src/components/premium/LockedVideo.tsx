@@ -2,17 +2,20 @@
 
 import { Crown, Lock, Play } from "lucide-react";
 
+import { useOnSale } from "./premium-client";
 import { PremiumLink } from "./PremiumLink";
 
 /**
- * Where a premium lecture's video would be, for a learner without the pass:
+ * Where a premium lecture's video would be, for a learner without access:
  * no video reaches the page, and pressing play opens the premium box.
  */
 export function LockedVideo({ code, title, duration }: { code: string; title: string; duration?: string }) {
+  const plans = useOnSale("premium", "pro");
+  const plan = plans === false ? "the Masterclass pass" : "Premium";
   return (
     <PremiumLink
       href="/pricing"
-      request={{ kind: "masterclass", reason: `${code} · ${title} is a premium lecture. Get the Masterclass pass to watch it, with its quiz, Lab exercise and certificate.` }}
+      request={{ kind: "masterclass", reason: `${code} · ${title} is a premium lecture. Unlock it to watch it, with its quiz, Lab exercise and certificate.` }}
       aria-label={`Unlock ${title}`}
       className="ql-always-dark group relative grid aspect-video min-h-[220px] w-full place-items-center overflow-hidden rounded-2xl bg-[#0b0906] text-center text-white shadow-2xl shadow-[rgb(var(--tier-rgb)/.18)]"
     >
@@ -34,7 +37,7 @@ export function LockedVideo({ code, title, duration }: { code: string; title: st
         <span className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-300 to-yellow-500 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-stone-950">
           <Crown size={12} strokeWidth={2.5} aria-hidden="true" /> Premium lecture
         </span>
-        <span className="mt-3 text-lg font-semibold sm:text-xl">Unlock this lecture with the Masterclass pass</span>
+        <span className="mt-3 text-lg font-semibold sm:text-xl">Unlock this lecture with {plan}</span>
         <span className="mt-1 text-sm text-white/60">
           {code}
           {duration && ` · ${duration}`} · quiz, Lab exercise and certificate included
