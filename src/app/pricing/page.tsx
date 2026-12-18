@@ -4,7 +4,7 @@ import { ArrowRight, Check, CreditCard, Landmark, ShieldCheck, Smartphone, Walle
 
 import { price } from "@/lib/billing-format";
 import { getOffers } from "@/lib/offers";
-import { benefitsOf, KINDS } from "@/lib/premium-catalog";
+import { AI_PER_DAY, benefitsOf, isTier, KINDS } from "@/lib/premium-catalog";
 import { site } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +46,9 @@ const FAQ = [
 export default async function PricingPage() {
   const plans = await getOffers();
   const selling = plans.length > 0;
-  const passOnSale = plans.some((plan) => plan.kind === "masterclass");
+  const passOnSale = plans.some((plan) => plan.kind === "masterclass" || isTier(plan.kind));
+  // With the plans on sale, the free plan's AI has a set daily number.
+  const plansOnSale = plans.some((plan) => isTier(plan.kind));
 
   return (
     <main className="min-h-screen bg-[#05070d] text-white">
@@ -82,7 +84,7 @@ export default async function PricingPage() {
               items={[
                 `${selling ? "Free courses" : "Courses"}, practice, assessments and the Quantum Lab`,
                 passOnSale ? "Masterclass module 01, with its quizzes and labs" : "Every Quantum Lab Masterclass video",
-                "The AI tutor, with a fair-use daily limit",
+                plansOnSale ? `The AI tutor, ${AI_PER_DAY.free} messages a day` : "The AI tutor, with a fair-use daily limit",
                 "Certificates you earn",
               ]}
             />
