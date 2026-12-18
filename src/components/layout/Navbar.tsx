@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
-import { ArrowRight, Award, Bell, ChevronDown, LayoutDashboard, LogOut, Search, Settings } from "lucide-react";
+import { ArrowRight, Award, Bell, ChevronDown, Crown, LayoutDashboard, LogOut, Search, Settings } from "lucide-react";
 
 import { PremiumBadge } from "@/components/masterclass/PremiumBadge";
+import { forgetMembership, useMembership } from "@/components/premium/premium-client";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { openCommandPalette } from "@/components/layout/CommandPalette";
 import { Avatar, MobileNav } from "./nav/MobileNav";
@@ -112,8 +113,10 @@ export function Navbar() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
+      // Someone else's plan must not stay on screen.
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") forgetMembership();
 
       const user = session?.user;
       setUserEmail(user?.email ?? null);
@@ -430,6 +433,10 @@ export function Navbar() {
 
   const activeGroup = navGroups.find((group) => group.name === openGroup) ?? null;
   const displayName = userName || userEmail || "";
+  // Members of a plan see the bar in its colours throughout the site.
+  const membership = useMembership(Boolean(userEmail));
+  const tier = membership?.tier ?? null;
+  const membershipUntil = membership?.until ?? null;
 
   /* -------------------------------------------------------------- render */
 
@@ -438,6 +445,7 @@ export function Navbar() {
       <header
         ref={headerRef}
         data-site-nav
+        data-premium={tier ?? undefined}
         className="ql-nav-bar sticky top-0 z-50 h-[73px] text-white"
       >
         <nav className="flex h-full w-full items-center px-5 sm:px-8 lg:px-10 xl:px-12" aria-label="Main navigation">
@@ -445,7 +453,12 @@ export function Navbar() {
           <Link href="/" className="ql-nav-home flex shrink-0 items-center gap-3 rounded-xl pr-4 min-[1700px]:pr-8" aria-label="QuantumLearn AI home">
             <img src="/images/quantumlearn-logo.png" alt="" className="ql-nav-logo h-9 w-9 object-contain" />
             <span className="whitespace-nowrap text-[15px] font-semibold tracking-tight text-white">
-              QuantumLearn <span className="ql-nav-wordmark">AI</span>
+              QuantumLearn{" "}
+              {tier ? (
+                <span className="ql-nav-wordmark-premium">{tier === "pro" ? "Pro" : "Premium"}</span>
+              ) : (
+                <span className="ql-nav-wordmark">AI</span>
+              )}
             </span>
           </Link>
 
@@ -629,7 +642,10 @@ export function Navbar() {
                     aria-expanded={accountOpen}
                     aria-haspopup="menu"
                   >
-                    <Avatar name={displayName} />
+                    <span className="relative inline-flex">
+                      <Avatar name={displayName} />
+                      {tier && <MemberCrown tier={tier} />}
+                    </span>
                     <span className="hidden max-w-[110px] truncate text-[14px] font-medium text-white min-[1440px]:inline">{displayName}</span>
                     <ChevronDown size={14} className={`shrink-0 text-white/40 transition-transform ${accountOpen ? "rotate-180" : ""}`} />
                   </button>
@@ -647,6 +663,24 @@ export function Navbar() {
                           <p className="truncate text-[12px] text-white/45">{userEmail}</p>
                         </div>
                       </div>
+                      {tier && (
+                        <Link
+                          href="/settings#billing"
+                          role="menuitem"
+                          onClick={closeAll}
+                          className={`mt-1.5 flex items-center gap-3 rounded-xl px-3 py-2.5 transition ${
+                            tier === "pro"
+                              ? "bg-gradient-to-r from-fuchsia-500/20 via-violet-500/10 to-amber-500/15 hover:from-fuchsia-500/30"
+                              : "bg-gradient-to-r from-amber-500/20 to-amber-400/[.06] hover:from-amber-500/30"
+                          }`}
+                        >
+                          <Crown size={16} strokeWidth={2} className={tier === "pro" ? "text-fuchsia-200" : "text-amber-300"} />
+                          <span className="min-w-0">
+                            <span className="block text-[13.5px] font-semibold text-white">{tier === "pro" ? "Premium Pro" : "Premium"}</span>
+                            {membershipUntil && <span className="block text-[11.5px] text-white/55">Active until {untilDay(membershipUntil)}</span>}
+                          </span>
+                        </Link>
+                      )}
                       <div className="mt-1.5 space-y-0.5">
                         {[
                           { href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
@@ -950,3 +984,20 @@ function PanelContent({
     </div>
   );
 }
+
+/** The small crown on a member's avatar: gold for Premium, violet and gold for Premium Pro. */
+function MemberCrown({ tier }: { tier: "premium" | "pro" }) {
+  return (
+    <span
+      title={tier === "pro" ? "Premium Pro" : "Premium"}
+      className={`absolute -right-1.5 -top-1.5 grid h-[18px] w-[18px] place-items-center rounded-full text-stone-950 shadow-[0_2px_8px_rgba(0,0,0,.5)] ${
+        tier === "pro" ? "bg-gradient-to-br from-fuchsia-200 via-violet-300 to-amber-300" : "bg-gradient-to-br from-amber-100 via-yellow-300 to-amber-500"
+      }`}
+    >
+      <Crown size={10} strokeWidth={2.6} aria-hidden="true" />
+      <span className="sr-only">{tier === "pro" ? "Premium Pro member" : "Premium member"}</span>
+    </span>
+  );
+}
+
+const untilDay = (value: string) => new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
