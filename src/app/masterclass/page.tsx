@@ -7,6 +7,8 @@ import { CheckCircle2, ChevronDown, Clock, Crown, FlaskConical, ListVideo, Lock,
 import { PassOffer } from "@/components/masterclass/PassOffer";
 import { PremiumBadge } from "@/components/masterclass/PremiumBadge";
 import { PremiumLink } from "@/components/premium/PremiumLink";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { site } from "@/lib/site";
 import { MASTERCLASS_MODULES } from "@/data/masterclassSyllabus";
 import { MODULE_PLAYLISTS } from "@/data/masterclassVideos";
 import { price } from "@/lib/billing-format";
@@ -27,8 +29,10 @@ import { createSupabaseServerClient } from "@/lib/supabase-server";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: MASTERCLASS_TITLE,
-  description: "150 video lectures on quantum computing, from first principles to research-level topics, with every hands-on part done in the Quantum Lab.",
+  title: `${MASTERCLASS_TITLE}: quantum computing video course, beginner to advanced`,
+  description:
+    "A quantum computing video course of 150 lectures: qubits, gates, entanglement, Deutsch–Jozsa, Grover, Shor, error correction and more. Every lecture has a quiz and a hands-on Quantum Lab exercise. Module 01 is free.",
+  alternates: { canonical: "/masterclass" },
 };
 
 const thumbnail = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
@@ -59,6 +63,27 @@ export default async function MasterclassPage({ searchParams }: { searchParams: 
 
   return (
     <main className="min-h-screen bg-[#05070d] text-white">
+      {/* The course for search engines: what it is, who runs it, how it is taught and what it costs. */}
+      <JsonLd
+        data={{
+          "@type": "Course",
+          name: MASTERCLASS_TITLE,
+          description: `${ALL_LECTURES.length} video lectures on quantum computing, from first principles to research-level topics, each with a quiz and a hands-on Quantum Lab exercise.`,
+          url: `${site.url}/masterclass`,
+          inLanguage: "en",
+          educationalLevel: "Beginner to advanced",
+          provider: { "@type": "Organization", name: site.name, sameAs: site.url },
+          hasCourseInstance: {
+            "@type": "CourseInstance",
+            courseMode: "online",
+            ...(seconds > 0 && { courseWorkload: `PT${Math.max(1, Math.round(seconds / 3600))}H` }),
+          },
+          offers: access.product
+            ? { "@type": "Offer", category: "Paid", price: access.product.amount_paise / 100, priceCurrency: "INR", url: `${site.url}/pricing` }
+            : { "@type": "Offer", category: "Free", price: 0, priceCurrency: "INR" },
+          hasPart: published.slice(0, 60).map((lecture) => ({ "@type": "LearningResource", name: lecture.title, url: `${site.url}/masterclass/${lecture.code}` })),
+        }}
+      />
       <section className="relative overflow-hidden bg-gradient-to-b from-amber-950/70 via-[#0d0a05] to-[#05070d]">
         <div className="mx-auto grid max-w-[1300px] gap-10 px-4 pb-14 pt-12 sm:px-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:px-8 lg:pt-16">
           <div className="min-w-0">
