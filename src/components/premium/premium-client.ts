@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { offerFor, type Offer, type OfferKind, type PremiumRequest } from "@/lib/premium-catalog";
+import { offerFor, type Offer, type OfferKind, type PremiumRequest, type Tier } from "@/lib/premium-catalog";
 
 /*
  * The premium box, from anywhere: openPremium() asks PremiumHost (mounted
@@ -44,10 +44,10 @@ export function useOffers(): Offer[] | null {
   return useSyncExternalStore(subscribe, () => offers, () => null);
 }
 
-/** Whether this kind of product is on sale; null until known. */
-export function useOnSale(kind: OfferKind): boolean | null {
+/** Whether any of these kinds of product is on sale; null until known. */
+export function useOnSale(...kinds: OfferKind[]): boolean | null {
   const list = useOffers();
-  return list === null ? null : list.some((offer) => offer.kind === kind);
+  return list === null ? null : list.some((offer) => kinds.includes(offer.kind));
 }
 
 /**
@@ -60,7 +60,57 @@ export async function openPremium(request: PremiumRequest): Promise<boolean> {
   return true;
 }
 
-const KINDS: readonly string[] = ["plus", "masterclass", "course"];
+const KINDS: readonly string[] = ["premium", "pro", "plus", "masterclass", "course"];
+
+/* ------------------------------------------------------- my membership -- */
+
+export type MembershipState = { tier: Tier | null; until: string | null };
+
+const NO_PLAN: MembershipState = { tier: null, until: null };
+let membership: MembershipState | null = null;
+let membershipLoad: Promise<MembershipState> | null = null;
+const memberListeners = new Set<() => void>();
+
+function loadMembership(): Promise<MembershipState> {
+  membershipLoad ??= fetch("/api/billing/membership", { cache: "no-store" })
+    .then((response) => (response.ok ? response.json() : NO_PLAN))
+    .catch(() => {
+      membershipLoad = null;
+      return NO_PLAN;
+    })
+    .then((data: Partial<MembershipState>) => {
+      const tier = data.tier === "premium" || data.tier === "pro" ? data.tier : null;
+      membership = { tier, until: tier && typeof data.until === "string" ? data.until : null };
+      memberListeners.forEach((listener) => listener());
+      return membership;
+    });
+  return membershipLoad;
+}
+
+function subscribeMembership(listener: () => void) {
+  memberListeners.add(listener);
+  void loadMembership();
+  return () => memberListeners.delete(listener);
+}
+
+const noSubscription = () => () => {};
+
+/**
+ * The signed-in learner's plan (Premium, Premium Pro or none); null while
+ * unknown or signed out. Asked once per page load.
+ */
+export function useMembership(signedIn = true): MembershipState | null {
+  return useSyncExternalStore(signedIn ? subscribeMembership : noSubscription, () => (signedIn ? membership : null), () => null);
+}
+
+/** After signing out or in as someone else. */
+export function forgetMembership() {
+  membership = null;
+  membershipLoad = null;
+  memberListeners.forEach((listener) => listener());
+  // Whoever is still watching gets the new answer.
+  if (memberListeners.size) void loadMembership();
+}
 
 /** Opens the premium box if an API answer says premium would unlock it. */
 export function notePremium(data: unknown) {
