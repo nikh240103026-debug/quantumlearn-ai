@@ -5,6 +5,8 @@ import { NextResponse } from "next/server";
 import { getAgeStatus, ageBlocks, AGE_MESSAGE } from "@/lib/age-gate";
 import { featurePause, maintenancePause } from "@/lib/maintenance";
 import { getOffers } from "@/lib/offers";
+import { getMembership } from "@/lib/premium";
+import { AI_PER_DAY, isTier, type Tier } from "@/lib/premium-catalog";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
@@ -26,10 +28,19 @@ type SupabaseServerClient = Awaited<
 const BURST_LIMIT = 20;
 const BURST_WINDOW_SECONDS = 10 * 60;
 
+// Until the Premium plans are on sale: a generous free allowance, and Plus
+// members continue into a second one.
 const DAILY_LIMIT = 300;
-// Plus members continue into this second allowance.
 const PLUS_EXTRA_LIMIT = 700;
 const DAILY_WINDOW_SECONDS = 24 * 60 * 60;
+
+// Once a plan is on sale, the day's AI messages follow the plan (AI_PER_DAY):
+// about ₹0.20 each, sized so each plan stays well inside what it earns.
+
+async function hasPlus(userId: string): Promise<boolean> {
+  const { data, error } = await createSupabaseAdminClient().rpc("has_plus", { p_user_id: userId });
+  return !error && data === true;
+}
 
 // Only asked once the free allowance is used up. Any error means no extra.
 // "extra": a Plus member still has some; "used": a Plus member used it all; "none": no Plus.
@@ -60,6 +71,15 @@ export async function enforceAiRateLimit(
     return NextResponse.json({ error: AGE_MESSAGE }, { status: 403 });
   }
 
+  const offers = await getOffers();
+  const plansOnSale = offers.some((offer) => isTier(offer.kind));
+  let tier: Tier | null = null;
+  if (plansOnSale) {
+    tier = (await getMembership(userId)).tier;
+    // College licences and the older Plus count as Premium Pro.
+    if (!tier && (await hasPlus(userId))) tier = "pro";
+  }
+
   const windows = [
     {
       action: `ai_${endpoint}_burst`,
@@ -68,7 +88,7 @@ export async function enforceAiRateLimit(
     },
     {
       action: "ai_daily",
-      limit: DAILY_LIMIT,
+      limit: plansOnSale ? AI_PER_DAY[tier ?? "free"] : DAILY_LIMIT,
       seconds: DAILY_WINDOW_SECONDS,
     },
   ];
@@ -92,17 +112,30 @@ export async function enforceAiRateLimit(
     }
 
     if (allowed === false) {
-      const plus = window.action === "ai_daily" ? await plusAllowance(supabase, userId) : "used";
-      if (plus === "extra") continue;
-      // Out of the free daily allowance: offer Plus, if it is on sale.
-      if (plus === "none" && (await getOffers()).some((offer) => offer.kind === "plus")) {
-        return NextResponse.json(
-          {
-            error: "You've used today's free AI questions. Get Plus for a much higher daily limit, or try again tomorrow.",
-            premium: { kind: "plus", reason: "You've used today's free AI questions. Plus gives you a much higher daily limit for the AI tutor." },
-          },
-          { status: 429 },
-        );
+      if (window.action === "ai_daily" && plansOnSale) {
+        // Out of the plan's messages: offer the next plan up, if it is on sale.
+        const next: Tier | null = tier === null ? "premium" : tier === "premium" ? "pro" : null;
+        if (next && offers.some((offer) => offer.kind === next)) {
+          const used = AI_PER_DAY[tier ?? "free"];
+          const text =
+            next === "premium"
+              ? `You've used today's ${used} free AI messages. Premium gives you ${AI_PER_DAY.premium} a day, and Premium Pro ${AI_PER_DAY.pro}.`
+              : `You've used today's ${used} Premium AI messages. Premium Pro gives you ${AI_PER_DAY.pro} a day.`;
+          return NextResponse.json({ error: `${text} Or try again tomorrow.`, premium: { kind: next, reason: text } }, { status: 429 });
+        }
+      } else if (window.action === "ai_daily") {
+        const plus = await plusAllowance(supabase, userId);
+        if (plus === "extra") continue;
+        // Out of the free daily allowance: offer Plus, if it is on sale.
+        if (plus === "none" && offers.some((offer) => offer.kind === "plus")) {
+          return NextResponse.json(
+            {
+              error: "You've used today's free AI questions. Get Plus for a much higher daily limit, or try again tomorrow.",
+              premium: { kind: "plus", reason: "You've used today's free AI questions. Plus gives you a much higher daily limit for the AI tutor." },
+            },
+            { status: 429 },
+          );
+        }
       }
       return NextResponse.json(
         {
