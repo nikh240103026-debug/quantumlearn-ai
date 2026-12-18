@@ -9,7 +9,7 @@ import { getLearningPreferences } from "@/lib/user-preferences";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Practice",
+  title: "Quantum computing practice questions and tests",
   description:
     "Targeted quantum computing practice with instant answer checks, explanations and personalised next-topic recommendations.",
 };
