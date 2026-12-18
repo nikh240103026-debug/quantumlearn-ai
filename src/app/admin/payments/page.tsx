@@ -15,14 +15,17 @@ type CouponData = { coupons: Coupon[]; products: { id: string; title: string }[]
 type Data = { enabled: boolean; products: Product[]; courses: { id: string; title: string }[]; orders: Order[] };
 
 const API = "/api/admin/payments";
-const EMPTY = { kind: "plus", courseId: "", title: "", description: "", rupees: "", days: "30" };
+const EMPTY = { kind: "premium", courseId: "", title: "", description: "", rupees: "", days: "30" };
 const NEW_COUPON = { code: "", kind: "percent", value: "", productId: "", maxUses: "", lastDay: "", note: "" };
 const money = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-const KIND_LABEL: Record<string, string> = { plus: "Plus", course: "Course", masterclass: "Masterclass pass" };
+const KIND_LABEL: Record<string, string> = { premium: "Premium", pro: "Premium Pro", plus: "Plus", course: "Course", masterclass: "Masterclass pass" };
 
 const SALE_WARNING: Record<string, string> = {
+  premium:
+    "Selling a plan locks the Masterclass beyond module 01 (videos too) and every paid course for non-members, and AI drops to 10 messages a day for free learners (30 with Premium, 100 with Premium Pro). Publish your refund policy first.",
+  pro: "Selling a plan locks the Masterclass beyond module 01 (videos too) and every paid course for non-members, and AI drops to 10 messages a day for free learners (30 with Premium, 100 with Premium Pro). Publish your refund policy first.",
   course: "Its lessons close to everyone except staff, buyers, licensed colleges and learners already enrolled. Publish your refund policy first.",
-  masterclass: "Module 01 stays free; quizzes, lab exercises, progress and certificates of the other modules need the pass. Videos stay free. Publish your refund policy first.",
+  masterclass: "Module 01 stays free; the other modules' videos, quizzes, lab exercises, progress and certificates need the pass. Publish your refund policy first.",
   plus: "Publish your refund policy first.",
 };
 
@@ -220,7 +223,7 @@ function NewProduct({ courses, onClose, onSaved }: { courses: { id: string; titl
       <div className="space-y-4">
         {failure && <ErrorState message={failure} />}
         <Field label="Kind" required>
-          <Select label="Kind" value={form.kind} onChange={set("kind")} options={[{ value: "plus", label: "Plus: more AI each day" }, { value: "course", label: "A course" }, { value: "masterclass", label: "Quantum Lab Masterclass pass" }]} />
+          <Select label="Kind" value={form.kind} onChange={set("kind")} options={[{ value: "premium", label: "Premium plan (Masterclass, courses, 30 AI a day)" }, { value: "pro", label: "Premium Pro plan (all that, 100 AI a day)" }, { value: "plus", label: "Plus: more AI each day" }, { value: "course", label: "A course" }, { value: "masterclass", label: "Quantum Lab Masterclass pass" }]} />
         </Field>
         {form.kind === "course" && (
           <Field label="Course" required>
@@ -234,7 +237,7 @@ function NewProduct({ courses, onClose, onSaved }: { courses: { id: string; titl
           <Field label="Price in rupees" required>
             <input className={inputClass} type="number" min={1} value={form.rupees} onChange={(e) => set("rupees")(e.target.value)} />
           </Field>
-          <Field label="Days of access" required={form.kind === "plus"} hint={form.kind === "plus" ? undefined : "Empty: no end"}>
+          <Field label="Days of access" required={["plus", "premium", "pro"].includes(form.kind)} hint={["plus", "premium", "pro"].includes(form.kind) ? undefined : "Empty: no end"}>
             <input className={inputClass} type="number" min={1} value={form.days} onChange={(e) => set("days")(e.target.value)} />
           </Field>
         </div>
