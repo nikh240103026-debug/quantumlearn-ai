@@ -2,6 +2,7 @@ import "server-only";
 
 import { GLOSSARY } from "@/data/glossary";
 import { HELP_CATEGORIES, HELP_GUIDES, HELP_UPDATED, guidesIn } from "@/data/help";
+import { CIRCUITS, circuitPath } from "@/lib/circuit-library";
 import { platformFacts } from "@/lib/platform-facts";
 import { getPublicCourses } from "@/lib/public-lessons";
 import { site } from "@/lib/site";
@@ -53,6 +54,8 @@ function keyPages(): string[] {
     "",
     link("Home", "/", "what the platform offers"),
     link("Quantum Lab", "/quantum-lab", "drag-and-drop quantum circuit simulator; works without an account"),
+    link("Circuit library", "/quantum-lab/circuits", `${CIRCUITS.length} famous circuits with diagrams, simulated results and Qiskit, Cirq, PennyLane and OpenQASM code`),
+    link("Masterclass", "/masterclass", "video course from beginner to advanced, each lecture with a quiz and a lab exercise"),
     link("Lesson previews", "/lessons", "free previews of every lesson"),
     link("Courses", "/courses", "course list; sign-in needed for full lessons"),
     link("Coding workspace", "/coding", "write and run Qiskit, Cirq and PennyLane code"),
@@ -113,6 +116,18 @@ async function lessonLines(): Promise<string[]> {
   }
 }
 
+// Each circuit page: the place to send someone who asks how an algorithm's circuit looks or how to code it.
+function circuitLines(): string[] {
+  return [
+    "## Quantum circuit library",
+    "",
+    "Each page shows the circuit diagram, its simulated measurement results and ready-to-run Qiskit, Cirq, PennyLane and OpenQASM 3 code, with a button that opens it in the Quantum Lab.",
+    "",
+    ...CIRCUITS.map((template) => link(template.name, circuitPath(template.id), `${template.level}, ${template.qubits} qubit${template.qubits === 1 ? "" : "s"}. ${template.description}`)),
+    "",
+  ];
+}
+
 export async function llmsIndex(): Promise<string> {
   const help: string[] = ["## Help Centre: how to do things", ""];
   for (const category of HELP_CATEGORIES) {
@@ -126,6 +141,7 @@ export async function llmsIndex(): Promise<string> {
   return [
     ...overview(),
     ...keyPages(),
+    ...circuitLines(),
     ...help,
     ...(await lessonLines()),
     "## Optional",
@@ -161,7 +177,7 @@ export async function llmsFull(): Promise<string> {
     "",
   ];
 
-  return [...overview(), ...keyPages(), ...help, ...(await lessonLines()), ...glossary].join("\n");
+  return [...overview(), ...keyPages(), ...circuitLines(), ...help, ...(await lessonLines()), ...glossary].join("\n");
 }
 
 export function textResponse(body: string): Response {
