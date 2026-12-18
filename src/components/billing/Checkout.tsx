@@ -31,7 +31,8 @@ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const say = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 
 export function Checkout({ product, destination }: Props) {
-  const gold = product.kind === "masterclass";
+  // The Masterclass and the Premium plans pay with a gold button.
+  const gold = product.kind === "masterclass" || product.kind === "premium" || product.kind === "pro";
   const [quote, setQuote] = useState<Quote>({ coupon: null, list: product.amount_paise, discount: 0, total: product.amount_paise });
   const [couponOpen, setCouponOpen] = useState(false);
   const [code, setCode] = useState("");
