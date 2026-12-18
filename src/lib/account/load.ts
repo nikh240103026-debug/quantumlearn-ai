@@ -5,6 +5,7 @@ import type { User } from "@supabase/supabase-js";
 
 import type { ApiContext } from "@/lib/api-route";
 import { paymentsEnabled } from "@/lib/billing";
+import { getMembership } from "@/lib/premium";
 import { currentSessionId } from "@/lib/supabase-server";
 
 import { readSettings } from "./settings";
@@ -125,7 +126,7 @@ export async function loadSecurityEvents({ user, supabase }: Loader, limit = 50)
 export async function loadAccount(loader: Loader): Promise<AccountState> {
   const { user, supabase, admin } = loader;
 
-  const [profile, settings, sessions, events, codes, tokens, orders, plus, member, passwordEvent, counts] = await Promise.all([
+  const [profile, settings, sessions, events, codes, tokens, orders, plus, member, passwordEvent, counts, membership] = await Promise.all([
     part<Record<string, unknown>>("profile", supabase.from("profiles").select("*").eq("id", user.id).maybeSingle()),
     part<Record<string, unknown>>("settings", supabase.from("account_settings").select("*").eq("user_id", user.id).maybeSingle()),
     loadSessions(loader),
@@ -170,6 +171,7 @@ export async function loadAccount(loader: Loader): Promise<AccountState> {
         }
       }),
     ),
+    getMembership(user.id),
   ]);
 
   const paidPlus = ((orders ?? []) as Array<AccountOrder & { kind?: string }>)
@@ -214,6 +216,7 @@ export async function loadAccount(loader: Loader): Promise<AccountState> {
       paymentsEnabled: paymentsEnabled(),
       plus: Boolean(plus),
       plusUntil: plus && paidPlus ? paidPlus : null,
+      premium: membership,
       orders: (orders ?? []).map(({ id, title, amount_paise, status, created_at, paid_at, access_until }) => ({
         id, title, amount_paise, status, created_at, paid_at, access_until,
       })),
