@@ -9,10 +9,15 @@ import { site } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Pricing",
-  description: `What ${site.name} costs.`,
-};
+/** The real plans and prices in search results, or "free" while nothing is on sale. */
+export async function generateMetadata(): Promise<Metadata> {
+  const plans = await getOffers();
+  const tiers = plans.filter((plan) => isTier(plan.kind));
+  const description = tiers.length
+    ? `Learn quantum computing free. ${tiers.map((plan) => `${plan.title} is ${price(plan.amount_paise)} for ${plan.days} days`).join("; ")}: the full Quantum Lab Masterclass, paid courses and more AI tutor help. One payment, nothing renews.`
+    : `${site.name} is free: quantum computing lessons, a circuit simulator, Qiskit coding and an AI tutor.`;
+  return { title: tiers.length ? "Pricing: Premium and Premium Pro plans" : "Pricing", description, alternates: { canonical: "/pricing" } };
+}
 
 const METHODS = [
   [Smartphone, "UPI"],
