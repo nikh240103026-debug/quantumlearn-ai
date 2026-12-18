@@ -13,6 +13,9 @@ export const site = {
   description:
     "An AI-powered platform for learning quantum computing through structured lessons, a live circuit simulator, multi-SDK coding and an AI tutor.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.quantumlearnai.app",
+  // Every address the site answers on: links to any of them are its own
+  // (college learning sites may still use the older address).
+  addresses: ["https://www.quantumlearnai.app", "https://quantumlearnai.app", "https://quantumlearnai.vercel.app"],
   youtubeChannel: "https://www.youtube.com/@QuantumLearn_ai",
 
   // Contact mailboxes
