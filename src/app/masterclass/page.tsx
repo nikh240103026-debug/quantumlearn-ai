@@ -241,7 +241,8 @@ function ModuleBlock({
         </span>
         <ChevronDown size={18} className="shrink-0 text-white/60 transition group-open:rotate-180" />
       </summary>
-      {MODULE_PLAYLISTS[m.number] && (
+      {/* The playlist plays every lecture on YouTube, so a locked module never sends its link. */}
+      {(free || !passLocked) && MODULE_PLAYLISTS[m.number] && (
         <a
           href={`https://www.youtube.com/playlist?list=${MODULE_PLAYLISTS[m.number]}`}
           target="_blank"
@@ -269,7 +270,12 @@ function ModuleBlock({
                 <span className="relative block w-24 shrink-0 overflow-hidden rounded-lg bg-white/[.05] sm:w-32">
                   {video ? (
                     <>
-                      <img src={thumbnail(video.youtubeId)} alt="" loading="lazy" width={320} height={180} className={`aspect-video w-full object-cover ${locked ? "scale-105 blur-[2px] brightness-50" : ""}`} />
+                      {/* A thumbnail's address holds the video id, so a locked lecture shows a plain tile. */}
+                      {locked ? (
+                        <span className="block aspect-video w-full bg-gradient-to-br from-[rgb(var(--tier-rgb)/.25)] to-black/40" />
+                      ) : (
+                        <img src={thumbnail(video.youtubeId)} alt="" loading="lazy" width={320} height={180} className="aspect-video w-full object-cover" />
+                      )}
                       <span className="absolute left-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-gradient-to-br from-[var(--tier-light)] to-[var(--tier)] text-[var(--tier-ink)]" aria-hidden="true"><Crown size={11} strokeWidth={2.5} /></span>
                       {locked && (
                         <span className="absolute inset-0 grid place-items-center" aria-hidden="true">
