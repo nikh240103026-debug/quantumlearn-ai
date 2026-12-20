@@ -68,8 +68,14 @@ describe("Masterclass content", () => {
     }
   });
 
-  it("covers the first six lectures", () => {
-    expect(Object.keys(MASTERCLASS_CONTENT)).toEqual(expect.arrayContaining(["L001", "L002", "L003", "L004", "L005", "L006"]));
+  it("covers every lecture of Modules 01 and 02", () => {
+    const codes = MASTERCLASS_MODULES.slice(0, 2).flatMap((module) => module.lectures.map((lecture) => lecture.code));
+    expect(codes).toHaveLength(22);
+    expect(Object.keys(MASTERCLASS_CONTENT)).toEqual(expect.arrayContaining(codes));
+    for (const code of codes) {
+      expect(getQuiz(code), code).toHaveLength(5);
+      expect(getLab(code)?.options, code).toHaveLength(4);
+    }
   });
 });
 
