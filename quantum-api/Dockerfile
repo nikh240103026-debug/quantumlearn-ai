@@ -17,7 +17,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY main.py engine.py process_sandbox.py ./
+COPY main.py engine.py process_sandbox.py chip_view.py ./
 # Saved chip data for the Real chip view (POST /chip-view).
 COPY chips/ ./chips/
 

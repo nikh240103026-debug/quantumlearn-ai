@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 import process_sandbox
+from chip_view import chip_view
 from engine import EngineInputError, execute
 
 
@@ -328,6 +329,32 @@ class ExecutionRequest(BaseModel):
 
     # Optional noise model (see CIRCUIT_FORMAT.md); validated by the engine.
     noise: dict[str, Any] | None = None
+
+
+# Real chip view: fit a circuit onto a saved chip map, optionally run it
+# with that chip's noise (see chip_view.py). Validated again there.
+class ChipViewRequest(BaseModel):
+    chip: str = Field(
+        min_length=1,
+        max_length=40,
+    )
+
+    qubits: int = Field(
+        ge=1,
+        le=12,
+    )
+
+    shots: int = Field(
+        default=4096,
+        ge=1,
+        le=100000,
+    )
+
+    circuit: list[
+        dict[str, Any]
+    ]
+
+    run: bool = False
 
 
 # ============================================================
@@ -1214,6 +1241,65 @@ def execute_quantum(
         raise HTTPException(
             status_code=500,
             detail="Quantum backend execution failed.",
+        ) from error
+
+
+# ============================================================
+# REAL CHIP VIEW (simulated with saved chip data)
+# ============================================================
+
+@app.post("/chip-view")
+def chip_view_endpoint(
+    payload: ChipViewRequest,
+    x_api_key: str | None = Header(
+        default=None,
+    ),
+):
+    verify_api_key(
+        x_api_key,
+    )
+
+    started_at = time.perf_counter()
+
+    logger.info(
+        "Chip view requested: chip=%s qubits=%s shots=%s run=%s",
+        payload.chip,
+        payload.qubits,
+        payload.shots,
+        payload.run,
+    )
+
+    try:
+        result = chip_view(
+            payload.model_dump()
+        )
+
+        logger.info(
+            "Chip view completed: chip=%s time_ms=%s",
+            payload.chip,
+            round((time.perf_counter() - started_at) * 1000, 2),
+        )
+
+        return result
+
+    except EngineInputError as error:
+        # Our own messages (limits, unsupported gates, busy); safe to return.
+        raise HTTPException(
+            status_code=error.code,
+            detail=error.message,
+        ) from error
+
+    except Exception as error:
+        logger.error(
+            "Chip view FAILED: chip=%s error=%s\n%s",
+            payload.chip,
+            str(error),
+            traceback.format_exc(),
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="The real-chip view failed.",
         ) from error
 
 
