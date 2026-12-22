@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "source": "qiskit-ibm-runtime 0.53.0",
+  "chips": [
+    {
+      "id": "manila",
+      "name": "IBM Manila",
+      "qubits": 5,
+      "summary": "Five qubits in one line: each qubit can only work with the qubits right next to it.",
+      "processor": "Falcon r5.11L",
+      "fakeClass": "FakeManilaV2",
+      "snapshotDate": "2024-05-27",
+      "skippedQubits": 0,
+      "skippedConnections": 0
+    },
+    {
+      "id": "lagos",
+      "name": "IBM Lagos",
+      "qubits": 7,
+      "summary": "Seven qubits in an H shape, so the map branches.",
+      "processor": "Falcon r5.11H",
+      "fakeClass": "FakeLagosV2",
+      "snapshotDate": "2024-05-27",
+      "skippedQubits": 0,
+      "skippedConnections": 0
+    },
+    {
+      "id": "guadalupe",
+      "name": "IBM Guadalupe",
+      "qubits": 16,
+      "summary": "Sixteen qubits: a ring of twelve with four short branches.",
+      "processor": "Falcon r4P",
+      "fakeClass": "FakeGuadalupeV2",
+      "snapshotDate": "2021-04-20",
+      "skippedQubits": 0,
+      "skippedConnections": 0
+    },
+    {
+      "id": "miami",
+      "name": "IBM Miami",
+      "qubits": 120,
+      "summary": "A 120-qubit IBM Nighthawk chip: a square grid where most qubits have four neighbours.",
+      "processor": "Nighthawk r1",
+      "fakeClass": "FakeMiami",
+      "snapshotDate": "2026-04-17",
+      "skippedQubits": 0,
+      "skippedConnections": 7
+    },
+    {
+      "id": "kingston",
+      "name": "IBM Kingston",
+      "qubits": 156,
+      "summary": "A current 156-qubit IBM Heron chip: rows joined by bridges, so most qubits have only two or three neighbours.",
+      "processor": "Heron r2",
+      "fakeClass": "FakeKingston",
+      "snapshotDate": "2026-04-15",
+      "skippedQubits": 6,
+      "skippedConnections": 12
+    }
+  ]
+}

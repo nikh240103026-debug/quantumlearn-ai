@@ -18,6 +18,8 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY main.py engine.py process_sandbox.py ./
+# Saved chip data for the Real chip view (POST /chip-view).
+COPY chips/ ./chips/
 
 EXPOSE 8000
 CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]
