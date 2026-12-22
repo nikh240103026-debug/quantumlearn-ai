@@ -63,7 +63,8 @@ const QISKIT_CLASS: Record<string, string> = {
   ISWAP: "iSwapGate", ECR: "ECRGate",
 };
 
-function qiskitLine(op: PrimitiveOp, imports: Set<string>): string {
+/** One Qiskit statement for a flattened operation; adds what it needs to `imports`. */
+export function qiskitLine(op: PrimitiveOp, imports: Set<string>): string {
   const p = (op.params ?? []).map(pyAngle);
   const t = op.target2 !== undefined ? [op.qubit, op.target2] : [op.qubit];
   const c = op.controls ?? [];

@@ -499,7 +499,7 @@ def run_refusal(qubits, active_count, gates, shots):
             else "Try fewer gates or a smaller chip"
         )
         return (
-            f"With {shots:,} shots this fitted circuit ({active_count} chip qubits, {gates} gates) "
+            f"With {shots:,} shots this fitted circuit ({active_count} chip qubits, {gates:,} gates) "
             f"would take too long to simulate with the chip's noise. {hint}."
         )
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { AlertTriangle, BookOpen, FolderOpen, Minus, Play, Plus, Redo2, Rows3, Target, Undo2, Waves, Eraser, Columns3, CircleHelp } from "lucide-react";
 
 import type { CircuitDocument } from "@/lib/quantum/types";
@@ -38,13 +39,22 @@ import ObservablesPanel from "./lab/panels/ObservablesPanel";
 import OptimizePanel from "./lab/panels/OptimizePanel";
 import CodePanel from "./lab/panels/CodePanel";
 import TutorPanel from "./lab/panels/TutorPanel";
+import { EMPTY_CHIP_VIEW, chipTutorContext, type ChipViewState } from "./lab/chipState";
+import { circuitSignature } from "@/lib/quantum/chips";
 import type { Tool } from "./lab/placement";
+
+// The Real chip tab loads its code (and each chip's map) only when it opens.
+const ChipPanel = dynamic(() => import("./lab/panels/ChipPanel"), {
+  ssr: false,
+  loading: () => <p className="text-xs text-slate-500">Loading the chip view…</p>,
+});
 
 const TABS = [
   { id: "results", label: "Outcomes" },
   { id: "state", label: "State" },
   { id: "bloch", label: "Bloch" },
   { id: "entanglement", label: "Entanglement" },
+  { id: "chip", label: "Real chip" },
   { id: "observables", label: "Observables" },
   { id: "optimize", label: "Optimize" },
   { id: "unitary", label: "Unitary" },
@@ -86,6 +96,7 @@ export default function QuantumLab() {
   const [dialog, setDialog] = useState<"library" | "files" | "noise" | "challenges" | "limits" | "assignment" | null>(null);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const { progress, record, synced } = useChallengeProgress();
+  const [chipView, setChipView] = useState<ChipViewState>(EMPTY_CHIP_VIEW);
 
   // Wake the Python engine as the page opens (signed-in only), so a
   // server backend is warm by the time the learner presses Run.
@@ -100,6 +111,18 @@ export default function QuantumLab() {
     [doc.ops],
   );
   const issues = [...sim.validation.errors, ...sim.validation.warnings];
+
+  // What the AI tutor knows about the last Real chip fit (null before one).
+  const chipContext = useMemo(() => {
+    if (!chipView.result) return null;
+    let signature: string | null = null;
+    try {
+      signature = circuitSignature(doc.qubits, flattenCircuit(doc.ops, doc.blocks, doc.params));
+    } catch {
+      // An unbuildable circuit is out of date too.
+    }
+    return chipTutorContext(chipView, signature);
+  }, [chipView, doc.qubits, doc.ops, doc.blocks, doc.params]);
 
   // Results from a previous run no longer match an edited circuit.
   useEffect(() => {
@@ -815,6 +838,7 @@ export default function QuantumLab() {
                   </StateTab>
                 )}
                 {tab === "entanglement" && <EntanglementPanel live={sim.result} />}
+              {tab === "chip" && <ChipPanel doc={doc} valid={sim.validation.valid} shots={shots} state={chipView} onState={setChipView} />}
               {tab === "bloch" && <BlochPanel reports={sim.reports} />}
               {tab === "observables" && <ObservablesPanel doc={doc} live={sim.result} liveNoise={sim.liveNoise} onObservable={lab.setObservable} onSetParams={(params) => lab.commit({ ...doc, params: { ...doc.params, ...params } })} />}
               {tab === "optimize" && (
@@ -833,7 +857,7 @@ export default function QuantumLab() {
               )}
               {tab === "unitary" && <UnitaryPanel qubits={doc.qubits} flat={sim.flat} />}
               {tab === "code" && <CodePanel doc={doc} />}
-              {tab === "tutor" && <TutorPanel doc={doc} live={sim.result} reports={sim.reports} />}
+              {tab === "tutor" && <TutorPanel doc={doc} live={sim.result} reports={sim.reports} chip={chipContext} />}
               {tab === "issues" && (
                 <div className="space-y-1.5">
                   {issues.length === 0 && <p className="text-xs text-emerald-300">No issues. The circuit is valid on every engine.</p>}

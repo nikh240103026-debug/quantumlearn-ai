@@ -23,6 +23,8 @@ type Props = {
   doc: CircuitDocument;
   live: EngineResult | null;
   reports: QubitReport[];
+  /** The last Real chip fit (chip name, SWAPs, before/after, match score), if any. */
+  chip?: Record<string, unknown> | null;
 };
 
 const SUGGESTIONS = [
@@ -31,6 +33,8 @@ const SUGGESTIONS = [
   "Is any qubit entangled here? How can you tell?",
   "How would this circuit behave on real noisy hardware?",
 ];
+
+const CHIP_SUGGESTION = "Why did my circuit get longer on the real chip?";
 
 /** A compact, human-readable description so large circuits fit the tutor's budget. */
 function describe(doc: CircuitDocument, live: EngineResult | null, reports: QubitReport[]) {
@@ -85,7 +89,7 @@ function describe(doc: CircuitDocument, live: EngineResult | null, reports: Qubi
   };
 }
 
-export default function TutorPanel({ doc, live, reports }: Props) {
+export default function TutorPanel({ doc, live, reports, chip = null }: Props) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [loading, setLoading] = useState(false);
@@ -114,6 +118,7 @@ export default function TutorPanel({ doc, live, reports }: Props) {
             params: summary.params,
             noise: summary.noise,
             measurementBranches: summary.measurementBranches,
+            realChip: chip,
           },
         }),
       });
@@ -134,7 +139,7 @@ export default function TutorPanel({ doc, live, reports }: Props) {
     <div>
       <PanelTitle eyebrow="AI tutor" title="Ask about this circuit" />
       <div className="flex flex-wrap gap-1.5">
-        {SUGGESTIONS.map((s) => (
+        {(chip ? [...SUGGESTIONS, CHIP_SUGGESTION] : SUGGESTIONS).map((s) => (
           <button key={s} type="button" onClick={() => { setQuestion(s); void ask(s); }} className="bg-[#13213a] px-2.5 py-1.5 text-left text-[11px] text-slate-300 hover:bg-[#1a2c4c]">
             {s}
           </button>
@@ -170,7 +175,7 @@ export default function TutorPanel({ doc, live, reports }: Props) {
           </div>
         </div>
       )}
-      <p className="mt-3 text-[10px] text-slate-500">The tutor sees your gates, the most likely outcomes and each qubit&apos;s Bloch vector. AI answers can be wrong; check them in the lab.</p>
+      <p className="mt-3 text-[10px] text-slate-500">The tutor sees your gates, the most likely outcomes, each qubit&apos;s Bloch vector{chip ? " and your last Real chip fit" : ""}. AI answers can be wrong; check them in the lab.</p>
     </div>
   );
 }
