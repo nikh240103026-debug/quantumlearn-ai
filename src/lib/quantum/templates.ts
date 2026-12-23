@@ -151,11 +151,11 @@ function template(spec: TemplateSpec): QuantumTemplate {
 /** U|y⟩ = |7y mod 15⟩ on 4 qubits, y read MSB-first (top qubit = 8s bit). */
 const MULT7_MOD15: CustomGateDefinition = (() => {
   const b = new Builder(4);
-  // In LSB-indexed form: swap(2,3), swap(1,2), swap(0,1), X on all.
-  // LSB index i lives on block qubit 3 − i.
-  b.add("SWAP", 1, { target2: 0 });
-  b.add("SWAP", 2, { target2: 1 });
+  // ×7 ≡ −(×8): the swaps rotate the bits right by one place (×8), then
+  // X on all negates (15 − y). The reverse swap order would give ×13.
   b.add("SWAP", 3, { target2: 2 });
+  b.add("SWAP", 2, { target2: 1 });
+  b.add("SWAP", 1, { target2: 0 });
   b.each("X", [0, 1, 2, 3]);
   return {
     id: "mult7-mod15",

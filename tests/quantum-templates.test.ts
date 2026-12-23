@@ -92,6 +92,20 @@ describe("template library", () => {
     for (const key of ["0000", "0100", "1000", "1100"]) expect(shor[key]).toBeCloseTo(0.25, 8);
   });
 
+  it("the ×7 mod 15 block multiplies by 7, matching its label", () => {
+    const block = getTemplate("shor-15")!.document.blocks.find((b) => b.id === "mult7-mod15")!;
+    for (let y = 1; y <= 14; y++) {
+      const bits = y.toString(2).padStart(4, "0");
+      const prep = [...bits].flatMap((bit, q) =>
+        bit === "1" ? [{ id: `x${q}`, gate: "X" as const, qubit: q, column: 1 }] : [],
+      );
+      const ops = [...prep, { id: "u", gate: "BLOCK" as const, qubit: 0, column: 2, blockId: block.id }];
+      const out = marginal(simulate(4, flattenCircuit(ops, [block], {})), [0, 1, 2, 3]);
+      const expected = ((7 * y) % 15).toString(2).padStart(4, "0");
+      expect(out[expected] ?? 0, `7 × ${y} mod 15`).toBeCloseTo(1, 10);
+    }
+  });
+
   it("QFT round trip is the identity", () => {
     expect(marginal(run("qft-roundtrip"), [0, 1, 2])["110"]).toBeCloseTo(1, 10);
   });
