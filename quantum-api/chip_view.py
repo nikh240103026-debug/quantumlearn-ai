@@ -54,9 +54,14 @@ MAX_RUN_SHOTS = 10_000
 DENSITY_MATRIX_MAX_QUBITS = 10
 # Cost guard for one noisy run, in seconds on the server.
 RUN_TIME_BUDGET_SECONDS = 30.0
-# How much slower the server is than one laptop core. Render's free
-# instance gets 0.1 CPU, so about 10x; set CHIP_RUN_SLOWDOWN to change it.
-SERVER_SLOWDOWN = max(0.1, float(os.getenv("CHIP_RUN_SLOWDOWN", "10") or 10))
+# How much slower the server is than one laptop core; set CHIP_RUN_SLOWDOWN
+# to change it. Measured on Render's free instance (0.1 CPU) on 2026-12-23:
+# runs of 8-10 active qubits took up to 2.9x the estimate made with 10x, so
+# the default is 30. Short runs (under ~1 s) burst faster than that.
+SERVER_SLOWDOWN = max(0.1, float(os.getenv("CHIP_RUN_SLOWDOWN", "30") or 30))
+# Aer threads for a chip run. On a 0.1 CPU instance extra threads only share
+# the same CPU time (density matrices of 7+ qubits go multi-threaded), so 1.
+RUN_THREADS = max(1, int(os.getenv("CHIP_RUN_THREADS", "1") or 1))
 MAX_CONCURRENT_REQUESTS = 2
 
 BUSY_MESSAGE = "The real-chip simulator is busy right now. Please try again in a moment."
@@ -444,7 +449,7 @@ def run_noisy(chip, fitted, usable, active, shots, seed=None):
     noise_model = NoiseModel.from_backend(_chip_backend(target, f"{chip['id']}-active"))
     method = simulation_method(len(active))
 
-    simulator = AerSimulator(method=method, noise_model=noise_model)
+    simulator = AerSimulator(method=method, noise_model=noise_model, max_parallel_threads=RUN_THREADS)
     options = {"shots": shots}
     if seed is not None:
         options["seed_simulator"] = seed

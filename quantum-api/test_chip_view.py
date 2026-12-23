@@ -348,6 +348,29 @@ def test_time_estimates_stay_above_measurements():
     assert cv._laptop_seconds(10, 500, 100) == cv._laptop_seconds(10, 500, 10_000)
 
 
+def test_default_slowdown_covers_render():
+    import os
+
+    if "CHIP_RUN_SLOWDOWN" not in os.environ:
+        assert cv.SERVER_SLOWDOWN == 30
+    if "CHIP_RUN_THREADS" not in os.environ:
+        assert cv.RUN_THREADS == 1
+
+    # Measured on Render's free instance, 2026-12-23, 4,096 shots:
+    # (active qubits, gates, seconds). Every one stays within its estimate.
+    render = [(8, 251, 13.1), (8, 524, 10.3), (8, 651, 13.1), (9, 166, 13.0), (9, 251, 18.9), (10, 246, 28.6)]
+    slowdown = cv.SERVER_SLOWDOWN
+    cv.SERVER_SLOWDOWN = 30.0
+    try:
+        for active, gates, seconds in render:
+            assert cv.estimated_run_seconds(active, gates, 4096) >= seconds, (active, gates, seconds)
+        # The 10-qubit one (28.6 s) is now refused, being so close to 30 s.
+        assert cv.run_refusal(8, 10, 246, 4096) is not None
+        assert cv.run_refusal(8, 9, 251, 4096) is None
+    finally:
+        cv.SERVER_SLOWDOWN = slowdown
+
+
 def test_match_score():
     score, measured = cv.match_score([0.5, 0, 0, 0.5], {"00": 50, "11": 50}, 2)
     assert score == 100.0 and measured.tolist() == [0.5, 0, 0, 0.5]
@@ -388,7 +411,7 @@ def test_limits_have_messages():
     assert "limited to 12" in cv.run_refusal(8, 13, 100, 100)
 
     slowdown = cv.SERVER_SLOWDOWN
-    cv.SERVER_SLOWDOWN = 10.0  # the default: Render's 0.1 CPU
+    cv.SERVER_SLOWDOWN = 10.0  # a fixed value, so these cases don't move with the default
     try:
         # Statevector (11-12 active qubits): fewer shots help, unless even
         # 100 shots wouldn't fit (12 qubits, 2,000 gates: only 16 would).
