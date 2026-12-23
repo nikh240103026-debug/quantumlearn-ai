@@ -48,8 +48,10 @@ MAX_FIT_QUBITS = 12
 MAX_RUN_QUBITS = 8
 MAX_RUN_ACTIVE_QUBITS = 12
 MAX_RUN_SHOTS = 10_000
-# Above this, a density matrix is too big for the server (12 qubits: 268 MB).
-DENSITY_MATRIX_MAX_QUBITS = 8
+# Up to this many active qubits a density matrix (10 qubits: 16 MB) is far
+# faster than statevector with noise, which samples one trajectory per shot.
+# Above it the matrix gets too big for the server (12 qubits: 268 MB).
+DENSITY_MATRIX_MAX_QUBITS = 10
 # Cost guard for one noisy run, in seconds on the server.
 RUN_TIME_BUDGET_SECONDS = 30.0
 # How much slower the server is than one laptop core. Render's free
@@ -403,12 +405,16 @@ def _laptop_seconds(active_count, gates, shots):
     """
 
     if simulation_method(active_count) == "density_matrix":
-        # One pass over the circuit, whatever the shots: 8 active qubits and
-        # 651 gates (8-qubit QFT) took 0.4 s.
-        return 0.4 + gates * 1.0e-3
+        # One pass over the circuit, whatever the shots. About 0.3 s to set
+        # up, then each gate costs ~3x more per extra qubit. Measured (QFT,
+        # 10,000 shots): 8 active, 651 gates, 0.40 s; 9 active, 888 gates,
+        # 0.74 s; 10 active, 1,158 gates, 2.00 s; 11 active, 1,345 gates,
+        # 6.30 s. This estimate gives 0.63, 1.29, 3.64 and 10.9 s.
+        return 0.4 + gates * 1.0e-3 * 2.8 ** (max(active_count, 7) - 9)
 
-    # Statevector with noise samples one trajectory per shot: 9 active
-    # qubits, 878 gates, 10,000 shots took 43 s; each qubit doubles it.
+    # Statevector with noise samples one trajectory per shot; each qubit
+    # doubles it. Measured: 12 active, 80 gates, 1,000 shots, 4.3 s;
+    # 12 active, 1,734 gates, 1,000 shots, 59 s.
     return 0.4 + gates * shots * 1.0e-5 * 2 ** (active_count - 9)
 
 
@@ -419,8 +425,8 @@ def estimated_run_seconds(active_count, gates, shots):
 
 
 def _shots_that_fit(active_count, gates):
-    if simulation_method(active_count) == "density_matrix":
-        return MAX_RUN_SHOTS
+    """Most shots a statevector run can take within the budget."""
+
     per_shot = _laptop_seconds(active_count, gates, 1) - 0.4
     budget = RUN_TIME_BUDGET_SECONDS / SERVER_SLOWDOWN - 0.4
     return int(budget / per_shot) if per_shot > 0 and budget > 0 else 0
@@ -492,16 +498,22 @@ def run_refusal(qubits, active_count, gates, shots):
         return f"Runs with this chip's noise are limited to {MAX_RUN_SHOTS:,} shots. Pick fewer shots."
 
     if estimated_run_seconds(active_count, gates, shots) > RUN_TIME_BUDGET_SECONDS:
+        circuit = f"this fitted circuit ({active_count} chip qubits, {gates:,} gates)"
+
+        if simulation_method(active_count) == "density_matrix":
+            # One pass over the circuit: fewer shots wouldn't help.
+            return (
+                f"{circuit[0].upper()}{circuit[1:]} would take too long to simulate with the "
+                "chip's noise, whatever the number of shots. Try fewer gates or fewer qubits."
+            )
+
         fewer = _shots_that_fit(active_count, gates)
         hint = (
             f"Try {fewer // 100 * 100:,} shots or fewer"
             if fewer >= 100
-            else "Try fewer gates or a smaller chip"
+            else "Try fewer gates or fewer qubits"
         )
-        return (
-            f"With {shots:,} shots this fitted circuit ({active_count} chip qubits, {gates:,} gates) "
-            f"would take too long to simulate with the chip's noise. {hint}."
-        )
+        return f"With {shots:,} shots {circuit} would take too long to simulate with the chip's noise. {hint}."
 
     return None
 

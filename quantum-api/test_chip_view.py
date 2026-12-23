@@ -301,9 +301,51 @@ def test_active_qubits_match_the_whole_chip():
 
 
 def test_method_by_active_qubits():
-    assert cv.simulation_method(8) == "density_matrix"
-    assert cv.simulation_method(9) == "statevector"
+    assert cv.simulation_method(10) == "density_matrix"
+    assert cv.simulation_method(11) == "statevector"
+    assert cv.simulation_method(12) == "statevector"
     assert view("manila", chain(2), 2, run=True, shots=500)["run"]["method"] == "density_matrix"
+
+
+def test_density_matrix_when_routing_adds_qubits():
+    # 8-qubit circuits that route through 9 or 10 Miami qubits run as a
+    # density matrix (statevector with noise would be ~50x slower).
+    import random
+
+    rng = random.Random(3)
+    for _ in range(40):
+        circuit = []
+        for k in range(30):
+            control, target = rng.sample(range(8), 2)
+            circuit.append(cx(control, target, k))
+        result = view("miami", circuit, 8, run=True, shots=2000)
+        if len(result["fit"]["activeQubits"]) > 8:
+            break
+    else:
+        raise AssertionError("no 8-qubit circuit needed more than 8 Miami qubits")
+
+    run = result["run"]
+    assert result["runSkipped"] is None
+    assert run["method"] == "density_matrix" and run["activeQubits"] in (9, 10)
+    assert sum(run["counts"].values()) == 2000 and 0 < run["match"] <= 100
+
+
+def test_time_estimates_stay_above_measurements():
+    # Laptop, one thread, Kingston QFT/GHZ: (active qubits, gates, shots, seconds).
+    measured = [
+        (8, 651, 10_000, 0.40),
+        (9, 888, 10_000, 0.74),
+        (10, 1158, 10_000, 2.00),
+        (12, 80, 1_000, 4.25),
+        (12, 80, 10_000, 35.2),
+        (12, 1734, 1_000, 59.4),
+    ]
+    for active, gates, shots, seconds in measured:
+        estimate = cv._laptop_seconds(active, gates, shots)
+        assert seconds <= estimate <= 3 * seconds, (active, gates, shots, estimate, seconds)
+
+    # A density matrix makes one pass: shots don't change the estimate.
+    assert cv._laptop_seconds(10, 500, 100) == cv._laptop_seconds(10, 500, 10_000)
 
 
 def test_match_score():
@@ -344,10 +386,26 @@ def test_limits_have_messages():
     assert shots["run"] is None and "10,000 shots" in shots["runSkipped"]
 
     assert "limited to 12" in cv.run_refusal(8, 13, 100, 100)
-    assert "too long" in cv.run_refusal(8, 12, 2000, 10_000)
-    assert "Try" in cv.run_refusal(8, 12, 2000, 10_000)
-    assert cv.run_refusal(8, 8, 2000, 10_000) is None
-    assert cv.run_refusal(2, 2, 10, 10_000) is None
+
+    slowdown = cv.SERVER_SLOWDOWN
+    cv.SERVER_SLOWDOWN = 10.0  # the default: Render's 0.1 CPU
+    try:
+        # Statevector (11-12 active qubits): fewer shots help, unless even
+        # 100 shots wouldn't fit (12 qubits, 2,000 gates: only 16 would).
+        statevector = cv.run_refusal(8, 12, 2000, 10_000)
+        assert "too long" in statevector and "Try fewer gates or fewer qubits" in statevector
+        # 11 qubits, 300 gates: 300 x 1e-5 s x 4 = 0.012 s per shot, so 216 shots fit in 2.6 s.
+        assert "Try 200 shots or fewer" in cv.run_refusal(8, 11, 300, 10_000)
+        # Density matrix: shots don't matter, so the message doesn't suggest them.
+        dense = cv.run_refusal(8, 10, 1158, 10_000)
+        assert "whatever the number of shots" in dense and "shots or fewer" not in dense
+        assert cv.run_refusal(8, 10, 1158, 100) == dense
+        assert cv.run_refusal(8, 10, 900, 10_000) is None
+        assert cv.run_refusal(8, 9, 2500, 10_000) is None
+        assert cv.run_refusal(8, 8, 2000, 10_000) is None
+        assert cv.run_refusal(2, 2, 10, 10_000) is None
+    finally:
+        cv.SERVER_SLOWDOWN = slowdown
 
 
 def test_busy_when_two_requests_run():
