@@ -7,6 +7,7 @@ import type { CircuitDocument } from "@/lib/quantum/types";
 import { PALETTE } from "@/lib/quantum/gates";
 import { ASSIGNMENT_HASH, createAssignment, encodeAssignment, type AssignmentCheck } from "@/lib/quantum/assignments";
 import { paletteKey } from "@/lib/quantum/challenges";
+import AssignToClass from "./AssignToClass";
 
 type Props = {
   open: boolean;
@@ -205,14 +206,15 @@ export default function AssignmentBuilder({ open, onClose, doc, onMessage }: Pro
           </label>
 
           <p className="text-[11px] leading-4 text-amber-200/80">
-            The link contains the whole assignment, including the model solution, so a determined student could decode it. Use it for practice and
-            homework rather than graded exams.
+            The link contains the whole assignment, including the model solution, so a determined student could decode it. Adding the task to a
+            class instead keeps the solution on our server and shows you who solved it.
           </p>
 
           {link && (
             <div className="bg-emerald-500/10 p-3">
-              <p className="font-semibold text-emerald-200">Link copied. Share it with your class (or paste it into a class assignment).</p>
+              <p className="font-semibold text-emerald-200">Link ready and copied. Add it to a class, or share it yourself.</p>
               <input readOnly value={link} onFocus={(e) => e.target.select()} className="mt-2 w-full bg-[#050b14] px-2 py-1.5 font-mono text-[10px] text-slate-300" aria-label="Assignment link" />
+              <AssignToClass key={link} link={link} />
             </div>
           )}
         </div>
