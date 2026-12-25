@@ -44,6 +44,7 @@ function Bullets({ items, tone, fill }: { items: string[]; tone: string; fill: s
 const FAQ = [
   ["Does anything renew by itself?", "No. Each purchase is one payment, for a set number of days or yours to keep. We don't store your card or set up automatic payments."],
   ["How do I pay?", "In Razorpay's secure window, right on our site: UPI, debit and credit cards, netbanking or wallets. We never see your card number or UPI PIN."],
+  ["My college uses QuantumLearn AI", "Open Your college from the Learn menu and enter the join code your college gave you. You don't need to buy a plan while its access lasts."],
   ["I have a coupon code", "Enter it on the checkout page before you pay. Each code works once per person."],
   ["Where are my receipts?", "In your account under Plan & payments. Every payment has a numbered receipt you can print."],
 ];
