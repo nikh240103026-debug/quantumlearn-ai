@@ -190,6 +190,7 @@ export async function GET() {
       countOf(db.from("reports").select("id", head).eq("status", "open"), "content reports"),
       countOf(db.from("masterclass_comment_reports").select("comment_id", head), "comment reports"),
       countOf(db.from("app_errors").select("id", head).is("resolved_at", null), "unresolved errors"),
+      countOf(db.from("role_requests").select("id", head).eq("status", "pending"), "role requests"),
     ]);
 
     const attentionDefs = [
@@ -200,6 +201,7 @@ export async function GET() {
       { key: "reports", label: "Content reports", description: "Reported lessons and content", href: "/admin/reports" },
       { key: "commentReports", label: "Reported lecture comments", description: "Masterclass comments flagged by learners", href: "/admin/masterclass" },
       { key: "errors", label: "Unresolved errors", description: "App errors not yet marked fixed", href: "/admin/errors" },
+      { key: "roleRequests", label: "Role requests", description: "People asking to be a professor, teacher or researcher", href: "/admin/role-requests" },
     ];
 
     return NextResponse.json(

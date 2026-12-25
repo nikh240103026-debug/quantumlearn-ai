@@ -11,7 +11,7 @@ export type AdminIcon =
   | "UserCheck" | "Users" | "Building2";
 
 /** Keys of the "needs attention" counters the layout computes. */
-export type AttentionKey = "feedback" | "support" | "reports" | "communityReports" | "questionReports" | "errors" | "commentReports";
+export type AttentionKey = "roleRequests" | "feedback" | "support" | "reports" | "communityReports" | "questionReports" | "errors" | "commentReports";
 
 export type AdminNavItem = {
   label: string;
@@ -36,6 +36,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     label: "People",
     items: [
       { label: "Users", href: "/admin/users", icon: "Users", keywords: "accounts learners roles suspend" },
+      { label: "Role requests", href: "/admin/role-requests", icon: "Award", attention: "roleRequests", keywords: "professor teacher tutor researcher approve" },
       { label: "Enrollments", href: "/admin/enrollments", icon: "UserCheck", keywords: "students courses" },
       { label: "Colleges", href: "/admin/organizations", icon: "Building2", keywords: "organizations seats lti lms" },
       { label: "Support", href: "/admin/support", icon: "LifeBuoy", attention: "support", keywords: "tickets help" },

@@ -12,6 +12,7 @@ export async function loadAttention(): Promise<Attention> {
   const db = createSupabaseAdminClient();
   const head = { count: "exact" as const, head: true };
   const queries = {
+    roleRequests: db.from("role_requests").select("id", head).eq("status", "pending"),
     feedback: db.from("feedback").select("id", head).eq("status", "open"),
     support: db.from("support_tickets").select("id", head).eq("status", "open"),
     reports: db.from("reports").select("id", head).eq("status", "open"),

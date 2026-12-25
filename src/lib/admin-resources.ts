@@ -60,6 +60,26 @@ export type ResourceDef = {
 export const AUDIENCES = ["all", "students", "tutors", "admins"] as const;
 
 export const ADMIN_RESOURCES = {
+  roleRequests: {
+    table: "role_requests",
+    title: "Role requests",
+    singular: "role request",
+    description: "People asking to be a professor, teacher, researcher or something else. Check who they are, then approve or decline. They are told either way.",
+    searchColumns: ["title", "designation", "organisation"],
+    statusColumn: "status",
+    statuses: ["pending", "approved", "declined"],
+    defaultStatus: "pending",
+    sortable: ["created_at", "updated_at", "designation", "status"],
+    defaultSort: { key: "created_at", dir: "desc" },
+    userColumns: ["user_id", "decided_by"],
+    update: [{ key: "admin_notes", label: "Internal notes", type: "textarea", max: 4000, hint: "Only admins see these." }],
+    actions: [
+      { key: "approve_tutor", label: "Approve as Tutor", when: ["pending"], tone: "primary", confirm: "For professors, faculty and teachers. They can create classes and see their learners' names and progress." },
+      { key: "approve_researcher", label: "Approve as Researcher", when: ["pending"], confirm: "They become a Researcher. Researchers can't create classes." },
+      { key: "approve_student", label: "Approve as Student", when: ["pending"], confirm: "They become a Student. Classes they teach stay, but they can't create new ones." },
+      { key: "decline", label: "Decline", when: ["pending"], tone: "danger", confirm: "Their role stays as it is, and they are told it wasn't approved." },
+    ],
+  },
   feedback: {
     table: "feedback",
     title: "Feedback",

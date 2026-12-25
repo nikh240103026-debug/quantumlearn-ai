@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 
 import { adminErrorResponse, requireAdminApi, writeAdminAuditLog } from "@/lib/admin";
 import { getResource, validateFields, type ResourceDef } from "@/lib/admin-resources";
 import { publishProblem, type BankQuestion } from "@/lib/practice/question-quality";
 import { broadcastNotification } from "@/lib/notifications/notify";
+import { announceDecision, decideRole, ROLE_DECISIONS } from "@/lib/role-requests";
 import type { NotificationType } from "@/lib/notifications/notification-service";
 
 export const dynamic = "force-dynamic";
@@ -252,6 +253,13 @@ async function runAction({
         .eq("id", id);
       return fail("Sending failed. Nothing was marked as sent; try again.", 502);
     }
+  } else if (resource === "roleRequests") {
+    const request = { user_id: String(row.user_id), designation: String(row.designation) };
+    const role = ROLE_DECISIONS[action];
+    const decision = await decideRole(db, request, role);
+    if ("problem" in decision) return fail(decision.problem, 409);
+    update = { status: decision.status, granted_role: decision.granted_role, decided_by: adminId, decided_at: now, updated_at: now };
+    note = { userId: request.user_id, previousRole: decision.previousRole, role: decision.granted_role };
   } else if (action === "archive") update = { status: "archived" };
   else if (action === "cancel") update = { status: "cancelled" };
   else if (action === "revoke") update = { status: "revoked", revoked_at: now, revoked_by: adminId };
@@ -261,6 +269,11 @@ async function runAction({
   const { data, error } = await db.from(def.table).update(update).eq("id", id).select("*").single();
   if (error) throw error;
   await writeAdminAuditLog({ supabase, action: `${resource}.${action}`, resourceType: resource, resourceId: id, previousData: row, newData: data, metadata: note });
+  // Only once the answer is saved.
+  if (resource === "roleRequests") {
+    const request = { user_id: String(row.user_id), designation: String(row.designation) };
+    after(() => announceDecision(db, request, ROLE_DECISIONS[action]).catch((failure) => console.error("[ROLE_REQUEST]", failure)));
+  }
   return NextResponse.json({ data, ...note });
 }
 
