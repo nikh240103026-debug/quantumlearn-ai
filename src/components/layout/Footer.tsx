@@ -33,6 +33,7 @@ const COLUMNS = [
     title: "Company",
     links: [
       { label: "About", href: "/about" },
+      { label: "For teachers", href: "/teachers" },
       { label: "Contact", href: "/contact" },
       { label: "Support requests", href: "/support" },
       { label: "Help Center", href: "/help" },
