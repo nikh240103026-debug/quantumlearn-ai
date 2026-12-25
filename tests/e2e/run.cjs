@@ -549,20 +549,23 @@ test("a lab task in a class is checked on the server and shown to the teacher", 
 test("people ask for a role and an admin decides", async ({ page }) => {
   await ctl({ role: "student", roleRequest: null, otherRole: null });
   await page.goto(B + "/settings#profile");
-  await page.click("label:text-is('Professor')");
+  // The same choices as the admin app's Approve buttons, without the one they have.
+  await page.waitForSelector("label:text-is('Tutor')");
+  equal(await page.locator("input[name=designation]").evaluateAll((all) => all.map((one) => one.value)), ["Tutor", "Researcher"]);
+  await page.click("label:text-is('Tutor')");
   await page.fill("[aria-label='College or company (optional)']", "Test Institute");
   await page.click("button:text-is('Send request')");
-  await page.waitForSelector("text=You asked to be: Professor");
+  await page.waitForSelector("text=You asked to be: Tutor");
   let { roleRequest } = await db("/state");
-  equal([roleRequest.designation, roleRequest.organisation, roleRequest.status], ["Professor", "Test Institute", "pending"]);
+  equal([roleRequest.designation, roleRequest.organisation, roleRequest.status], ["Tutor", "Test Institute", "pending"]);
 
-  // Asking again changes the open request; anything not on the list is typed.
+  // Asking again changes the open request.
   await page.goto(B + "/teachers");
-  await page.click("label:text-is('Other')");
-  await page.fill("[aria-label='What are you?']", "Lab instructor");
+  await page.click("label:text-is('Researcher')");
   await page.click("button:text-is('Send request')");
-  await page.waitForSelector("text=You asked to be: Lab instructor");
+  await page.waitForSelector("text=You asked to be: Researcher");
   equal((await api(page, "/api/account/role-request", "POST", { designation: "admin" })).status, 400);
+  equal((await api(page, "/api/account/role-request", "POST", { designation: "Student" })).status, 400);
 
   // Only an admin can answer, and an administrator's own role isn't changed here.
   const answer = (action) => api(page, `/api/admin/resource/roleRequests?action=${action}`, "POST", { id: ID });

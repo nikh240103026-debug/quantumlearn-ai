@@ -2,17 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ADMIN_ALERT_KINDS, adminAlertHtml } from "@/lib/admin-alerts";
 import { ADMIN_RESOURCES } from "@/lib/admin-resources";
-import { cleanDesignation, DESIGNATIONS, OTHER } from "@/lib/designations";
+import { ROLE_CHOICES, roleChoice } from "@/lib/designations";
 import { decideRole, ROLE_DECISIONS } from "@/lib/role-requests";
 
 describe("role requests", () => {
-  it("accepts the listed choices and short typed ones only", () => {
-    for (const name of DESIGNATIONS) expect(cleanDesignation(name)).toBe(name);
-    expect(cleanDesignation(OTHER, "  Lab   instructor ")).toBe("Lab instructor");
-    expect(cleanDesignation(OTHER, "")).toBeNull();
-    expect(cleanDesignation(OTHER, "x".repeat(61))).toBeNull();
-    expect(cleanDesignation("admin")).toBeNull();
-    expect(cleanDesignation(undefined)).toBeNull();
+  it("offers exactly what an admin can approve, under the same names", () => {
+    const approve = ADMIN_RESOURCES.roleRequests.actions.filter((action) => action.key.startsWith("approve_"));
+    expect(ROLE_CHOICES.map(({ role, name }) => `approve_${role}: Approve as ${name}`).sort()).toEqual(approve.map(({ key, label }) => `${key}: ${label}`).sort());
+    for (const name of ["admin", "Administrator", "Professor", "", undefined]) expect(roleChoice(name)).toBeNull();
   });
 
   it("has a decision for every button in the admin app, and none makes an admin", () => {
@@ -25,7 +22,7 @@ describe("role requests", () => {
     const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: role ? { role } : null, error: null }) }) }), update }) };
     return { db: db as unknown as Parameters<typeof decideRole>[0], update };
   };
-  const request = { user_id: "u", designation: "Professor" };
+  const request = { user_id: "u", designation: "Tutor" };
 
   it("changes the role when approved, and not when declined", async () => {
     const yes = dbWith("student");
