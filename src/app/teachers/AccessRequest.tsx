@@ -57,7 +57,7 @@ export function AccessRequest({ teaches }: { teaches: boolean }) {
             <input aria-label="Your official page (optional)" type="url" className={input} value={page} onChange={(e) => setPage(e.target.value)} placeholder="Your official page, https://… (optional)" maxLength={300} />
             <input aria-label="Number of students (optional)" type="number" min={1} max={100000} className={input} value={students} onChange={(e) => setStudents(e.target.value)} placeholder="Number of students (optional)" />
             <textarea aria-label="Anything else (optional)" className={`${input} min-h-24`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything else we should know (optional)" maxLength={1500} />
-            <button className={primary} disabled={busy}>Send request</button>
+            <button className={primary} disabled={busy}>{busy ? "Sending…" : "Send request"}</button>
           </>
         )}
       </form>
