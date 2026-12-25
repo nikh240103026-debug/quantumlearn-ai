@@ -44,11 +44,12 @@ export async function completedKeys(
   const keys = new Set<string>();
   const lessons = assignments.filter((a) => a.kind === "lesson").map((a) => a.ref_id);
   const tests = assignments.filter((a) => a.kind === "assessment").map((a) => a.ref_id);
+  const labs = new Map(assignments.filter((a) => a.kind === "lab").map((a) => [a.id, a.ref_id]));
 
   // One learner at a time stays far below the 1000-row response limit.
   await Promise.all(
     userIds.map(async (userId) => {
-      const [progress, attempts] = await Promise.all([
+      const [progress, attempts, solved] = await Promise.all([
         lessons.length
           ? context.admin
               .from("user_progress")
@@ -65,10 +66,19 @@ export async function completedKeys(
               .eq("passed", true)
               .in("assessment_id", tests)
           : { data: [], error: null },
+        labs.size
+          ? context.admin
+              .from("class_lab_results")
+              .select("assignment_id")
+              .eq("user_id", userId)
+              .not("solved_at", "is", null)
+              .in("assignment_id", [...labs.keys()])
+          : { data: [], error: null },
       ]);
 
       for (const row of unwrap(progress) ?? []) keys.add(`${userId}:lesson:${row.lesson_id}`);
       for (const row of unwrap(attempts) ?? []) keys.add(`${userId}:assessment:${row.assessment_id}`);
+      for (const row of unwrap(solved) ?? []) keys.add(`${userId}:lab:${labs.get(row.assignment_id)}`);
     }),
   );
 
