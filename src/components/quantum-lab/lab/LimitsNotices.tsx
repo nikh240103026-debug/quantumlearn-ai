@@ -85,13 +85,10 @@ export function PrecautionsCard({ onDismiss, onShowLimits }: { onDismiss: () => 
           <X size={15} />
         </button>
       </div>
-      <ul className="mt-3 grid gap-x-6 gap-y-2.5 md:grid-cols-2">
-        {PRECAUTIONS.slice(0, 4).map((item) => (
-          <li key={item.title} className="text-xs leading-5 text-slate-300">
-            <span className="font-semibold text-white">{item.title}.</span> {item.body}
-          </li>
-        ))}
-      </ul>
+      <p className="mt-2 text-xs leading-5 text-slate-300">
+        The QuantumLearn Simulator needs no account. Your work is saved in this browser only, so use Files to keep a copy.
+        Results are simulations, not runs on real quantum hardware.
+      </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" onClick={onDismiss} className="bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500">
           Got it
