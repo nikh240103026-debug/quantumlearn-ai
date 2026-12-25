@@ -1,3 +1,4 @@
+import { queueAdminAlert } from "@/lib/admin-alerts";
 import { ApiFailure, idField, limitRate, unwrap, withUser } from "@/lib/api-route";
 import { findComment } from "@/lib/masterclass-comments-server";
 
@@ -12,6 +13,7 @@ export async function POST(_request: Request, { params }: Context) {
     if (comment.user_id === context.user.id) throw new ApiFailure("You can delete your own comment instead.", 400);
     await limitRate(context, "masterclass_comment_report", 30, 3600);
     unwrap(await context.admin.rpc("report_masterclass_comment", { p_comment_id: comment.id, p_user_id: context.user.id }));
+    queueAdminAlert("reports", { title: "Lecture comment reported", body: "A learner reported a Masterclass comment.", from: context.user.email, url: "/content/masterclass" });
     return { reported: true };
   });
 }

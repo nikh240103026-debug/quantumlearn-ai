@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     });
     await broadcastNotification({ audience: "admins", type: "system", title: "New support request", message: subject, href: "/admin/support" })
       .catch((failure) => console.error("[SUPPORT]", failure));
-    queueAdminAlert("support", { title: "New support request", body: subject, url: `/support/${ticket.id}` });
+    queueAdminAlert("support", { title: "New support request", body: `${subject}\n\n${message}`, from: user.email, url: `/support/${ticket.id}` });
     return { id: ticket.id };
   }, OPEN);
 }

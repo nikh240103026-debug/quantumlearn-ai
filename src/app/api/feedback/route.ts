@@ -365,7 +365,8 @@ export async function POST(
 
     queueAdminAlert("feedback", {
       title: `New ${type === "bug" ? "bug report" : "feedback"}`,
-      body: description.slice(0, 200),
+      body: description,
+      from: user.email,
       url: `/records/feedback/${data.id}`,
     });
 
