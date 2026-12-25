@@ -112,6 +112,16 @@ export function ClassesClient() {
       )}
 
       {!data.canTeach && data.joined.length === 0 && <Empty>You haven&apos;t joined a class yet.</Empty>}
+
+      {!data.canTeach && (
+        <section className={`${card} flex flex-wrap items-center justify-between gap-4`}>
+          <div>
+            <h2 className="text-lg font-semibold">Do you teach?</h2>
+            <p className="mt-1 text-sm text-white/65">Ask for teacher access to create classes, assign work and see who has finished it.</p>
+          </div>
+          <Link href="/teachers#request" className={secondary}>Get teacher access</Link>
+        </section>
+      )}
     </>
   );
 }
