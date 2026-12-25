@@ -76,8 +76,8 @@ export function useChallengeProgress() {
       return next;
     });
 
-    // Teacher assignments live only in their link: nothing to store on the server.
-    if (challengeId.startsWith("assignment-")) return;
+    // Assignment links store nothing on the server; class tasks are recorded when they are checked.
+    if (challengeId.startsWith("assignment-") || challengeId.startsWith("class-")) return;
 
     void fetch("/api/quantum-lab/challenges", {
       method: "POST",
@@ -132,7 +132,7 @@ export function ChallengeBrowser({
                 }}
                 className="mt-2 bg-blue-600/20 px-3 py-1.5 text-[11px] font-semibold text-blue-100 hover:bg-blue-600/30"
               >
-                Teachers: turn the current circuit into an assignment link
+                Teachers: turn the current circuit into an assignment
               </button>
             )}
             {!synced && (
@@ -193,6 +193,8 @@ export function ActiveChallenge({
   onShowSolution,
   onRecord,
   onNext,
+  onCheck,
+  className,
 }: {
   challenge: Challenge;
   doc: CircuitDocument;
@@ -200,7 +202,12 @@ export function ActiveChallenge({
   onShowSolution: () => void;
   onRecord: (passed: boolean, gateCount: number, usedSolution: boolean) => void;
   onNext: (() => void) | null;
+  /** A task from a class: checked and recorded by the server. */
+  onCheck?: (doc: CircuitDocument) => Promise<ChallengeResult & { explanation?: string }>;
+  className?: string;
 }) {
+  const [checking, setChecking] = useState(false);
+  const [explanation, setExplanation] = useState("");
   const [result, setResult] = useState<ChallengeResult | null>(null);
   const [hints, setHints] = useState(0);
   const [usedSolution, setUsedSolution] = useState(false);
@@ -209,6 +216,7 @@ export function ActiveChallenge({
     setResult(null);
     setHints(0);
     setUsedSolution(false);
+    setExplanation("");
   }, [challenge.id]);
 
   const gateCount = useMemo(
@@ -216,8 +224,23 @@ export function ActiveChallenge({
     [doc.ops],
   );
 
-  function check() {
-    const outcome = checkChallenge(challenge, doc);
+  async function check() {
+    let outcome: ChallengeResult;
+    if (onCheck) {
+      setChecking(true);
+      try {
+        const answer = await onCheck(doc);
+        setExplanation(answer.explanation ?? "");
+        outcome = answer;
+      } catch (error) {
+        setResult({ passed: false, score: 0, message: "", problems: [error instanceof Error ? error.message : "Couldn't check your circuit. Please try again."] });
+        return;
+      } finally {
+        setChecking(false);
+      }
+    } else {
+      outcome = checkChallenge(challenge, doc);
+    }
     setResult(outcome);
     onRecord(outcome.passed, gateCount, usedSolution);
   }
@@ -227,7 +250,7 @@ export function ActiveChallenge({
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-300">
-            <Target size={12} /> Challenge · {challenge.module}
+            <Target size={12} /> {className ? `Class task · ${className}` : `Challenge · ${challenge.module}`}
           </p>
           <h3 className="mt-1 text-base font-semibold text-white">{challenge.title}</h3>
         </div>
@@ -248,24 +271,26 @@ export function ActiveChallenge({
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" onClick={check} className="bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
-          Check my circuit
+        <button type="button" onClick={() => void check()} disabled={checking} className="bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60">
+          {checking ? "Checking…" : "Check my circuit"}
         </button>
         {hints < challenge.hints.length && (
           <button type="button" onClick={() => setHints(hints + 1)} className="flex items-center gap-1.5 bg-[#13213a] px-3 py-2 text-xs text-slate-200 hover:bg-[#1a2c4c]">
             <Lightbulb size={13} /> Hint {hints + 1}/{challenge.hints.length}
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => {
-            setUsedSolution(true);
-            onShowSolution();
-          }}
-          className="bg-[#13213a] px-3 py-2 text-xs text-slate-400 hover:bg-[#1a2c4c]"
-        >
-          Show solution
-        </button>
+        {(!onCheck || challenge.solution.length > 0) && (
+          <button
+            type="button"
+            onClick={() => {
+              setUsedSolution(true);
+              onShowSolution();
+            }}
+            className="bg-[#13213a] px-3 py-2 text-xs text-slate-400 hover:bg-[#1a2c4c]"
+          >
+            Show solution
+          </button>
+        )}
       </div>
 
       {hints > 0 && (
@@ -287,7 +312,8 @@ export function ActiveChallenge({
           )}
           {result.passed && (
             <>
-              <p className="mt-2 text-[11px] leading-4 text-emerald-100/90">{challenge.explanation}</p>
+              <p className="mt-2 text-[11px] leading-4 text-emerald-100/90">{explanation || challenge.explanation}</p>
+              {onCheck && <p className="mt-2 text-[11px] font-semibold text-emerald-200">Your teacher can see you&apos;ve solved this.</p>}
               {onNext && (
                 <button type="button" onClick={onNext} className="mt-3 bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">
                   Next challenge →

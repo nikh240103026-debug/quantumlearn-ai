@@ -23,6 +23,7 @@ import Inspector, { ParametersPanel } from "./lab/Inspector";
 import TemplateLibrary from "./lab/TemplateLibrary";
 import AssignmentBuilder from "./lab/AssignmentBuilder";
 import { ASSIGNMENT_HASH, assignmentToChallenge, decodeAssignment } from "@/lib/quantum/assignments";
+import { checkClassTask, openClassTask } from "./lab/classTask";
 import { getTemplate } from "@/lib/quantum/templates";
 import EnginePicker from "./lab/EnginePicker";
 import FileMenu from "./lab/FileMenu";
@@ -95,6 +96,7 @@ export default function QuantumLab() {
   const [runError, setRunError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"library" | "files" | "noise" | "challenges" | "limits" | "assignment" | null>(null);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [classTask, setClassTask] = useState<{ id: string; className: string } | null>(null);
   const { progress, record, synced } = useChallengeProgress();
   const [chipView, setChipView] = useState<ChipViewState>(EMPTY_CHIP_VIEW);
 
@@ -423,6 +425,7 @@ export default function QuantumLab() {
   const startChallenge = (next: Challenge) => {
     const start = challengeDocument(next);
     setChallenge(next);
+    setClassTask(null);
     setStep(null);
     setTool(null);
     setRun(null);
@@ -444,10 +447,10 @@ export default function QuantumLab() {
   };
 
   const nextChallenge = useMemo(() => {
-    if (!challenge) return null;
+    if (!challenge || classTask) return null;
     const index = CHALLENGES.findIndex((c) => c.id === challenge.id);
     return CHALLENGES[index + 1] ?? null;
-  }, [challenge]);
+  }, [challenge, classTask]);
 
   /* ------------------- links from lessons and teachers -------------------- */
 
@@ -464,6 +467,19 @@ export default function QuantumLab() {
           const assignment = decodeAssignment(match[1]);
           startChallenge(assignmentToChallenge(assignment, `assignment-${match[1].slice(0, 24)}`));
           setMessage(`Assignment: ${assignment.title}. Build your answer, then press “Check my circuit”.`);
+          return;
+        }
+        const taskId = new URLSearchParams(window.location.search).get("task");
+        if (taskId) {
+          setMessage("Opening your class task…");
+          openClassTask(taskId)
+            .then((opened) => {
+              if (!opened) return;
+              startChallenge(opened.challenge);
+              setClassTask({ id: taskId, className: opened.className });
+              setMessage(`${opened.challenge.title}. Build your answer, then press “Check my circuit”.`);
+            })
+            .catch((error: Error) => setMessage(error.message));
           return;
         }
         const templateId = new URLSearchParams(window.location.search).get("template");
@@ -659,6 +675,8 @@ export default function QuantumLab() {
                 onShowSolution={showSolution}
                 onRecord={(passed, gates, usedSolution) => record(challenge.id, passed, gates, usedSolution)}
                 onNext={nextChallenge ? () => startChallenge(nextChallenge) : null}
+                onCheck={classTask ? (circuit) => checkClassTask(classTask.id, circuit) : undefined}
+                className={classTask?.className}
               />
             </div>
           )}
@@ -764,6 +782,8 @@ export default function QuantumLab() {
                 onShowSolution={showSolution}
                 onRecord={(passed, gates, usedSolution) => record(challenge.id, passed, gates, usedSolution)}
                 onNext={nextChallenge ? () => startChallenge(nextChallenge) : null}
+                onCheck={classTask ? (circuit) => checkClassTask(classTask.id, circuit) : undefined}
+                className={classTask?.className}
               />
             </div>
           )}
