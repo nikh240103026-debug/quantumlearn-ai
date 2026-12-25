@@ -68,13 +68,15 @@ ALLOWED_ORIGINS = [
 
 MAX_CODE_LENGTH = 50_000
 
-CODE_TIMEOUT_SECONDS = 15
+# On the smallest server one Qiskit run needs about 6 s, and 15 to 20 s just
+# after the service wakes.
+CODE_TIMEOUT_SECONDS = 30
 
 MAX_OUTPUT_LENGTH = 1_000_000
 
 MAX_MEMORY_MB = 512
 
-MAX_CPU_SECONDS = 15
+MAX_CPU_SECONDS = 30
 
 MAX_PROCESSES = 16
 
