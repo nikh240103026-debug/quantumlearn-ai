@@ -22,7 +22,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 export const ADMIN_ALERT_KINDS = {
   signups: "New people joining",
-  roles: "Role requests (professor, researcher…)",
+  roles: "Role requests (Tutor, Researcher)",
   support: "New support requests and replies",
   feedback: "New feedback and bug reports",
   reports: "Reports on questions, answers and comments",

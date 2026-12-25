@@ -201,7 +201,7 @@ export async function GET() {
       { key: "reports", label: "Content reports", description: "Reported lessons and content", href: "/admin/reports" },
       { key: "commentReports", label: "Reported lecture comments", description: "Masterclass comments flagged by learners", href: "/admin/masterclass" },
       { key: "errors", label: "Unresolved errors", description: "App errors not yet marked fixed", href: "/admin/errors" },
-      { key: "roleRequests", label: "Role requests", description: "People asking to be a professor, teacher or researcher", href: "/admin/role-requests" },
+      { key: "roleRequests", label: "Role requests", description: "People asking to be a Tutor or Researcher", href: "/admin/role-requests" },
     ];
 
     return NextResponse.json(

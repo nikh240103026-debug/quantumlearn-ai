@@ -42,7 +42,7 @@ Who can use it: people aged 18 or older. Accounts need an email address.
 - Glossary (/glossary): quantum terms in plain language.
 - Leaderboard (/leaderboard): optional weekly points ranking with a nickname.
 - Classes (/classes): join a teacher's class with a code and see assignments (lessons, tests and auto-checked Quantum Lab tasks) and live sessions.
-- For teachers and colleges (/teachers): what teachers can do, and the forms to ask for teacher access or access for a whole college. Anyone can also ask to be a professor, faculty member, teacher, tutor, researcher or something else in Settings > Profile > Your role; an administrator approves it.
+- For teachers and colleges (/teachers): what teachers can do, and the forms to ask for teacher access or access for a whole college. Anyone can also ask to change their account type to Tutor (for professors, faculty and teachers) or Researcher in Settings > Profile > Your role; an administrator approves it.
 - Projects (/projects): submit a project for feedback.
 - Your college (/organization): join an organisation or college with a code.
 - Quantum Lab Masterclass (/masterclass): a video course of 150 planned lectures in 14 modules and three levels (Beginner, Intermediate and Advanced batches), released step by step; Module 01 is out now. Each lecture page (/masterclass/<code>, for example /masterclass/L001) has its own video player with chapters, notes, timestamped comments and doubts, a graded quiz and a Quantum Lab exercise. Quizzes, lab exercises and progress are free while the course is being released, and finishing every lecture of a level earns that level's certificate.

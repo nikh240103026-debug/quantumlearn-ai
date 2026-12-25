@@ -64,7 +64,7 @@ export const ADMIN_RESOURCES = {
     table: "role_requests",
     title: "Role requests",
     singular: "role request",
-    description: "People asking to be a professor, teacher, researcher or something else. Check who they are, then approve or decline. They are told either way.",
+    description: "People asking to be a Tutor (professors, faculty and teachers), Researcher or Student. Check who they are, then approve or decline. They are told either way.",
     searchColumns: ["title", "designation", "organisation"],
     statusColumn: "status",
     statuses: ["pending", "approved", "declined"],
