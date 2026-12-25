@@ -29,6 +29,8 @@ export default function ClassPage() {
   const tests = useApi<Tests>("/api/assessment");
   const [choice, setChoice] = useState("");
   const [dueOn, setDueOn] = useState("");
+  const [labLink, setLabLink] = useState("");
+  const [labDueOn, setLabDueOn] = useState("");
   const [deleteProblem, setDeleteProblem] = useState("");
 
   if (!data) {
@@ -87,6 +89,27 @@ export default function ClassPage() {
           </select>
           <input type="date" aria-label="Due date (optional)" className={`${input}`} value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
           <button className={primary} disabled={busy}>Assign</button>
+        </form>
+
+        <h3 className="mt-8 text-sm font-semibold">Quantum Lab task</h3>
+        <p className="mt-1 text-xs leading-5 text-white/60">
+          Build the answer in the <Link href="/quantum-lab" className="font-semibold text-blue-300 hover:text-blue-200">Quantum Lab</Link>, then choose
+          Challenges → “Teachers: turn the current circuit into an assignment”. Add it to this class there, or paste its link here.
+          Each learner&apos;s circuit is checked automatically.
+        </p>
+        <form
+          className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto_auto]"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (await change(url, "POST", { kind: "lab", link: labLink, dueOn: labDueOn })) {
+              setLabLink("");
+              setLabDueOn("");
+            }
+          }}
+        >
+          <input aria-label="Assignment link from the Quantum Lab" className={input} value={labLink} onChange={(e) => setLabLink(e.target.value)} placeholder="Assignment link from the Lab" required />
+          <input type="date" aria-label="Lab task due date (optional)" className={input} value={labDueOn} onChange={(e) => setLabDueOn(e.target.value)} />
+          <button className={primary} disabled={busy}>Add task</button>
         </form>
       </section>
 
