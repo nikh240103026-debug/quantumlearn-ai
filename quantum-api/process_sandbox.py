@@ -37,6 +37,8 @@ logger = logging.getLogger("quantumlearn.sandbox")
 
 FIRST_UID = 61000
 MAX_CONCURRENT = 4
+# A class pressing Run together waits its turn; the site allows 150 s in all.
+QUEUE_SECONDS = 30
 
 MEMORY_BYTES = 2 * 1024 * 1024 * 1024  # address space; libraries reserve a lot
 CPU_SECONDS = 20  # above the wall-clock timeout, which gives the clearer message
@@ -245,7 +247,7 @@ def _remove_leftovers(uid: int) -> None:
 
 def run(code: str, timeout: float) -> RunResult:
     try:
-        uid = _uids.get(timeout=5)
+        uid = _uids.get(timeout=QUEUE_SECONDS)
     except queue.Empty:
         raise SandboxBusy() from None
 
