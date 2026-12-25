@@ -546,9 +546,57 @@ test("a lab task in a class is checked on the server and shown to the teacher", 
   await page.waitForSelector("text=/[12]\\/2 done/");
 });
 
-test("teachers can ask for access", async ({ page }) => {
+test("people ask for a role and an admin decides", async ({ page }) => {
+  await ctl({ role: "student", roleRequest: null, otherRole: null });
+  await page.goto(B + "/settings#profile");
+  await page.click("label:text-is('Professor')");
+  await page.fill("[aria-label='College or company (optional)']", "Test Institute");
+  await page.click("button:text-is('Send request')");
+  await page.waitForSelector("text=You asked to be: Professor");
+  let { roleRequest } = await db("/state");
+  equal([roleRequest.designation, roleRequest.organisation, roleRequest.status], ["Professor", "Test Institute", "pending"]);
+
+  // Asking again changes the open request; anything not on the list is typed.
   await page.goto(B + "/teachers");
-  await page.selectOption("[aria-label='What do you need?']", "College access request");
+  await page.click("label:text-is('Other')");
+  await page.fill("[aria-label='What are you?']", "Lab instructor");
+  await page.click("button:text-is('Send request')");
+  await page.waitForSelector("text=You asked to be: Lab instructor");
+  equal((await api(page, "/api/account/role-request", "POST", { designation: "admin" })).status, 400);
+
+  // Only an admin can answer, and an administrator's own role isn't changed here.
+  const answer = (action) => api(page, `/api/admin/resource/roleRequests?action=${action}`, "POST", { id: ID });
+  equal((await answer("approve_tutor")).status, 403);
+  await ctl({ role: "admin" });
+  equal((await answer("approve_tutor")).status, 409);
+  ({ roleRequest } = await db("/state"));
+  equal(roleRequest.status, "pending");
+
+  await ctl({ roleRequest: { ...roleRequest, user_id: "33333333-3333-4333-8333-333333333333" } });
+  equal((await answer("approve_tutor")).status, 200);
+  const state = await db("/state");
+  equal([state.roleRequest.status, state.roleRequest.granted_role, state.otherRole], ["approved", "tutor", "tutor"]);
+  equal((await answer("decline")).status, 409);
+  await ctl({ roleRequest: null, otherRole: null });
+});
+
+test("a new account is announced once, with the role chosen at sign-up", async ({ page }) => {
+  await ctl({ newAccount: "Researcher", announced: false, role: "student", roleRequest: null });
+  await page.goto(B + "/settings");
+  // Sent after the page has its answer.
+  let state;
+  for (let tries = 0; tries < 40 && !state?.roleRequest; tries++) {
+    await page.waitForTimeout(250);
+    state = await db("/state");
+  }
+  await ctl({ newAccount: null });
+  equal([state.announced, state.roleRequest?.designation, state.roleRequest?.status], [true, "Researcher", "pending"]);
+  await ctl({ roleRequest: null });
+});
+
+test("teachers can ask for access for their college", async ({ page }) => {
+  await page.goto(B + "/teachers");
+  await page.click("button:text-is('Ask for my college')");
   await page.fill("[aria-label='College or school']", "Test Institute");
   await page.fill("[aria-label='Your position']", "Professor, Physics");
   await page.click("button:text-is('Send request')");
