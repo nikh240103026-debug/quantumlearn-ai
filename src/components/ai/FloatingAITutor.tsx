@@ -52,7 +52,7 @@ export default function FloatingAITutor() {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-[60]">
+    <div className="fixed bottom-5 right-5 z-[60] [body:has([aria-modal=true])_&]:hidden">
       {/* Expanded launcher */}
       {open && (
         <div className="mb-3 w-[280px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
