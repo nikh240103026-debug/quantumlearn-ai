@@ -34,7 +34,9 @@ export function PassOffer({ product, signedIn, compact = false }: Props) {
       </Link>
       <p className="mt-4 text-xs text-white/55">
         UPI, cards, netbanking or wallets, through Razorpay. Have a coupon? Use it at checkout.{" "}
-        <Link href="/pricing#refunds" className="underline">Payments and refunds</Link>
+        <Link href="/pricing#refunds" className="underline">Payments and refunds</Link>{" "}
+        · College code? <Link href="/organization" className="underline">Join your college</Link>{" "}
+        · <Link href="/teachers" className="underline">For teachers and colleges</Link>
       </p>
     </section>
   );
