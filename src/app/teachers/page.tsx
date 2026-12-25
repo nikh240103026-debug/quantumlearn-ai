@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { RoleRequest } from "@/components/account/RoleRequest";
 import { card, PlainPage, primary, secondary } from "@/components/ui/Plain";
 import { signInPath } from "@/lib/return-to";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
@@ -23,7 +24,7 @@ const TOOLS = [
 
 const STEPS = [
   "Create a free account with your college email.",
-  "Send the request below. A person reads it and answers in your Support page.",
+  "Tap what you are and send the request. A person checks it, and you get a notification.",
   "Once approved, open Classes, create your class and share its code.",
 ] as const;
 
@@ -62,6 +63,7 @@ export default async function TeachersPage() {
           AI tutor limit until the agreed date. The manager you choose sees each member&apos;s progress.
         </p>
         <Link href="/organization" className={`${secondary} mt-4`}>I have a college code</Link>
+        {user && <AccessRequest />}
       </section>
 
       <section id="request" className={`${card} scroll-mt-24`}>
@@ -73,14 +75,14 @@ export default async function TeachersPage() {
           </>
         ) : (
           <>
-            <h2 className="text-lg font-semibold">Get access</h2>
+            <h2 className="text-lg font-semibold">Get teacher access</h2>
             <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-6 text-white/70">
               {STEPS.map((step) => <li key={step}>{step}</li>)}
             </ol>
           </>
         )}
         {user ? (
-          <AccessRequest teaches={teaches} />
+          !teaches && <div className="mt-6"><RoleRequest /></div>
         ) : (
           <div className="mt-5 flex flex-wrap gap-3">
             <Link href={`/signup?next=${encodeURIComponent("/teachers")}`} className={primary}>Create a free account</Link>
