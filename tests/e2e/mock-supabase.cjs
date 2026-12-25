@@ -64,6 +64,11 @@ else if(p.startsWith("/rest/v1/")){const t=p.slice(9);const one=(q.headers.accep
  else if(q.method=="GET"&&t=="coupons"){const c=eqp(u,"code");d=(global.coupons||[]).filter(x=>!c||x.code==c)}
  else if(t=="coupons"&&q.method!="GET"){const v=JSON.parse(b||"{}");if(q.method=="POST"){const row={id:require("crypto").randomUUID(),active:true,created_at:new Date().toISOString(),...v};global.coupons=[...(global.coupons||[]),row];d=[row]}else{const id=eqp(u,"id");global.coupons=(global.coupons||[]).map(x=>x.id==id?{...x,...v}:x);d=global.coupons.filter(x=>x.id==id)}}
  else if(q.method=="GET"&&t=="products"){const k=eqp(u,"kind"),id=eqp(u,"id"),a=eqp(u,"active"),kin=k.startsWith("in.(")?k.slice(4,-1).split(","):k?[k]:null;d=[...tables.products(),...(global.mcSale?[{id:L,kind:"masterclass",course_id:null,title:"Masterclass pass",description:"",amount_paise:99900,days:null,active:true}]:[]),...(global.tierSale?[{id:"88888888-8888-4888-8888-888888888888",kind:"premium",course_id:null,title:"Premium",description:"",amount_paise:29900,days:30,active:true},{id:"99999999-9999-4999-8999-999999999999",kind:"pro",course_id:null,title:"Premium Pro",description:"",amount_paise:79900,days:30,active:true}]:[])].filter(x=>(!kin||kin.includes(x.kind))&&(!id||x.id==id)&&(!a||String(x.active)==a));h["content-range"]="0-0/"+d.length}
+ else if(q.method=="GET"&&t=="class_assignments"&&eqp(u,"kind")=="lab")d=(global.labs||[]).filter(x=>x.id==eqp(u,"id"));
+ else if(q.method=="GET"&&t=="class_assignments")d=[...tables.class_assignments(),...(global.labs||[])];
+ else if(q.method=="GET"&&t=="class_members"&&global.notMember)d=[];
+ else if(q.method=="GET"&&t=="class_lab_results")d=(global.labResults||[]).filter(x=>!u.searchParams.has("solved_at")||x.solved_at);
+ else if(q.method=="GET"&&t=="classes"&&global.otherTeacher)d=tables.classes().map(x=>({...x,owner_id:L}));
  else if(q.method=="GET"&&t=="security_events"){const et=eqp(u,"event_type");d=events.filter(e=>!et||e.event_type==et).slice(0,+u.searchParams.get("limit")||99)}
  else if(q.method=="GET"||q.method=="HEAD"){d=(tables[t]||(()=>[]))();h["content-range"]="0-0/"+(t=="assessment_attempts"?(u.searchParams.has("submitted_at")?0:attempts):d.length)}
  else{console.log(q.method,t,u.search,b);
@@ -75,6 +80,8 @@ else if(p.startsWith("/rest/v1/")){const t=p.slice(9);const one=(q.headers.accep
   else if(t=="support_messages"){messages.push({id:"m"+messages.length,created_at:new Date().toISOString(),...JSON.parse(b)});d=[]}
   else if(t=="class_sessions"){live=q.method=="DELETE"?null:{id:C,recording_url:null,...live,...JSON.parse(b)};d=live?[live]:[]}
   else if(t=="class_attendance"){attended++;d=[]}
+  else if(t=="class_assignments"&&q.method=="POST"&&JSON.parse(b).kind=="lab"){const v=JSON.parse(b);global.labs=[v];d=[v]}
+  else if(t=="class_lab_results"){const v=JSON.parse(b);global.labResults=[v];d=[v]}
   else if(t=="lti_states"){if(q.method=="POST"){ltiState=JSON.parse(b);d=[]}else if(u.searchParams.has("state")){d=ltiState&&u.searchParams.get("state")=="eq."+ltiState.state?[ltiState]:[];if(d.length)ltiState=null}}
   else if(t=="lti_launches"){if(q.method=="POST")launch={id:C,...JSON.parse(b)};d=launch?[launch]:[]}
   else if(t=="lti_links"){ltiLink=JSON.parse(b);d=[]}
