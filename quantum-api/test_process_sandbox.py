@@ -58,6 +58,22 @@ check("no processes left behind", not left, left)
 r = run("import os,time\nif os.fork()==0:\n  os.setsid(); time.sleep(60)\nprint('parent done')", timeout=5)
 left = [p for p in os.listdir("/proc") if p.isdigit() and os.stat(f"/proc/{p}").st_uid == sandbox.FIRST_UID and not sandbox._is_zombie(p)]
 check("daemon killed", "parent done" in r.stdout and not left, left)
+
+# Render gives root no CAP_KILL: signals to other users are refused.
+real_kill = os.kill
+
+
+def refuse(pid, number):
+    if number and sandbox._real_uid(str(pid)) >= sandbox.FIRST_UID:
+        raise PermissionError(1, "Operation not permitted")
+    real_kill(pid, number)
+
+
+os.kill = refuse
+r = run("import os,time\nif os.fork()==0:\n  os.setsid()\ntime.sleep(60)", timeout=3)
+os.kill = real_kill
+left = [p for p in os.listdir("/proc") if p.isdigit() and os.stat(f"/proc/{p}").st_uid >= sandbox.FIRST_UID and not sandbox._is_zombie(p)]
+check("stopped even where root may not signal other users", r.timed_out and not left, (r, left))
 r = run("x = bytearray(4*1024**3)")
 check("memory limit", "MemoryError" in r.stderr, r)
 r = run("f=open('big','wb')\nfor _ in range(100): f.write(b'x'*1024*1024)")
