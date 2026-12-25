@@ -448,7 +448,7 @@ export const HELP_GUIDES: HelpGuide[] = [
       "Use Files to download, share a link, save to your account or import OpenQASM. The Code tab gives Qiskit, Cirq and PennyLane code, and SVG, PNG and LaTeX diagrams.",
     ],
     notes: [
-      "Teachers: build the model solution, open Challenges and choose to turn the current circuit into an assignment link. Students who open it get the task with automatic checking.",
+      "Teachers: build the model solution, open Challenges and choose to turn the current circuit into an assignment. Add it to a class to see who solves it, or share its link. Circuits are checked automatically.",
     ],
     links: [{ label: "Quantum Lab", href: "/quantum-lab" }],
     keywords: "circuit simulator composer gates drag drop qiskit export openqasm bloch sphere online",
@@ -580,6 +580,21 @@ export const HELP_GUIDES: HelpGuide[] = [
     ],
     links: [{ label: "Classes", href: "/classes" }],
     keywords: "class code teacher assignment live session join",
+  },
+  {
+    slug: "teach-a-class",
+    category: "classes",
+    title: "How do I create a class as a teacher?",
+    summary: "Ask for teacher access on the For teachers page. Once it's approved, create a class, share its code and assign work.",
+    steps: [
+      "Sign in, open For teachers and send the access request. The answer comes to your Support page.",
+      "Once approved, open Classes, type a name and create the class. Share its code with your students.",
+      "Open the class to assign lessons and tests, with a due date if you want one.",
+      "To add a lab task, build the answer in the Quantum Lab, open Challenges, turn the circuit into an assignment and add it to your class.",
+      "The class page shows what each learner has finished and what is left.",
+    ],
+    links: [{ label: "For teachers", href: "/teachers" }, { label: "Classes", href: "/classes" }],
+    keywords: "teacher professor instructor tutor create class assign lab task access",
   },
   {
     slug: "join-your-college",
