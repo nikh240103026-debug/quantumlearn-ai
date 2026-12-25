@@ -24,7 +24,7 @@ const TOOLS = [
 
 const STEPS = [
   "Create a free account with your college email.",
-  "Tap what you are and send the request. A person checks it, and you get a notification.",
+  "Tap Tutor and send the request. A person checks it, and you get a notification.",
   "Once approved, open Classes, create your class and share its code.",
 ] as const;
 

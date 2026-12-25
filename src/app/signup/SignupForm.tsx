@@ -19,7 +19,7 @@ import {
 } from "@/components/auth/AuthForm";
 import { useCooldown } from "@/components/auth/useCooldown";
 import { ageProblem, MIN_AGE } from "@/lib/age";
-import { DESIGNATIONS, MAX_DESIGNATION, OTHER } from "@/lib/designations";
+import { ROLE_CHOICES, roleChoice } from "@/lib/designations";
 import {
   emailProblem,
   emailSendErrorMessage,
@@ -64,7 +64,6 @@ export function SignupForm() {
     goal: "",
   });
   const [designation, setDesignation] = useState("Student");
-  const [otherDesignation, setOtherDesignation] = useState("");
   const [agree, setAgree] = useState(false);
 
   const [errors, setErrors] = useState<Errors>({});
@@ -145,7 +144,7 @@ export function SignupForm() {
             quantum_experience: profile.experience,
             learning_goal: profile.goal.trim() || null,
             // A request only: every account starts as a student until an admin approves it.
-            requested_designation: designation === OTHER ? otherDesignation.trim() : designation,
+            requested_designation: designation,
             terms_accepted_at: new Date().toISOString(),
             terms_version: site.policiesUpdated,
           },
@@ -248,22 +247,16 @@ export function SignupForm() {
         <Field
           id="designation"
           label="I am a"
-          hint={designation === "Student" ? undefined : "You start with a student account. We check your request and tell you when it's approved."}
+          hint={designation === "Student" ? undefined : `${roleChoice(designation)?.help} You start with a student account, and we tell you when your request is approved.`}
         >
           <select id="designation" value={designation} onChange={(e) => setDesignation(e.target.value)} className={inputClass()}>
-            {["Student", ...DESIGNATIONS.filter((name) => name !== "Student"), OTHER].map((name) => (
+            {ROLE_CHOICES.map(({ name }) => (
               <option key={name} value={name}>
                 {name}
               </option>
             ))}
           </select>
         </Field>
-
-        {designation === OTHER && (
-          <Field id="designation-other" label="What are you?">
-            <TextInput id="designation-other" maxLength={MAX_DESIGNATION} placeholder="For example: lab instructor" value={otherDesignation} onValue={setOtherDesignation} />
-          </Field>
-        )}
 
         <Field id="password" label="Password" error={errors.password}>
           <PasswordInput

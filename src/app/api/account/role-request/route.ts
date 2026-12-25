@@ -1,5 +1,5 @@
 import { ApiFailure, limitRate, readBody, unwrap, withUser } from "@/lib/api-route";
-import { cleanDesignation, MAX_DESIGNATION } from "@/lib/designations";
+import { roleChoice } from "@/lib/designations";
 import { requestRole } from "@/lib/role-requests";
 import { isMissingTableError } from "@/lib/supabase-errors";
 
@@ -20,20 +20,21 @@ export async function GET() {
   }, { allowDuringMaintenance: true });
 }
 
-// POST { designation, other?, organisation? } asks an admin to change the role.
+// POST { designation, organisation? } asks an admin to change the role.
 export async function POST(request: Request) {
   return withUser("ROLE_REQUEST", async (context) => {
     const { admin, user, role } = context;
     const body = await readBody(request);
-    const designation = cleanDesignation(body.designation, body.other);
-    if (!designation) throw new ApiFailure(`Choose what you are, or type it in up to ${MAX_DESIGNATION} characters.`, 400);
+    const choice = roleChoice(body.designation);
+    if (!choice) throw new ApiFailure("Choose Student, Tutor or Researcher.", 400);
     if (role === "admin") throw new ApiFailure("You are an administrator already.", 400);
+    if (choice.role === role) throw new ApiFailure(`Your account type is ${choice.name} already.`, 400);
     const organisation = typeof body.organisation === "string" ? body.organisation.trim() : "";
     if (organisation.length > 160) throw new ApiFailure("College or company can be up to 160 characters.", 400);
     await limitRate(context, "role_request", 5, 86400);
 
     try {
-      await requestRole(admin, user, designation, organisation || null);
+      await requestRole(admin, user, choice.name, organisation || null);
     } catch (error) {
       if (isMissingTableError(error)) throw new ApiFailure("Role requests aren't switched on yet. Please write to us in Support.", 503);
       throw error;

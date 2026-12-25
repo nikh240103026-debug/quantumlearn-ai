@@ -1,31 +1,19 @@
 /**
- * What people can ask to be. The account still has one of the platform's
- * roles; an admin picks it when approving the request.
+ * What people can ask to be: the same names as the Approve buttons in the
+ * admin app, so they get exactly what they asked for.
  */
-export const DESIGNATIONS = [
-  "Professor",
-  "Faculty member",
-  "Teacher",
-  "Tutor",
-  "Researcher",
-  "Student",
+export const ROLE_CHOICES = [
+  { name: "Student", role: "student", help: "Learn, practise and earn certificates." },
+  { name: "Tutor", role: "tutor", help: "For professors, faculty and teachers. Create classes and follow your students' progress." },
+  { name: "Researcher", role: "researcher", help: "For people doing research. Researchers can't create classes." },
 ] as const;
 
-export const OTHER = "Other";
-export const MAX_DESIGNATION = 60;
-
-/** The designation to store, or null if it isn't one. */
-export function cleanDesignation(choice: unknown, other?: unknown): string | null {
-  if (typeof choice !== "string") return null;
-  if ((DESIGNATIONS as readonly string[]).includes(choice)) return choice;
-  if (choice !== OTHER || typeof other !== "string") return null;
-  const text = other.replace(/\s+/g, " ").trim();
-  return text && text.length <= MAX_DESIGNATION ? text : null;
-}
-
 export const ROLE_NAMES: Record<string, string> = {
-  student: "Student",
-  tutor: "Teacher",
-  researcher: "Researcher",
+  ...Object.fromEntries(ROLE_CHOICES.map((choice) => [choice.role, choice.name])),
   admin: "Administrator",
 };
+
+/** The choice with this name, or null if it isn't one. */
+export function roleChoice(name: unknown) {
+  return ROLE_CHOICES.find((choice) => choice.name === name) ?? null;
+}

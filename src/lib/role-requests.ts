@@ -70,7 +70,7 @@ export async function decideRole(
 export async function announceDecision(db: Db, request: { user_id: string; designation: string }, role: string | null) {
   const title = role ? "Your request was approved" : "About your role request";
   const message = role
-    ? `You asked to be: ${request.designation}. Your account type is now ${ROLE_NAMES[role]}.${role === "tutor" ? " You can create classes now." : ""}`
+    ? `Your account type is now ${ROLE_NAMES[role]}.${role === "tutor" ? " You can create classes now." : ""}`
     : `You asked to be: ${request.designation}. We couldn't approve it. Write to us in Support if you think this is a mistake.`;
   const href = role === "tutor" ? "/classes" : role ? "/settings#profile" : "/support";
   await notify({ userId: request.user_id, type: "system", title, message, href });

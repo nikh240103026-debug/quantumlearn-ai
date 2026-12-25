@@ -272,7 +272,7 @@ export function ProfileSection() {
         </div>
       </Card>
 
-      <Card title="Your role" description="New accounts are student accounts. Teaching or research? Tap what you are and ask; a person approves it.">
+      <Card title="Your role" description="New accounts are student accounts. Teaching or doing research? Ask here; a person approves it.">
         <RoleRequest />
       </Card>
 

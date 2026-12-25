@@ -4,7 +4,7 @@ import { after } from "next/server";
 import type { User } from "@supabase/supabase-js";
 
 import { alertAdmins } from "@/lib/admin-alerts";
-import { cleanDesignation, OTHER } from "@/lib/designations";
+import { roleChoice } from "@/lib/designations";
 import { personLabel, requestRole } from "@/lib/role-requests";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { isMissingTableError } from "@/lib/supabase-errors";
@@ -44,6 +44,6 @@ async function announce(user: User) {
   });
 
   // Chosen by the person at sign-up, so checked like any other input.
-  const designation = cleanDesignation(OTHER, meta.requested_designation);
-  if (designation && designation !== "Student") await requestRole(db, user, designation, institute || null);
+  const choice = roleChoice(meta.requested_designation);
+  if (choice && choice.role !== "student") await requestRole(db, user, choice.name, institute || null);
 }
