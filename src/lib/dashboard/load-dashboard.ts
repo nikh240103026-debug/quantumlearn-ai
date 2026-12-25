@@ -365,7 +365,9 @@ export async function loadDashboard(supabase: SupabaseClient, user: User, timeZo
     done:
       task.kind === "lesson"
         ? progressRows.some((row) => row.lesson_id === task.refId && row.completed)
-        : attemptRows.some((attempt) => attempt.assessment_id === task.refId && attempt.passed),
+        : task.kind === "lab"
+          ? classes.solvedLabs.includes(task.id)
+          : attemptRows.some((attempt) => attempt.assessment_id === task.refId && attempt.passed),
   }));
 
   const alerts = buildAlerts({
@@ -444,6 +446,7 @@ async function loadClasses(userId: string, nowIso: string) {
   const empty = {
     sessions: [] as UpcomingSession[],
     assignments: [] as (Omit<DueAssignment, "done"> & { kind: string; refId: string })[],
+    solvedLabs: [] as string[],
   };
 
   try {
@@ -474,6 +477,16 @@ async function loadClasses(userId: string, nowIso: string) {
         .limit(20),
     ]);
 
+    const labs = rows<{ id: string; kind: string }>(tasks, "class assignments").filter((row) => row.kind === "lab");
+    const solved = labs.length
+      ? await admin
+          .from("class_lab_results")
+          .select("assignment_id")
+          .eq("user_id", userId)
+          .not("solved_at", "is", null)
+          .in("assignment_id", labs.map((row) => row.id))
+      : { data: [], error: null };
+
     const names = new Map(rows<{ id: string; name: string }>(groups, "classes").map((row) => [row.id, row.name]));
 
     return {
@@ -500,6 +513,7 @@ async function loadClasses(userId: string, nowIso: string) {
         href: row.href.startsWith("/") && !row.href.startsWith("//") ? row.href : `/classes/${row.class_id}`,
         dueOn: row.due_on,
       })),
+      solvedLabs: rows<{ assignment_id: string }>(solved, "lab task results").map((row) => row.assignment_id),
     };
   } catch (error) {
     console.error("[DASHBOARD] classes:", error);
