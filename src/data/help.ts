@@ -587,7 +587,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     title: "How do I create a class as a teacher?",
     summary: "Ask for teacher access on the For teachers page. Once it's approved, create a class, share its code and assign work.",
     steps: [
-      "Sign in, open For teachers and send the access request. The answer comes to your Support page.",
+      "Sign in, open For teachers, tap what you are (for example Professor) and send the request. You get a notification when it is answered.",
       "Once approved, open Classes, type a name and create the class. Share its code with your students.",
       "Open the class to assign lessons and tests, with a due date if you want one.",
       "To add a lab task, build the answer in the Quantum Lab, open Challenges, turn the circuit into an assignment and add it to your class.",
