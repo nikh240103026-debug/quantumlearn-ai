@@ -2,11 +2,14 @@ import "server-only";
 
 import { after } from "next/server";
 
+import { emailEnabled, escapeHtml, sendEmail } from "@/lib/email";
 import { EXPO_TOKEN } from "@/lib/push";
+import { site } from "@/lib/site";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 /*
- * "Needs attention" pushes to admins' phones (QuantumLearn Admin app).
+ * "Needs attention" alerts: a push to admins' phones (QuantumLearn Admin
+ * app) and an email to the site's own mailbox (site.supportEmail).
  *
  * Each admin phone registers in admin_devices with the kinds of alert it
  * wants (Alerts screen in the app). A kind is on unless the phone turned
@@ -18,6 +21,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase-admin";
  */
 
 export const ADMIN_ALERT_KINDS = {
+  signups: "New people joining",
+  roles: "Role requests (professor, researcher…)",
   support: "New support requests and replies",
   feedback: "New feedback and bug reports",
   reports: "Reports on questions, answers and comments",
@@ -27,7 +32,36 @@ export const ADMIN_ALERT_KINDS = {
 
 export type AdminAlertKind = keyof typeof ADMIN_ALERT_KINDS;
 
-export async function alertAdmins(kind: AdminAlertKind, message: { title: string; body: string; url?: string }): Promise<number> {
+type AdminAlert = {
+  title: string;
+  body: string;
+  url?: string;
+  /** Who it is from, for the email only. */
+  from?: string;
+};
+
+/** Returns how many phones were reached. */
+export async function alertAdmins(kind: AdminAlertKind, message: AdminAlert): Promise<number> {
+  const [phones] = await Promise.all([pushToAdmins(kind, message), emailAdmins(message)]);
+  return phones;
+}
+
+export function adminAlertHtml(message: AdminAlert): string {
+  const line = (text: string) => `<p style="margin:0 0 12px;line-height:1.6;white-space:pre-wrap">${escapeHtml(text)}</p>`;
+  return `<!doctype html><html><body style="margin:0;padding:24px;font-family:Arial,sans-serif;color:#0b1220">
+<h1 style="font-size:18px;margin:0 0 14px">${escapeHtml(message.title)}</h1>
+${message.from ? line(`From: ${message.from}`) : ""}${line(message.body)}
+<p style="margin:18px 0 0;font-size:13px;color:#5b6474">Open the ${escapeHtml(site.shortName)} Admin app to answer or decide.</p>
+</body></html>`;
+}
+
+/** Off until email is set up (BREVO_API_KEY and EMAIL_FROM). */
+async function emailAdmins(message: AdminAlert) {
+  if (!emailEnabled()) return;
+  await sendEmail({ to: site.supportEmail, subject: `[Admin] ${message.title}`.slice(0, 150), html: adminAlertHtml(message) });
+}
+
+async function pushToAdmins(kind: AdminAlertKind, message: AdminAlert): Promise<number> {
   try {
     const db = createSupabaseAdminClient();
     const { data, error } = await db.from("admin_devices").select("token, alerts").limit(200);
@@ -65,7 +99,7 @@ export async function alertAdmins(kind: AdminAlertKind, message: { title: string
 }
 
 /** Sends after the response has gone out (route handlers only). */
-export function queueAdminAlert(kind: AdminAlertKind, message: { title: string; body: string; url?: string }) {
+export function queueAdminAlert(kind: AdminAlertKind, message: AdminAlert) {
   try {
     after(() => alertAdmins(kind, message).then(() => undefined));
   } catch {
