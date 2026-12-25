@@ -151,7 +151,7 @@ test("public pages load without page errors or policy violations", async ({ anon
   const problems = [];
   anonymous.on("pageerror", (e) => problems.push(e.message));
   anonymous.on("console", (m) => /Content Security Policy/i.test(m.text()) && problems.push(m.text()));
-  for (const p of ["/", "/login", "/signup", "/about", "/help", "/pricing", "/status", "/accessibility", "/corrections", "/privacy", "/terms", "/quantum-lab", "/coding", "/practice", "/resources", "/lessons", "/lessons/entanglement", "/glossary", "/glossary/qubit", "/delete-account", "/masterclass"]) {
+  for (const p of ["/", "/login", "/signup", "/about", "/help", "/pricing", "/status", "/accessibility", "/corrections", "/privacy", "/terms", "/quantum-lab", "/coding", "/practice", "/resources", "/lessons", "/lessons/entanglement", "/glossary", "/glossary/qubit", "/delete-account", "/masterclass", "/teachers"]) {
     const r = await anonymous.goto(B + p);
     equal([p, r.status()], [p, 200]);
     await anonymous.waitForTimeout(300);
@@ -513,6 +513,49 @@ test("live classes open on time and record who joined", async ({ page }) => {
   await page.waitForSelector("text=1 of 1 joined");
 });
 
+test("a lab task in a class is checked on the server and shown to the teacher", async ({ page }) => {
+  const gate = (gate, qubit, column, extra) => ({ gate, qubit, column, ...extra });
+  const task = { v: 1, title: "Bell pair", goal: "Entangle q0 and q1.", qubits: 2, check: "state", reference: [gate("H", 0, 0), gate("X", 1, 1, { controls: [0] })], start: [], hints: [], explanation: "Entangled at last.", showSolution: false };
+  const link = `${B}/quantum-lab#assignment=${Buffer.from(JSON.stringify(task)).toString("base64url")}`;
+  await page.goto(`${B}/classes/${ID}`);
+  equal((await api(page, `/api/classes/${ID}`, "POST", { kind: "lab", link: "https://example.com" })).status, 400);
+  await page.fill("[aria-label='Assignment link from the Quantum Lab']", link);
+  await page.click("button:text-is('Add task')");
+  await page.waitForSelector("li:has-text('Lab: Bell pair')");
+
+  // From here on, the same person as a learner in someone else's class.
+  await ctl({ otherTeacher: true });
+  await page.goto(B + "/classes");
+  const href = await page.locator("a:has-text('Lab: Bell pair')").getAttribute("href");
+  const url = `/api/classes/tasks/${href.split("/lab-task/")[1]}`;
+  const seen = JSON.stringify((await api(page, url)).body);
+  equal([seen.includes("Entangle q0"), seen.includes("controls"), seen.includes("at last")], [true, false, false]);
+
+  await page.goto(B + href);
+  const check = page.locator("button:text-is('Check my circuit') >> visible=true");
+  await check.click();
+  await page.waitForSelector("text=Not yet >> visible=true");
+  equal((await api(page, url, "POST", { document: { qubits: 2, ops: task.reference } })).body.result.passed, true);
+  await page.goto(B + "/classes");
+  await page.waitForSelector("a:has-text('Lab: Bell pair') [aria-label='Done']");
+
+  await ctl({ notMember: true });
+  equal((await api(page, url)).status, 404);
+  await ctl({ otherTeacher: false, notMember: false });
+  await page.goto(`${B}/classes/${ID}`);
+  await page.waitForSelector("text=/[12]\\/2 done/");
+});
+
+test("teachers can ask for access", async ({ page }) => {
+  await page.goto(B + "/teachers");
+  await page.selectOption("[aria-label='What do you need?']", "College access request");
+  await page.fill("[aria-label='College or school']", "Test Institute");
+  await page.fill("[aria-label='Your position']", "Professor, Physics");
+  await page.click("button:text-is('Send request')");
+  await page.waitForSelector("text=College access request: we have it");
+  equal((await db("/state")).ticket.subject, "College access request");
+});
+
 test("college managers see progress, students don't", async ({ page }) => {
   await page.goto(B + "/organization");
   await page.click("text=Open dashboard");
@@ -831,9 +874,9 @@ test("the lecture player is ours, and the side bar reaches every section, in ful
 
 test("Masterclass lectures need the pass once it is on sale, except module 01", async ({ page }) => {
   const PASS = "33333333-3333-4333-8333-333333333333";
-  // Nothing on sale: open to everyone (L011 has no quiz written yet).
+  // Nothing on sale: open to everyone.
   await page.goto(B + "/masterclass");
-  equal(await api(page, "/api/masterclass/L011/quiz"), { status: 200, body: { questions: [] } });
+  equal((await api(page, "/api/masterclass/L011/quiz")).status, 200);
   await ctl({ mcSale: true, mcPass: false });
   try {
     // A premium lecture's video never reaches the page; pressing play offers the pass.
@@ -871,7 +914,6 @@ test("Masterclass lectures need the pass once it is on sale, except module 01", 
     // With the pass, everything opens.
     await ctl({ mcPass: true });
     await page.goto(B + "/masterclass/L011");
-    await page.waitForSelector("text=being written");
     await page.waitForSelector("iframe[src*='enablejsapi']");
     equal(await page.locator("text=Get the pass").count(), 0);
   } finally {
