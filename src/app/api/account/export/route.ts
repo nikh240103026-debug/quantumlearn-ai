@@ -32,6 +32,7 @@ const TABLES: [string, string][] = [
   ["course_reviews", "user_id"],
   ["course_projects", "user_id"],
   ["class_members", "user_id"],
+  ["class_lab_results", "user_id"],
   ["classes", "owner_id"],
   ["community_questions", "user_id"],
   ["community_answers", "user_id"],
