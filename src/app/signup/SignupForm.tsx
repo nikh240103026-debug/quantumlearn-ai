@@ -19,6 +19,7 @@ import {
 } from "@/components/auth/AuthForm";
 import { useCooldown } from "@/components/auth/useCooldown";
 import { ageProblem, MIN_AGE } from "@/lib/age";
+import { DESIGNATIONS, MAX_DESIGNATION, OTHER } from "@/lib/designations";
 import {
   emailProblem,
   emailSendErrorMessage,
@@ -62,6 +63,8 @@ export function SignupForm() {
     experience: "beginner",
     goal: "",
   });
+  const [designation, setDesignation] = useState("Student");
+  const [otherDesignation, setOtherDesignation] = useState("");
   const [agree, setAgree] = useState(false);
 
   const [errors, setErrors] = useState<Errors>({});
@@ -141,6 +144,8 @@ export function SignupForm() {
             phone: phone || null,
             quantum_experience: profile.experience,
             learning_goal: profile.goal.trim() || null,
+            // A request only: every account starts as a student until an admin approves it.
+            requested_designation: designation === OTHER ? otherDesignation.trim() : designation,
             terms_accepted_at: new Date().toISOString(),
             terms_version: site.policiesUpdated,
           },
@@ -240,6 +245,26 @@ export function SignupForm() {
           />
         </Field>
 
+        <Field
+          id="designation"
+          label="I am a"
+          hint={designation === "Student" ? undefined : "You start with a student account. We check your request and tell you when it's approved."}
+        >
+          <select id="designation" value={designation} onChange={(e) => setDesignation(e.target.value)} className={inputClass()}>
+            {["Student", ...DESIGNATIONS.filter((name) => name !== "Student"), OTHER].map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        {designation === OTHER && (
+          <Field id="designation-other" label="What are you?">
+            <TextInput id="designation-other" maxLength={MAX_DESIGNATION} placeholder="For example: lab instructor" value={otherDesignation} onValue={setOtherDesignation} />
+          </Field>
+        )}
+
         <Field id="password" label="Password" error={errors.password}>
           <PasswordInput
             ref={passwordRef}
@@ -287,7 +312,7 @@ export function SignupForm() {
 
           <div className="space-y-5 px-4 pb-5 pt-2">
             <p className="text-[13px] leading-5 text-white/50">
-              Helps us suggest where to start. Every account starts as a student account; tutor access is granted by an administrator.
+              Helps us suggest where to start.
             </p>
 
             <Field id="experience" label="Quantum computing experience">
