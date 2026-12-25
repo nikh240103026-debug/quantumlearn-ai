@@ -546,6 +546,36 @@ test("a lab task in a class is checked on the server and shown to the teacher", 
   await page.waitForSelector("text=/[12]\\/2 done/");
 });
 
+test("Coding says when the code server is asleep, and only then", async ({ page }) => {
+  let engine = "ready";
+  await page.route("**/api/coding/status", (route) => route.fulfill({ json: { engine, codeExecution: engine === "ready" ? "ready" : "unknown" } }));
+  await page.goto(B + "/coding", { waitUntil: "networkidle" });
+  equal(await page.locator("text=code server").count(), 0);
+
+  engine = "starting";
+  await page.clock.install();
+  await page.goto(B + "/coding/challenges");
+  await page.waitForSelector("text=usually ready in about 1 minute");
+  await page.clock.runFor(85_000);
+  await page.waitForSelector("text=taking longer than usual");
+  engine = "ready";
+  await page.clock.runFor(6_000);
+  await page.waitForSelector("text=The code server is awake");
+  await page.clock.runFor(8_000);
+  await page.waitForSelector("text=The code server is awake", { state: "detached" });
+
+  // It never wakes: we stop asking and offer to check again.
+  engine = "starting";
+  await page.goto(B + "/coding");
+  await page.waitForSelector("text=usually ready in about 1 minute");
+  await page.clock.runFor(205_000);
+  await page.click("button:text-is('Check again')");
+  await page.waitForSelector("text=usually ready in about 1 minute");
+  engine = "ready";
+  await page.clock.runFor(6_000);
+  await page.waitForSelector("text=The code server is awake");
+});
+
 test("people ask for a role and an admin decides", async ({ page }) => {
   await ctl({ role: "student", roleRequest: null, otherRole: null });
   await page.goto(B + "/settings#profile");
