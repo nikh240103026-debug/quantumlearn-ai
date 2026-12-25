@@ -8,6 +8,7 @@ import type { AccountProfile } from "@/lib/account/types";
 import { MIN_AGE } from "@/lib/age";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 
+import { RoleRequest } from "./RoleRequest";
 import { initialsOf, useAccount } from "./context";
 import { Card, Field, inputClass, primaryButton, quietButton, useToast } from "./ui";
 
@@ -269,6 +270,10 @@ export function ProfileSection() {
             </Field>
           </div>
         </div>
+      </Card>
+
+      <Card title="Your role" description="New accounts are student accounts. Teaching or research? Tap what you are and ask; a person approves it.">
+        <RoleRequest />
       </Card>
 
       {/* Save bar */}
