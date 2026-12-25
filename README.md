@@ -109,7 +109,11 @@ Courses, practice and the Quantum Lab are free to use. Premium plans add the ful
 | **Learn** | A library of 25 circuits, including Grover, Shor for N = 15, phase estimation, VQE, QAOA and error-correcting codes, plus automatically checked challenges |
 | **Exchange** | OpenQASM import and export; Qiskit, Cirq and PennyLane code; SVG, PNG and LaTeX diagrams; share and assignment links |
 
-**Engines**
+<img src="docs/images/real-chip.webp" alt="The Real chip view, with five IBM chips to choose from and the qubit map of IBM Manila" width="100%">
+
+<sub>Fitting a circuit onto the qubit layout of a real chip.</sub>
+
+### Engines
 
 | Engine | Runs on | Account |
 | --- | --- | --- |
@@ -122,47 +126,7 @@ Courses, practice and the Quantum Lab are free to use. Premium plans add the ful
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    subgraph clients["Clients"]
-        web["Web app<br/>React 19"]
-        worker["Browser simulator<br/>TypeScript, web worker"]
-        mobile["Mobile and admin apps<br/>Expo"]
-        lms["College LMS<br/>LTI 1.3"]
-    end
-
-    subgraph platform["Platform · Vercel"]
-        next["Next.js 16<br/>pages and API routes"]
-    end
-
-    subgraph data["Data · Supabase"]
-        auth["Auth"]
-        db[("Postgres<br/>row-level security")]
-    end
-
-    subgraph quantum["Quantum service · Render"]
-        api["FastAPI"]
-        engines["Qiskit Aer · Cirq · PennyLane"]
-        sandbox["Python sandbox"]
-    end
-
-    gemini["Google Gemini"]
-    qbraid["qBraid"]
-    razorpay["Razorpay"]
-
-    web --- worker
-    web --> next
-    mobile --> next
-    lms --> next
-    next --> auth
-    next --> db
-    next --> api
-    next --> gemini
-    next --> razorpay
-    api --> engines
-    api --> sandbox
-    api --> qbraid
-```
+<img src="docs/images/architecture.svg" alt="Architecture: web, mobile and LMS clients call the Next.js platform on Vercel, which uses Supabase for data and sign-in, a FastAPI quantum service on Render, and Google Gemini and Razorpay. The quantum service also calls qBraid." width="100%">
 
 | Layer | Technology |
 | --- | --- |
