@@ -36,12 +36,37 @@ from pathlib import Path
 logger = logging.getLogger("quantumlearn.sandbox")
 
 FIRST_UID = 61000
-MAX_CONCURRENT = 4
-# A class pressing Run together waits its turn; the site allows 150 s in all.
-QUEUE_SECONDS = 30
+# A class pressing Run together waits its turn. Waking (about 60 s), this wait
+# and the run itself must fit in the 150 s the site allows.
+QUEUE_SECONDS = 60
+
+
+def _memory_limit() -> int | None:
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            return int(Path(path).read_text())
+        except (OSError, ValueError):  # missing, or "max": no limit
+            continue
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def _runs_at_once() -> int:
+    """One on a small server: measured on Render's 512 MB, four Qiskit runs
+    together all timed out and took the service down. CODE_RUNS_AT_ONCE
+    overrides this."""
+    try:
+        return min(16, max(1, int(os.environ["CODE_RUNS_AT_ONCE"])))
+    except (KeyError, ValueError):
+        return 4 if (_memory_limit() or 0) >= 1_800_000_000 else 1
+
+
+MAX_CONCURRENT = _runs_at_once()
 
 MEMORY_BYTES = 2 * 1024 * 1024 * 1024  # address space; libraries reserve a lot
-CPU_SECONDS = 20  # above the wall-clock timeout, which gives the clearer message
+CPU_SECONDS = 35  # above the wall-clock timeout, which gives the clearer message
 MAX_PROCESSES = 64
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_OPEN_FILES = 128
@@ -193,10 +218,33 @@ def _launch(uid: int, script: str) -> None:
 # --------------------------------------------------------------------------
 
 
+def _kill_as_user(uid: int) -> None:
+    """Kill all of the user's processes as that user. Some hosts (Render) give
+    root no right to signal other users' processes, but a user can always
+    signal its own. Raises rather than run as anyone else."""
+    if uid < FIRST_UID:
+        raise ValueError("not a sandbox user")
+    try:
+        subprocess.run(
+            ["/bin/sh", "-c", "kill -9 -1"],
+            user=uid,
+            group=uid,
+            extra_groups=[],
+            env={},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        logger.exception("could not kill the processes of a sandbox user")
+
+
 def _kill_user(uid: int) -> None:
     """Kill everything the run left behind, including detached children."""
     for _ in range(20):
         alive = False
+        refused = False
         for entry in os.scandir("/proc"):
             if not entry.name.isdigit():
                 continue
@@ -205,11 +253,19 @@ def _kill_user(uid: int) -> None:
                     continue
                 os.kill(int(entry.name), signal.SIGKILL)
                 alive = alive or not _is_zombie(entry.name)
+            except PermissionError:
+                try:
+                    refused = refused or not _is_zombie(entry.name)
+                except (OSError, ValueError):
+                    pass
             except (OSError, ValueError):
                 continue
-        if not alive:
+        if refused:
+            _kill_as_user(uid)
+        elif not alive:
             return
         time.sleep(0.05)
+    logger.error("a sandbox user still has running processes")
 
 
 def _status(pid: str, field: str) -> str:
@@ -280,7 +336,10 @@ def run(code: str, timeout: float) -> RunResult:
                 timed_out = True
             finally:
                 if process.poll() is None:
-                    process.kill()
+                    try:
+                        process.kill()
+                    except PermissionError:
+                        pass  # already the sandbox user; _kill_user stops it
                 _kill_user(uid)
                 try:
                     process.wait(timeout=5)
