@@ -37,6 +37,7 @@ const PUBLIC_PATHS = [
   "/security",
   "/accessibility",
   "/pricing",
+  "/teachers",
   "/corrections",
   "/status",
   "/lessons",
