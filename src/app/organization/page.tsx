@@ -50,6 +50,9 @@ export default function OrganizationPage() {
         </label>
         <button className={`${primary} mt-4`} disabled={busy}>Join</button>
       </form>
+      <p className="text-sm text-white/65">
+        No code? <Link href="/teachers#request" className="font-semibold text-blue-300 hover:text-blue-200">Teachers can ask for access for their college</Link>.
+      </p>
     </PlainPage>
   );
 }
