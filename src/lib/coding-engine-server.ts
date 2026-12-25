@@ -13,6 +13,8 @@ const RUN_TIMEOUT_MS = 150_000;
 // Long enough to reach a warm service; a sleeping one starts waking anyway.
 const HEALTH_TIMEOUT_MS = 6_000;
 const HEALTH_CACHE_MS = 15_000;
+// Shorter while it wakes, so pages hear quickly that it is ready.
+const STARTING_CACHE_MS = 3_000;
 
 function engineUrl(path: string): string | null {
   const base = process.env.QUANTUM_API_URL;
@@ -62,7 +64,8 @@ let cached: { at: number; status: RunnerStatus } | null = null;
  * load the engine.
  */
 export async function getRunnerStatus(): Promise<RunnerStatus> {
-  if (cached && Date.now() - cached.at < HEALTH_CACHE_MS) return cached.status;
+  const keep = cached?.status.engine === "starting" ? STARTING_CACHE_MS : HEALTH_CACHE_MS;
+  if (cached && Date.now() - cached.at < keep) return cached.status;
 
   const url = engineUrl("/health");
   let status: RunnerStatus;
