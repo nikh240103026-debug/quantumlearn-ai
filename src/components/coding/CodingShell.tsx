@@ -14,6 +14,7 @@ import {
 import { Bot, BookOpen, FolderCode, SquareTerminal, Trophy, X } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { syncCodingStorageOwner } from "@/lib/coding-storage";
+import { ServerNotice } from "./ServerNotice";
 
 /* ---------------------------------------------------------------- account */
 
@@ -120,6 +121,7 @@ export function CodingShell({
 
             {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
           </div>
+          <ServerNotice />
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
