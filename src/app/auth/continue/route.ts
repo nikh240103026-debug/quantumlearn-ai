@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { ageBlocks, getAgeStatus } from "@/lib/age-gate";
+import { noticeNewAccount } from "@/lib/new-account";
 import { needsOnboarding } from "@/lib/onboarding";
 import { AFTER_SIGN_IN, safeReturnPath, signInPath } from "@/lib/return-to";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
@@ -27,6 +28,8 @@ export async function GET(request: NextRequest) {
   if (!user) {
     return NextResponse.redirect(`${origin}${signInPath(next)}`);
   }
+
+  noticeNewAccount(user);
 
   if (ageBlocks(await getAgeStatus(user.id))) {
     return NextResponse.redirect(`${origin}/age-check?${carry}`);

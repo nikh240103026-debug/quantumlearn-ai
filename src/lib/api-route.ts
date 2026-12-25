@@ -6,6 +6,7 @@ import type { User } from "@supabase/supabase-js";
 import { adminErrorResponse, requireAdminApi } from "@/lib/admin";
 import { getAgeStatus, ageBlocks, AGE_MESSAGE } from "@/lib/age-gate";
 import { isPausedForRole } from "@/lib/maintenance";
+import { noticeNewAccount } from "@/lib/new-account";
 import { MAINTENANCE_MESSAGE } from "@/lib/platform-settings";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient, missingSecondFactor } from "@/lib/supabase-server";
@@ -57,6 +58,8 @@ export async function withUser(
     if (!options.allowSingleFactor && (await missingSecondFactor(supabase, user.factors))) {
       throw new ApiFailure("Enter your two-factor code first.", 403);
     }
+
+    noticeNewAccount(user);
 
     if (!options.allowAnyAge && ageBlocks(await getAgeStatus(user.id))) {
       throw new ApiFailure(AGE_MESSAGE, 403);
