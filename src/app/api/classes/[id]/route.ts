@@ -1,6 +1,10 @@
+import { createHash, randomUUID } from "node:crypto";
+
 import { getAssessmentById } from "@/lib/assessment/assessmentService";
 import { ApiFailure, dateField, idField, readBody, unwrap, withUser } from "@/lib/api-route";
 import { completedKeys, getAssignments, getClass, getOwnClass } from "@/lib/classes";
+import { readTask } from "@/lib/quantum/class-tasks";
+import { isMissingColumnError } from "@/lib/supabase-errors";
 
 export const dynamic = "force-dynamic";
 
@@ -42,15 +46,15 @@ export async function GET(_request: Request, { params }: Context) {
   }, { allowDuringMaintenance: true });
 }
 
-// POST { kind: "lesson" | "assessment", refId, dueOn? } adds an assignment.
+// POST { kind: "lesson" | "assessment", refId, dueOn? } or { kind: "lab", link, dueOn? } adds an assignment.
 export async function POST(request: Request, { params }: Context) {
   return withUser("CLASS", async (context) => {
     const { admin } = context;
     const group = await getOwnClass(context, idField((await params).id));
     const body = await readBody(request);
-    const refId = typeof body.refId === "string" ? body.refId : "";
+    let refId = typeof body.refId === "string" ? body.refId : "";
 
-    let item: { title: string; href: string } | null = null;
+    let item: { id?: string; title: string; href: string; task?: string } | null = null;
     if (body.kind === "lesson") {
       const lesson = unwrap(
         await admin
@@ -64,8 +68,14 @@ export async function POST(request: Request, { params }: Context) {
     } else if (body.kind === "assessment") {
       const assessment = getAssessmentById(refId);
       item = assessment ? { title: assessment.title, href: `/practice/assessment/${assessment.id}` } : null;
+    } else if (body.kind === "lab") {
+      const { assignment, task } = labTask(body.link);
+      const id = randomUUID();
+      // The same task can't be added to a class twice.
+      refId = createHash("sha256").update(task).digest("hex");
+      item = { id, title: `Lab: ${assignment.title}`, href: `/lab-task/${id}`, task };
     }
-    if (!item) throw new ApiFailure("Choose a lesson or an assessment.", 400);
+    if (!item) throw new ApiFailure("Choose a lesson, an assessment or a lab task.", 400);
 
     const { error } = await admin.from("class_assignments").insert({
       class_id: group.id,
@@ -75,8 +85,20 @@ export async function POST(request: Request, { params }: Context) {
       ...item,
     });
     if (error?.code === "23505") throw new ApiFailure("That is already assigned.", 409);
+    // The lab-task migration hasn't been run.
+    if (body.kind === "lab" && (isMissingColumnError(error) || error?.code === "23514")) {
+      throw new ApiFailure("Lab tasks in classes aren't switched on yet. You can still share the link with your class.", 503);
+    }
     if (error) throw error;
   });
+}
+
+function labTask(link: unknown) {
+  try {
+    return readTask(typeof link === "string" ? link : "");
+  } catch (error) {
+    throw new ApiFailure(error instanceof Error ? error.message : "That link couldn't be read.", 400);
+  }
 }
 
 // DELETE ?assignment=id | ?learner=id, otherwise delete (teacher) or leave (learner).
