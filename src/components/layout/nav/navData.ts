@@ -75,6 +75,7 @@ export const navGroups: NavGroup[] = [
       },
       { name: "Your Topics", href: "/progress", description: "See what to study next", icon: Target },
       { name: "Classes", href: "/classes", description: "Join a class and see assignments", icon: GraduationCap },
+      { name: "For Teachers", href: "/teachers", description: "Create classes and assign work", icon: GraduationCap },
       { name: "Projects", href: "/projects", description: "Submit work for feedback", icon: NotebookPen },
       { name: "Flashcards", href: "/flashcards", description: "Revise what you learned", icon: Layers },
       { name: "My Learning", href: "/dashboard", description: "Continue where you left off", icon: PlaySquare },
