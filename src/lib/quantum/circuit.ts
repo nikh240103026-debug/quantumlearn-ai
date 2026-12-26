@@ -395,6 +395,46 @@ function sortOps(ops: CircuitGate[]): CircuitGate[] {
 }
 
 /**
+ * Replace one block operation by the gates inside it. Every gate inherits
+ * the block's controls. Gates whose wires then cross are moved to later
+ * columns, in order, and the rest of the circuit shifts right to make room.
+ */
+export function expandBlockOperation(
+  ops: CircuitGate[],
+  op: CircuitGate,
+  block: CustomGateDefinition,
+  blocks: CustomGateDefinition[] = [],
+): { ops: CircuitGate[]; added: CircuitGate[]; extraColumns: number } {
+  const placed: { from: number; to: number; column: number }[] = [];
+
+  const added = sortOps(block.ops).map((source) => {
+    const shifted = shiftOperation(normalizeGate(source), source.qubit + op.qubit, source.column + op.column);
+    const controls = [...(op.controls ?? []), ...(shifted.controls ?? [])];
+    const negControls = [...(op.negControls ?? []), ...(shifted.negControls ?? [])];
+    const gate: CircuitGate = {
+      ...shifted,
+      id: createGateId(),
+      controls: controls.length ? controls : undefined,
+      negControls: negControls.length ? negControls : undefined,
+    };
+
+    const [from, to] = operationSpan(gate, blocks);
+    for (const other of placed) {
+      if (other.from <= to && from <= other.to) gate.column = Math.max(gate.column, other.column + 1);
+    }
+    placed.push({ from, to, column: gate.column });
+    return gate;
+  });
+
+  const extraColumns = Math.max(op.column, ...added.map((gate) => gate.column)) - op.column;
+  const rest = ops
+    .filter((other) => other.id !== op.id)
+    .map((other) => (other.column > op.column ? { ...other, column: other.column + extraColumns } : other));
+
+  return { ops: [...rest, ...added], added, extraColumns };
+}
+
+/**
  * Expand blocks recursively and resolve every parameter. The result is
  * in execution order and each op gets its own sequential column, which
  * is exactly what the Python engine expects.
