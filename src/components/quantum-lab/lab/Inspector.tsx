@@ -5,7 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Boxes, Copy, Lock, PencilRul
 
 import type { CircuitGate } from "@/lib/quantum/types";
 import { GATE_INFO, displayName, type PrimitiveGate } from "@/lib/quantum/gates";
-import { conditionBits, controlQubits, createGateId, normalizeGate, openControlQubits, shiftOperation, targetQubits } from "@/lib/quantum/circuit";
+import { MAX_COLUMNS, conditionBits, controlQubits, expandBlockOperation, normalizeGate, openControlQubits, targetQubits } from "@/lib/quantum/circuit";
 import { IDENTITY2, IDENTITY4 } from "@/lib/quantum/gates";
 import MatrixEditor from "./MatrixEditor";
 import { evaluateExpression, expressionSymbols, formatAngle } from "@/lib/quantum/expr";
@@ -74,25 +74,18 @@ function SingleOp({ lab, op, isLocked, onMessage, onEditBlock }: { lab: Lab; op:
 
   const expand = () => {
     if (!block) return;
-    const inner = (op.inverse ? [] : block.ops).map((inner) => {
-      const shifted = shiftOperation(normalizeGate(inner), inner.qubit + op.qubit, inner.column + op.column);
-      return {
-        ...shifted,
-        id: createGateId(),
-        controls: [...(op.controls ?? []), ...(shifted.controls ?? [])].length ? [...(op.controls ?? []), ...(shifted.controls ?? [])] : undefined,
-      };
-    });
     if (op.inverse) {
       onMessage("Expand works on non-inverted blocks. Untick Inverse first.");
       return;
     }
-    const width = Math.max(...block.ops.map((o) => o.column)) + 1;
-    // Make room: shift everything after this column right by width−1.
-    const shiftedOps = doc.ops
-      .filter((other) => other.id !== op.id)
-      .map((other) => (other.column > op.column ? { ...other, column: other.column + width - 1 } : other));
-    lab.commit({ ...doc, ops: [...shiftedOps, ...inner], columns: doc.columns + width - 1 });
-    lab.select(inner.map((o) => o.id));
+    const expanded = expandBlockOperation(doc.ops, op, block, doc.blocks);
+    const columns = doc.columns + expanded.extraColumns;
+    if (columns > MAX_COLUMNS) {
+      onMessage(`Expanding needs ${columns} columns, and a circuit can have at most ${MAX_COLUMNS}.`);
+      return;
+    }
+    lab.commit({ ...doc, ops: expanded.ops, columns });
+    lab.select(expanded.added.map((o) => o.id));
   };
 
   return (
